@@ -49,6 +49,11 @@ export interface Plan {
   limits: PlanLimits
   /** What the plan includes, in plain words, for the pricing and billing pages */
   features: string[]
+  /**
+   * false = no longer offered (owner, 29 Nov 2026: "billing lo plans chala vunayi, only use our original plans"): not on
+   * the pricing page, Billing or sign-up. A workspace already on it keeps it, and Super Admin can still set it.
+   */
+  offered?: boolean
 }
 
 export const PLAN_CURRENCY = 'INR'
@@ -137,6 +142,7 @@ export const PLANS: Plan[] = [
   },
   {
     id: 'pro_1',
+    offered: false,
     name: 'Pro 1',
     tagline: 'Everything, with ads and 2 video campaigns a month',
     amountPaise: 600_000,
@@ -146,6 +152,7 @@ export const PLANS: Plan[] = [
   },
   {
     id: 'pro_2',
+    offered: false,
     name: 'Pro 2',
     tagline: 'Everything, with ads and 4 video campaigns a month',
     amountPaise: 900_000,
@@ -155,6 +162,7 @@ export const PLANS: Plan[] = [
   },
   {
     id: 'pro_3',
+    offered: false,
     name: 'Pro 3',
     tagline: 'Everything, with ads and 8 video campaigns a month',
     amountPaise: 1_200_000,
@@ -193,6 +201,14 @@ export const UNLIMITED: PlanLimits = { messaging: true, connectors: MAX_CONNECTO
 
 export function isPlanId(value: unknown): value is PlanId {
   return PLANS.some((plan) => plan.id === value)
+}
+
+/** The plans a business can choose: Starter, Business, Growth, Growth + Content (Ads is "Contact sales"). */
+export const OFFERED_PLANS: Plan[] = PLANS.filter((plan) => plan.offered !== false)
+
+/** A plan a business may pick for itself (sign-up, Billing); older plans only through Super Admin. */
+export function isOfferedPlan(value: unknown): value is PlanId {
+  return OFFERED_PLANS.some((plan) => plan.id === value)
 }
 
 /** The plan a billing row is on. The old single plan (`pro_monthly`, ₹3,000) is now Growth. */

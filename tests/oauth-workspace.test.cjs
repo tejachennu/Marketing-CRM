@@ -7,9 +7,10 @@ const O = require('../lib/auth/oauth-workspace.ts')
 
 const PERSON = { id: '11111111-1111-4111-8111-111111111111', email: 'priya@example.com', name: 'Priya Rao', provider: 'google' }
 
-test('Google sign-in: the business step needs a name; a plan is kept only when it is a real one', () => {
+test('Google sign-in: the business step needs a name; a plan is kept only when it is one on offer', () => {
   assert.match(O.parseBusinessStep({}).error, /business name/)
-  assert.deepEqual(O.parseBusinessStep({ companyName: '  Glow   Salon ', plan: 'pro_2' }), { companyName: 'Glow Salon', fullName: null, plan: 'pro_2', phone: null })
+  assert.deepEqual(O.parseBusinessStep({ companyName: '  Glow   Salon ', plan: 'content' }), { companyName: 'Glow Salon', fullName: null, plan: 'content', phone: null })
+  assert.equal(O.parseBusinessStep({ companyName: 'Glow', plan: 'pro_2' }).plan, null, 'Pro plans are no longer offered')
   assert.equal(O.parseBusinessStep({ companyName: 'Glow', phone: '+91 98765 43210' }).phone, '+919876543210')
   assert.match(O.parseBusinessStep({ companyName: 'Glow', phone: '98765' }).error, /mobile number/)
   assert.equal(O.parseBusinessStep({ companyName: 'Glow', plan: 'gold' }).plan, null)

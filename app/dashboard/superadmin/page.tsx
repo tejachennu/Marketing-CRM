@@ -557,7 +557,7 @@ function SuperAdminConsole() {
                       if (await confirm({ title: 'Change the plan by hand?', message: 'The plan changes now. Razorpay auto-pay is not changed, so use this for offline arrangements.', confirmLabel: 'Change plan' })) act({ action: 'set_plan', plan: planChoice }, 'Plan changed.')
                     }}>
                       <select value={planChoice} onChange={(e) => setPlanChoice(e.target.value)} className={`${field} h-9`} aria-label="Plan">
-                        {PLANS.map((plan) => <option key={plan.id} value={plan.id}>{plan.name} · ₹{(plan.amountPaise / 100).toLocaleString('en-IN')}</option>)}
+                        {PLANS.map((plan) => <option key={plan.id} value={plan.id}>{plan.name} · ₹{(plan.amountPaise / 100).toLocaleString('en-IN')}{plan.offered === false ? ' (no longer offered)' : ''}</option>)}
                       </select>
                       <button type="submit" disabled={busy !== null || planChoice === details.workspace.billing.plan} className={`${secondary} h-9 px-3`}>Set plan</button>
                       <button type="button" disabled={busy !== null} onClick={() => act({ action: 'set_whatsapp_mode', mode: details.workspace.billing.whatsappMode === 'shared' ? 'own' : 'shared' }, 'WhatsApp setting changed.')} className={`${secondary} h-9 px-3`}>

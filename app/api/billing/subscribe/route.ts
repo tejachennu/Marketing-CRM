@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getSupabaseAdminClient, verifyOrgAccess } from '@/lib/api-auth-helper'
 import { getBilling } from '@/lib/billing'
-import { isPlanId, planIdOf } from '@/lib/plans'
+import { isOfferedPlan, planIdOf } from '@/lib/plans'
 import { activateSubscription, subscriptionStartAt } from '@/lib/billing-service'
 import { cancelSubscription, createSubscription, fetchSubscription, razorpayKeys, verifySubscriptionSignature } from '@/lib/razorpay'
 
@@ -43,7 +43,7 @@ export async function POST(request: NextRequest) {
     }
     // Choosing a plan while subscribing (trial, or after the plan ended)
     let plan = planIdOf(billing.plan)
-    if (isPlanId(body.plan) && body.plan !== plan) {
+    if (isOfferedPlan(body.plan) && body.plan !== plan) {
       // In a month already paid for, a different plan goes through change-plan (an upgrade pays the difference)
       const paidMonthRunning = ['active', 'past_due'].includes(billing.status) && billing.current_period_end && Date.parse(billing.current_period_end) > Date.now()
       if (paidMonthRunning) return NextResponse.json({ error: 'To change plan, use Change plan in Billing.' }, { status: 400 })

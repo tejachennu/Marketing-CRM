@@ -4,7 +4,7 @@
  */
 
 import { billingLimits, billingState, getBilling, MAX_AI_TOPUP, MIN_AI_TOPUP, TRIAL_DAYS, type BillingRow } from './billing'
-import { allowsMap, getPlan, isPlanId, limitsOf, planDirection, planIdOf, PLAN_CURRENCY, PLAN_INTERVAL, PLANS, upgradeDifferencePaise, type PlanId } from './plans'
+import { allowsMap, getPlan, isOfferedPlan, isPlanId, limitsOf, planDirection, planIdOf, PLAN_CURRENCY, PLAN_INTERVAL, PLANS, upgradeDifferencePaise, type PlanId } from './plans'
 import { cancelSubscription, capturePayment, createSubscription, createTopupOrder, fetchOrder, fetchPayment, fetchSubscription, type OrderPurpose } from './razorpay'
 import { withPlansSchema } from './plans-schema'
 import { forgetWorkspace } from './billing-gate'
@@ -259,7 +259,8 @@ export async function billingSummary(db: any, organizationId: string, options: {
   return {
     configured: row !== null,
     plan: planView(row?.plan),
-    plans: PLANS.map((plan) => planView(plan.id)),
+    // The plans on offer, and the workspace's own one when it is an older plan
+    plans: PLANS.filter((plan) => plan.offered !== false || plan.id === planIdOf(row?.plan)).map((plan) => planView(plan.id)),
     limits,
     allows: allowsMap(limits),
     pendingPlan: row?.pending_plan ? planView(row.pending_plan) : null,
@@ -297,6 +298,7 @@ export type PlanChange =
 export async function changePlan(db: any, organizationId: string, target: PlanId, fetcher: typeof fetch = fetch, now = Date.now()): Promise<PlanChange> {
   if (!isPlanId(target)) throw new Error('Choose a plan.')
   const billing = await getBilling(db, organizationId)
+  if (!isOfferedPlan(target) && planIdOf(billing?.plan) !== target) throw new Error('That plan is no longer offered. Choose Starter, Business, Growth or Growth + Content.')
   if (!billing) throw new Error('Billing is not set up yet. Please contact support.')
   if (billing.billing_exempt) throw new Error('This workspace does not need a plan.')
   const stamp = new Date(now).toISOString()
@@ -360,7 +362,7 @@ export async function confirmPlanAutoPay(db: any, organizationId: string, subscr
  * failure leaves the default plan (Growth) and never fails the sign-up.
  */
 export async function startPlan(db: any, organizationId: string, plan: unknown): Promise<void> {
-  if (!isPlanId(plan)) return
+  if (!isOfferedPlan(plan)) return
   try {
     const billing = await getBilling(db, organizationId)
     if (!billing || billing.billing_exempt) return

@@ -713,7 +713,8 @@ test('Billing summary: plan, limits, what is allowed and the message wallet', as
   const summary = await S.billingSummary(db, 'org-1')
   assert.equal(summary.plan.id, 'starter')
   assert.equal(summary.allows.campaigns, false)
-  assert.equal(summary.plans.length, 7)
+  // The plans on offer only (owner, 29 Nov 2026): Starter, Business, Growth, Growth + Content
+  assert.deepEqual(summary.plans.map((p) => p.id), ['starter', 'business', 'growth', 'content'])
   assert.equal(summary.whatsappMode, 'shared')
   assert.equal(summary.messageBalance, 40)
   assert.equal(summary.messageLow, true)
@@ -767,10 +768,10 @@ test('Change plan: on the trial it switches at once, and old-price auto-pay is s
       'GET /subscriptions/sub_t': sub('sub_t', { status: 'authenticated', paid_count: 0 }),
       'POST /subscriptions/sub_t/cancel': { id: 'sub_t', status: 'cancelled' },
     })
-    const result = await S.changePlan(db, 'org-1', 'pro_1', fetcher, NOW)
-    assert.deepEqual(result, { kind: 'switched', plan: 'pro_1', autoPayCleared: true })
+    const result = await S.changePlan(db, 'org-1', 'content', fetcher, NOW)
+    assert.deepEqual(result, { kind: 'switched', plan: 'content', autoPayCleared: true })
     const billing = db.tables.organization_billing[0]
-    assert.deepEqual([billing.plan, billing.razorpay_subscription_id, billing.status], ['pro_1', null, 'trialing'])
+    assert.deepEqual([billing.plan, billing.razorpay_subscription_id, billing.status], ['content', null, 'trialing'])
   })
 })
 
@@ -781,11 +782,11 @@ test('Change plan: an upgrade while paying asks for the difference first', async
       'GET /subscriptions/sub_g': sub('sub_g'),
       'POST /orders': (init) => [200, { id: 'order_up', amount: JSON.parse(init.body).amount, currency: 'INR', notes: JSON.parse(init.body).notes }],
     })
-    const result = await S.changePlan(db, 'org-1', 'pro_1', fetcher, NOW)
+    const result = await S.changePlan(db, 'org-1', 'content', fetcher, NOW)
     assert.equal(result.kind, 'pay_difference')
-    assert.equal(result.amount, 225100)
+    assert.equal(result.amount, 50000) // (2,499 − 1,499) × 15/30
     const order = JSON.parse(fetcher.calls.find((c) => c.url.endsWith('/orders')).init.body)
-    assert.deepEqual([order.notes.purpose, order.notes.plan], ['upgrade', 'pro_1'])
+    assert.deepEqual([order.notes.purpose, order.notes.plan], ['upgrade', 'content'])
     // Nothing changes until it is paid
     assert.equal(db.tables.organization_billing[0].plan, 'growth')
   })
@@ -853,10 +854,23 @@ test('Change plan: an upgrade whose new auto-pay was never set up ends when the 
   assert.equal(db.tables.organization_billing[0].plan, 'growth')
 })
 
+test('Plans on offer: the Pro plans are no longer offered, but a workspace already on one keeps it', async () => {
+  assert.deepEqual(P.OFFERED_PLANS.map((p) => p.id), ['starter', 'business', 'growth', 'content'])
+  assert.equal(P.isOfferedPlan('pro_1'), false)
+  assert.equal(P.isPlanId('pro_1'), true, 'still a plan Super Admin can set')
+  await withEnv(KEYS, async () => {
+    const trial = database({ organization_billing: [row({ plan: 'growth' })] })
+    await assert.rejects(S.changePlan(trial, 'org-1', 'pro_2', fakeFetch({}), NOW), /no longer offered/)
+    const onPro = database({ organization_billing: [row({ plan: 'pro_1', ai_balance: 0 })] })
+    const summary = await S.billingSummary(onPro, 'org-1')
+    assert.deepEqual(summary.plans.map((p) => p.id), ['starter', 'business', 'growth', 'content', 'pro_1'], 'their own plan still shows')
+  })
+})
+
 test('Change plan: exempt workspaces and the same plan are refused', async () => {
   await withEnv(KEYS, async () => {
     const exempt = database({ organization_billing: [row({ billing_exempt: true })] })
-    await assert.rejects(S.changePlan(exempt, 'org-1', 'pro_1', fakeFetch({}), NOW), /does not need a plan/)
+    await assert.rejects(S.changePlan(exempt, 'org-1', 'content', fakeFetch({}), NOW), /does not need a plan/)
     const paying = database({ organization_billing: [row({ plan: 'growth', status: 'active', razorpay_subscription_id: 'sub_g', current_period_end: iso(15) })] })
     await assert.rejects(S.changePlan(paying, 'org-1', 'growth', fakeFetch({ 'GET /subscriptions/sub_g': sub('sub_g') }), NOW), /already on Growth/)
   })

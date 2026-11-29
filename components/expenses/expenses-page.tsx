@@ -203,7 +203,7 @@ export function ExpensesBoard({ orgId }: { orgId?: string }) {
 }
 
 function Shell({ children }: { children: React.ReactNode }) {
-  return <div className="@container min-h-full bg-[#f4f6fa] dark:bg-[#0b141a]"><div className="max-w-6xl mx-auto px-4 @xl:px-6 py-5 @xl:py-8 flex flex-col gap-4 pb-28 md:pb-10">{children}</div></div>
+  return <div className="@container h-full overflow-y-auto overscroll-contain bg-[#f4f6fa] dark:bg-[#0b141a]"><div className="max-w-6xl mx-auto px-4 @xl:px-6 py-5 @xl:py-8 flex flex-col gap-4 pb-28 md:pb-10">{children}</div></div>
 }
 
 // ── The monthly AI review ───────────────────────────────────────────────────

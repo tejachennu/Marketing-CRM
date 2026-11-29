@@ -13,9 +13,9 @@ export const metadata = {
 // Prices can change through the environment (Meta's message price): build the page on each request
 export const dynamic = 'force-dynamic'
 
-/** The four cards at the top (owner's pricing sheet, 28 Nov 2026); Starter and Pro sit under "More plans". */
+/** The four cards at the top (owner's pricing sheet, 28 Nov 2026); Starter (no own WhatsApp) sits under them. The Pro
+ * plans are no longer offered (owner, 29 Nov 2026). */
 const MAIN = ['business', 'growth', 'content']
-const MORE = ['starter', 'pro_1', 'pro_2', 'pro_3']
 
 const FAQ = [
   { q: 'Is there a free trial?', a: `Yes, ${TRIAL_DAYS} days on every plan. No payment is taken during the trial.` },
@@ -102,32 +102,31 @@ export default function PricingPage() {
         </div>
       </section>
 
-      {/* Starter (no own WhatsApp) and the bigger Pro plans */}
-      <section className="max-w-6xl mx-auto px-4 sm:px-6 mt-12">
-        <h2 className="text-[20px] sm:text-[22px] font-extrabold">More plans</h2>
-        <p className="text-[14.5px] text-[#4a5672] mt-1">Start small without your own WhatsApp, or go bigger with ads and video campaigns every month.</p>
-        <div className="mt-4 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
-          {MORE.map((id) => {
-            const plan = byId(id)
-            return (
-              <div key={id} className="bg-white rounded-2xl border border-[#e3e8f2] p-5 flex flex-col min-w-0">
-                <h3 className="text-[17px] font-extrabold">{plan.name}</h3>
-                <p className="mt-1 whitespace-nowrap"><span className="text-[26px] font-extrabold tracking-tight tabular-nums">{planPrice(plan)}</span><span className="text-[13px] font-semibold text-[#6B7894]"> / month</span></p>
-                <p className="text-[13.5px] text-[#4a5672] mt-1 leading-snug">{plan.tagline}</p>
-                {plan.whatsapp === 'shared' && (
-                  <p className="mt-2 inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-[#4a5672]">
-                    <MessageCircle size={14} className="shrink-0 text-[#008069]" /> No WhatsApp setup needed
-                  </p>
-                )}
-                <Features small items={plan.features} />
-                <Link href={`/signup?plan=${plan.id}`} className="mt-4 h-10 rounded-lg inline-flex items-center justify-center text-[14px] font-bold border border-[#d5ddeb] hover:border-[#008069] hover:text-[#008069]">
+      {/* Starter: no own WhatsApp needed */}
+      {(() => {
+        const plan = byId('starter')
+        return (
+          <section className="max-w-6xl mx-auto px-4 sm:px-6 mt-12">
+            <div className="bg-white rounded-2xl border border-[#e3e8f2] p-5 sm:p-6 flex flex-col md:flex-row md:items-start gap-5 min-w-0">
+              <div className="md:w-72 shrink-0 min-w-0">
+                <p className="text-[12.5px] font-bold uppercase tracking-wide text-[#008069]">Without your own WhatsApp</p>
+                <h2 className="mt-1 text-[20px] sm:text-[22px] font-extrabold">{plan.name}</h2>
+                <p className="mt-1 whitespace-nowrap"><span className="text-[28px] font-extrabold tracking-tight tabular-nums">{planPrice(plan)}</span><span className="text-[13px] font-semibold text-[#6B7894]"> / month</span></p>
+                <p className="text-[14px] text-[#4a5672] mt-1 leading-snug">{plan.tagline}</p>
+                <p className="mt-2 inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-[#4a5672]">
+                  <MessageCircle size={14} className="shrink-0 text-[#008069]" /> No WhatsApp setup needed
+                </p>
+                <Link href={`/signup?plan=${plan.id}`} className="mt-4 h-10 w-full md:w-auto px-5 rounded-lg inline-flex items-center justify-center text-[14px] font-bold border border-[#d5ddeb] hover:border-[#008069] hover:text-[#008069]">
                   Start free trial
                 </Link>
               </div>
-            )
-          })}
-        </div>
-      </section>
+              <div className="flex-1 min-w-0 md:border-l md:border-[#eef1f6] md:pl-6">
+                <Features small items={plan.features} />
+              </div>
+            </div>
+          </section>
+        )
+      })()}
 
       <section className="max-w-6xl mx-auto px-4 sm:px-6 mt-6">
         <div className="bg-white rounded-2xl border border-[#e3e8f2] p-5 sm:p-6 flex flex-col md:flex-row md:items-center gap-4 justify-between">

@@ -1,6 +1,8 @@
 'use client'
 
 import { Check, Loader2, MessageCircle, Wallet } from 'lucide-react'
+import { ADS_OFFER } from '@/lib/plans'
+import { whatsappUs } from '@/lib/brand'
 
 export interface PlanView {
   id: string
@@ -74,6 +76,17 @@ export function PlanPicker({ plans, currentId, pendingId, canChange, busyId, onC
             </div>
           )
         })}
+      </div>
+      {/* Ads on their own are priced for each business (owner's pricing sheet): talk to us */}
+      <div className="mt-3 rounded-xl border border-[#e3e8f2] dark:border-slate-800 bg-[#f4f6fa] dark:bg-slate-800/50 p-4 flex flex-col sm:flex-row sm:items-center gap-3 justify-between">
+        <div className="min-w-0">
+          <h3 className="text-[15.5px] font-extrabold text-[#0E1B3D] dark:text-white">{ADS_OFFER.name}: {ADS_OFFER.tagline.toLowerCase()}</h3>
+          <p className="text-[13.5px] text-[#4a5672] dark:text-slate-400 mt-0.5">{ADS_OFFER.features.slice(0, 3).join(' · ')}. Priced for your business.</p>
+        </div>
+        <a href={whatsappUs('Hi, I want to know about the Ads plan')} target="_blank" rel="noopener noreferrer"
+          className="h-10 shrink-0 px-4 rounded-lg inline-flex items-center justify-center gap-2 text-[13.5px] font-bold border border-[#d5ddeb] dark:border-slate-700 text-[#0E1B3D] dark:text-white hover:border-[#008069] hover:text-[#008069]">
+          <MessageCircle size={15} /> Talk to us
+        </a>
       </div>
     </section>
   )

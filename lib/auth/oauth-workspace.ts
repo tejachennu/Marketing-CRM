@@ -8,7 +8,7 @@
 import { readPhone } from './signup-otp'
 import { randomBytes } from 'node:crypto'
 import { startPlan } from '../billing-service'
-import { isPlanId } from '../plans'
+import { isOfferedPlan } from '../plans'
 
 export interface OAuthPerson { id: string; email: string; name: string | null; provider: string }
 
@@ -27,7 +27,7 @@ export function parseBusinessStep(body: any): { companyName: string; fullName: s
   const companyName = String(body?.companyName || '').replace(/\s+/g, ' ').trim().slice(0, 80)
   if (companyName.length < 2) return { error: 'Please type your business name.' }
   const fullName = String(body?.fullName || '').replace(/\s+/g, ' ').trim().slice(0, 80) || null
-  const plan = isPlanId(body?.plan) ? String(body.plan) : null
+  const plan = isOfferedPlan(body?.plan) ? String(body.plan) : null
   const phone = readPhone(body?.phone)
   if (phone === false) return { error: 'Please enter a valid mobile number with its country code.' }
   return { companyName, fullName, plan, phone }
