@@ -38,13 +38,7 @@ class DemoBilling {
     'razorpayKeyId': 'rzp_test_demo',
   };
 
-  /// The same plans as lib/plans.ts on the server.
-  static const _messaging = [
-    'Your own WhatsApp number',
-    'Team inbox with AI replies in English, Telugu and Hindi',
-    'Campaigns with every Meta template type',
-    'Tickets, flow builder and WhatsApp forms',
-  ];
+  /// The same plans as lib/plans.ts on the server (the plans on offer).
   static const _plans = [
     {
       'id': 'starter',

@@ -48,6 +48,9 @@ class _ChatScreenState extends State<ChatScreen> {
   bool _showJump = false;
   String get _id => '${widget.conversation['id']}';
 
+  /// Who handles this chat (managers change it: Team → assign chats)
+  late String? _assignedTo = widget.conversation['assigned_to'] as String?;
+
   /// An Instagram DM chat: 7-day reply window, no templates, no phone number.
   bool get _ig => AppState.isInstagramChat(widget.conversation);
   String get _key => 'messages:$_id';
@@ -364,6 +367,67 @@ class _ChatScreenState extends State<ChatScreen> {
     toast(context, on ? 'AI replies are on for this chat.' : 'AI replies are off. You answer this chat yourself.');
   }
 
+  /// Give this chat to a teammate (managers and admins). They get a pop-up on their phone.
+  Future<void> _assign(AppState app) async {
+    List<Map<String, dynamic>> team;
+    try {
+      final data = await app.backend.get('/api/teammates', {'organizationId': app.orgId});
+      team = [
+        for (final t in (data['teammates'] as List? ?? const []))
+          if ('${(t as Map)['role'] ?? ''}'.toLowerCase() != 'viewer' && t['read_only'] != true) Map<String, dynamic>.from(t),
+      ];
+    } catch (e) {
+      if (mounted) toast(context, e is ApiException || e is OfflineException ? '$e' : 'The team could not be loaded. Try again.');
+      return;
+    }
+    if (!mounted) return;
+    final me = '${app.me?['user']?['id'] ?? ''}';
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (sheet) => SafeArea(
+        child: ConstrainedBox(
+          constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(sheet).height * 0.7),
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              const Padding(
+                padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
+                child: Text('Who handles this chat?', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+              ),
+              ListTile(
+                leading: const Icon(Icons.person_off_outlined),
+                title: const Text('Nobody (unassigned)'),
+                trailing: _assignedTo == null ? const Icon(Icons.check, color: Brand.blue) : null,
+                onTap: () => Navigator.pop(sheet, ''),
+              ),
+              for (final t in team)
+                ListTile(
+                  leading: Avatar('${t['full_name'] ?? t['email'] ?? '?'}', size: 36),
+                  title: Text(t['id'] == me ? 'Me' : '${t['full_name'] ?? t['email'] ?? 'Teammate'}'),
+                  trailing: _assignedTo == t['id'] ? const Icon(Icons.check, color: Brand.blue) : null,
+                  onTap: () => Navigator.pop(sheet, '${t['id']}'),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+    if (picked == null || !mounted) return;
+    final to = picked.isEmpty ? null : picked;
+    if (to == _assignedTo) return;
+    try {
+      await app.ask('/api/conversations', {'conversationId': _id, 'assignedTo': to}, method: 'PATCH');
+      if (!mounted) return;
+      setState(() => _assignedTo = to);
+      final name = to == null ? null : (to == me ? 'you' : '${team.firstWhere((t) => t['id'] == to, orElse: () => const {})['full_name'] ?? 'them'}');
+      toast(context, to == null ? 'Nobody handles this chat now.' : 'This chat is now with $name.');
+    } catch (e) {
+      if (mounted) toast(context, '$e');
+    }
+  }
+
   void _messageActions(Map<String, dynamic> message, {required bool canReply}) {
     showModalBottomSheet<void>(
       context: context,
@@ -542,6 +606,13 @@ class _ChatScreenState extends State<ChatScreen> {
           ),
         ),
         actions: [
+          // Managers give the chat to a teammate
+          if (app.can('assign'))
+            IconButton(
+              tooltip: 'Give this chat to a teammate',
+              onPressed: () => _assign(app),
+              icon: Icon(_assignedTo == null ? Icons.assignment_ind_outlined : Icons.assignment_ind, color: _assignedTo == null ? Brand.muted : Brand.blue),
+            ),
           // AI replies on / off for this chat: a small switch with its words, like a WhatsApp header action
           Padding(
             padding: const EdgeInsets.only(right: 10),

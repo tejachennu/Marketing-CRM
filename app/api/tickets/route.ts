@@ -2,7 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { sendPush } from '@/lib/push'
 import { createClient } from '@supabase/supabase-js'
 import { verifyOrgAccess, verifyRecordAccess } from '@/lib/api-auth-helper'
-import { can, canSeeAll, describeDenied } from '@/lib/rbac'
+import { can, canSeeAllChats, describeDenied } from '@/lib/rbac'
 import { isUuid } from '@/lib/record-visibility'
 import { afterTicketResolved, isMissingKnowledgeSchema, withKnowledgeSchema } from '@/lib/ai/knowledge-store'
 
@@ -46,7 +46,7 @@ export async function GET(request: NextRequest) {
         .eq('status', 'open')
         .order('created_at', { ascending: false })
       // Someone who only sees their own work gets the tickets assigned to them
-      if (!canSeeAll(authResult.user)) query = query.eq('assigned_to', authResult.user.id)
+      if (!canSeeAllChats(authResult.user)) query = query.eq('assigned_to', authResult.user.id)
       return query
     }
     let { data: tickets, error } = await withKnowledgeSchema(() => run(`${HANDOFF_FIELDS}, `))
@@ -78,7 +78,7 @@ const clean = (value: string | null) => String(value || '').replace(/[%,()*\\]/g
 async function listTickets(supabase: any, orgId: string, user: any, params: URLSearchParams) {
   const status = params.get('status') === 'resolved' ? 'resolved' : 'open'
   const offset = Math.max(0, Number(params.get('offset')) || 0)
-  const own = !canSeeAll(user)
+  const own = !canSeeAllChats(user)
   const mine = (query: any) => (own ? query.eq('assigned_to', user.id) : query)
   const count = (state?: string) => {
     let query = mine(supabase.from('tickets').select('id', { count: 'exact', head: true }).eq('organization_id', orgId))

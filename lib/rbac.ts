@@ -15,7 +15,7 @@ export type CanonicalRole = 'super_admin' | 'org_admin' | 'org_manager' | 'sales
 
 /** Anything that carries a role: a `users` row, or just the fields a page has loaded. */
 export type RoleSubject =
-  | { id?: string | null; role?: string | null; see_all?: boolean | null; read_only?: boolean | null }
+  | { id?: string | null; role?: string | null; see_all?: boolean | null; read_only?: boolean | null; see_all_chats?: boolean | null; see_all_leads?: boolean | null }
   | null
   | undefined
 
@@ -115,6 +115,23 @@ export function canSeeAll(user: RoleSubject): boolean {
   if (!user) return false
   if (isManager(user) || isViewer(user)) return true
   return user.see_all === true
+}
+
+/**
+ * Chats and leads are set apart for each person (owner, 29 Nov 2026: "lead assignment and chats all allow or few allow"):
+ * Team → Chats: All / Only assigned, Leads: All / Only assigned. Not set yet = the older single "see all" switch.
+ * Admins, managers and viewers always see everything. Tickets go with chats (a ticket is a chat that needs the team).
+ */
+export function canSeeAllChats(user: RoleSubject): boolean {
+  if (!user) return false
+  if (isManager(user) || isViewer(user)) return true
+  return (typeof user.see_all_chats === 'boolean' ? user.see_all_chats : user.see_all) === true
+}
+
+export function canSeeAllLeads(user: RoleSubject): boolean {
+  if (!user) return false
+  if (isManager(user) || isViewer(user)) return true
+  return (typeof user.see_all_leads === 'boolean' ? user.see_all_leads : user.see_all) === true
 }
 
 /**

@@ -6,7 +6,7 @@ import { useEffect, useState, useCallback } from 'react'
 import { useRouter } from 'next/navigation'
 import { supabase, restoreSupabaseSession } from '@/lib/supabase'
 import { authSessionManager } from '@/lib/auth-context'
-import { canAssign, canSeeAll, isReadOnly } from '@/lib/rbac'
+import { canAssign, canSeeAllChats, isReadOnly } from '@/lib/rbac'
 import { useAlert } from '@/lib/dialog-context'
 import { sanitizeSearchTerm } from '@/lib/utils'
 import { HANDOFF_REASON_LABELS, readReason } from '@/lib/ai/knowledge-rules'
@@ -124,7 +124,7 @@ export default function TicketsPage() {
 
         const { data: profile } = await supabase
           .from('users')
-          .select('organization_id, role, see_all, read_only')
+          .select('*')
           .eq('id', storedUser.id)
           .maybeSingle()
 
@@ -133,7 +133,7 @@ export default function TicketsPage() {
         }
         if (profile) {
           setUserRole(profile.role || '')
-          setAdminSeeAll(canSeeAll(profile))
+          setAdminSeeAll(canSeeAllChats(profile))
           setReadOnlyMode(isReadOnly(profile))
         }
       } catch (err) {

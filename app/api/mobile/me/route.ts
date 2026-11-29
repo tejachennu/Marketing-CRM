@@ -4,7 +4,7 @@ import { CONNECTORS, isConnectorOn } from '@/lib/connectors'
 import { billingLimits, billingState, getBilling } from '@/lib/billing'
 import { activeConnectors, getPlan, planIdOf } from '@/lib/plans'
 import { isConsularHelpdesk } from '@/lib/workspace-modules'
-import { can, canSeeAll, getRoleDisplay, isReadOnly, isSuperAdmin } from '@/lib/rbac'
+import { can, canSeeAll, canSeeAllChats, canSeeAllLeads, getRoleDisplay, isReadOnly, isSuperAdmin } from '@/lib/rbac'
 import { accountFor } from '@/lib/instagram/store'
 import { igReplyHours } from '@/lib/instagram/rules'
 import { getOrganizationCredentials } from '@/lib/organization-access'
@@ -39,6 +39,9 @@ export async function GET(request: NextRequest) {
       manage: can(user, 'automation.manage'),
       campaigns: can(user, 'campaigns.manage'),
       seeAll: canSeeAll(user),
+      seeAllChats: canSeeAllChats(user),
+      seeAllLeads: canSeeAllLeads(user),
+      assign: can(user, 'records.assign'),
       billing: can(user, 'billing.manage'),
       settings: can(user, 'settings.manage'),
     },

@@ -7,11 +7,24 @@ import { teamBlockReason } from '@/lib/plans'
 import { getRoleDisplay, getTeamChangeError, isAdmin, isSuperAdmin, storedTeammateRole } from '@/lib/rbac'
 import { isUuid } from '@/lib/record-visibility'
 import { escapeHtml } from '@/lib/utils'
+import { withTeamAccessSchema } from '@/lib/team-access'
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
-// Only what the team list and the assignment pickers need
-const TEAMMATE_COLUMNS = 'id, organization_id, email, full_name, role, see_all, read_only, created_at'
+// Read with * (the chats / leads switches are added on first use), then cut down to what the team list needs
+const TEAMMATE_COLUMNS = '*'
+
+/** Only what the team list and the assignment pickers need. */
+function teammateView(row: any) {
+  if (!row) return row
+  return {
+    id: row.id, organization_id: row.organization_id, email: row.email, full_name: row.full_name, role: row.role,
+    see_all: row.see_all ?? null, read_only: row.read_only ?? null,
+    see_all_chats: typeof row.see_all_chats === 'boolean' ? row.see_all_chats : null,
+    see_all_leads: typeof row.see_all_leads === 'boolean' ? row.see_all_leads : null,
+    created_at: row.created_at,
+  }
+}
 
 function appOrigin(request: NextRequest): string {
   const configured = (process.env.NEXT_PUBLIC_APP_URL || '').trim().replace(/\/+$/, '')
@@ -105,7 +118,7 @@ async function loadTeammate(supabase: any, userId: string, organizationId: strin
     .eq('organization_id', organizationId)
     .maybeSingle()
   if (error) throw error
-  return data
+  return teammateView(data)
 }
 
 // GET: every member can list the team (the assignment pickers need it)
@@ -124,16 +137,17 @@ export async function GET(request: NextRequest) {
     }
 
     const supabase = getSupabaseAdminClient()
-    const { data: teammates, error } = await supabase
+    const { data: teammateRows, error } = await supabase
       .from('users')
       .select(TEAMMATE_COLUMNS)
       .eq('organization_id', orgId)
       .order('created_at', { ascending: false })
 
     if (error) throw error
+    const teammates = (teammateRows || []).map(teammateView)
 
     // Who has not set a password from their invite yet
-    const ids = (teammates || []).map((member: any) => member.id)
+    const ids = teammates.map((member: any) => member.id)
     const { data: pending } = ids.length
       ? await supabase.from('password_setup_tokens').select('user_id, expires_at').in('user_id', ids)
       : { data: [] as any[] }
@@ -266,7 +280,7 @@ export async function POST(request: NextRequest) {
     // 5. Email the password setup link. The teammate exists either way, so say whether it went out.
     const inviteSent = await sendPasswordLink(supabase, request, newProfile, orgData?.name || 'Your Company')
 
-    return NextResponse.json({ success: true, teammate: newProfile, inviteSent })
+    return NextResponse.json({ success: true, teammate: teammateView(newProfile), inviteSent })
   } catch (error: any) {
     console.error('[API] Add teammate error:', error)
     return NextResponse.json(
@@ -345,13 +359,14 @@ export async function DELETE(request: NextRequest) {
 /**
  * PATCH: change one teammate.
  *   { seeAll, readOnly }  access switches for a sales employee — admins and managers
+ *   { seeAllChats, seeAllLeads }  chats / leads apart: All (true) or Only assigned (false)
  *   { role }              a different role — organization admins
  *   { resendInvite }      email a new password link — organization admins
  */
 export async function PATCH(request: NextRequest) {
   try {
     const body = await request.json().catch(() => null)
-    const { userId, organizationId, seeAll, readOnly, role, resendInvite } = body || {}
+    const { userId, organizationId, seeAll, readOnly, role, resendInvite, seeAllChats, seeAllLeads } = body || {}
 
     if (!userId || !organizationId) {
       return NextResponse.json({ error: 'Missing parameters' }, { status: 400 })
@@ -360,13 +375,13 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ error: 'Invalid userId' }, { status: 400 })
     }
 
-    const changesAccess = seeAll !== undefined || readOnly !== undefined
+    const changesAccess = seeAll !== undefined || readOnly !== undefined || seeAllChats !== undefined || seeAllLeads !== undefined
     const changesRole = role !== undefined
     if (!changesAccess && !changesRole && !resendInvite) {
       return NextResponse.json({ error: 'Nothing to update' }, { status: 400 })
     }
-    if ((seeAll !== undefined && typeof seeAll !== 'boolean') || (readOnly !== undefined && typeof readOnly !== 'boolean')) {
-      return NextResponse.json({ error: 'seeAll and readOnly must be true or false' }, { status: 400 })
+    if ([seeAll, readOnly, seeAllChats, seeAllLeads].some((value) => value !== undefined && typeof value !== 'boolean')) {
+      return NextResponse.json({ error: 'seeAll, seeAllChats, seeAllLeads and readOnly must be true or false' }, { status: 400 })
     }
 
     // Access switches need manager rights; everything else on this route needs admin rights
@@ -399,6 +414,14 @@ export async function PATCH(request: NextRequest) {
     const updateFields: Record<string, any> = {}
     if (seeAll !== undefined) updateFields.see_all = seeAll
     if (readOnly !== undefined) updateFields.read_only = readOnly
+    // Chats and leads apart (lib/team-access.ts); the older single switch follows "both all" for the rest of the app
+    if (seeAllChats !== undefined || seeAllLeads !== undefined) {
+      const chats = seeAllChats !== undefined ? seeAllChats : (target.see_all_chats ?? target.see_all === true)
+      const leads = seeAllLeads !== undefined ? seeAllLeads : (target.see_all_leads ?? target.see_all === true)
+      updateFields.see_all_chats = chats
+      updateFields.see_all_leads = leads
+      updateFields.see_all = chats && leads
+    }
     if (changesRole) {
       const nextRole = storedTeammateRole(role)
       if (!nextRole) {
@@ -409,21 +432,25 @@ export async function PATCH(request: NextRequest) {
       if (nextRole !== 'sales_employee') {
         updateFields.see_all = false
         updateFields.read_only = false
+        if (target.see_all_chats !== null || target.see_all_leads !== null) {
+          updateFields.see_all_chats = null
+          updateFields.see_all_leads = null
+        }
       }
     }
 
     let teammate = target
     if (Object.keys(updateFields).length > 0) {
-      const { data: updatedTeammate, error } = await supabase
+      const { data: updatedTeammate, error } = await withTeamAccessSchema(() => supabase
         .from('users')
         .update(updateFields)
         .eq('id', userId)
         .eq('organization_id', organizationId)
         .select(TEAMMATE_COLUMNS)
-        .single()
+        .single())
 
       if (error) throw error
-      teammate = updatedTeammate
+      teammate = teammateView(updatedTeammate)
     }
 
     let inviteSent: boolean | undefined

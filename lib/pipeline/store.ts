@@ -10,6 +10,7 @@ import { normalizePhone } from '../public-api/keys'
 import { sanitizeSearchTerm } from '../utils'
 import { DEFAULT_STAGES, followUpState, isUuid, LEAD_STATUSES, type LeadInput, type LeadStatus } from './rules'
 import { withPipelineSchema } from './schema'
+import { personForNewLead } from '../team-access'
 
 /** Who is asking: the workspace, the person (null for an API key), and what they may see and do. */
 export interface PipelineActor {
@@ -175,6 +176,8 @@ export async function createLead(actor: PipelineActor, input: LeadInput & { cont
   } else if (!(await checkStage(actor, stageId))) return { error: 'That stage is not in this workspace.', field: 'pipeline_stage_id' }
   let owner = input.assigned_to === undefined ? actor.userId : input.assigned_to
   if (!actor.canAssign && actor.userId) owner = actor.userId
+  // Made by the system (flows, the AI, the public API) with nobody picked: the customer's chat owner, else the next in turn
+  if (input.assigned_to === undefined && !actor.userId) owner = await personForNewLead(db, organizationId, input.contactId)
   if (owner && !(await checkOwner(actor, owner))) return { error: 'That person is not in this workspace.', field: 'assigned_to' }
   const now = new Date().toISOString()
   const row = {

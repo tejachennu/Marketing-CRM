@@ -5,6 +5,7 @@ import { Check, Eye, Loader2, Mail, MoreHorizontal, Plus, Search, ShieldCheck, T
 import { supabase, restoreSupabaseSession } from '@/lib/supabase'
 import { authSessionManager } from '@/lib/auth-context'
 import { useConfirm } from '@/lib/dialog-context'
+import { AutoShareCard } from './auto-share'
 import {
   ASSIGNABLE_ROLES, DEFAULT_TEAMMATE_ROLE, ROLE_CAPABILITIES, ROLE_TABLE, assignableRoleOf, can, getRoleDisplay,
   getTeamChangeError, isAdmin, isManager, isSuperAdmin, isViewer, type AssignableRole, type RoleSubject,
@@ -17,6 +18,9 @@ interface Teammate {
   role: string
   see_all: boolean | null
   read_only: boolean | null
+  /** Chats / leads apart; empty = the older single switch */
+  see_all_chats?: boolean | null
+  see_all_leads?: boolean | null
   created_at: string
   invite_pending?: boolean
 }
@@ -105,7 +109,7 @@ export function TeamManager({ embedded = false }: { embedded?: boolean }) {
         await restoreSupabaseSession()
         const user = authSessionManager.getUser()
         if (!user?.id) return
-        const { data: profile } = await supabase.from('users').select('organization_id, role, see_all, read_only, organizations(name)').eq('id', user.id).maybeSingle()
+        const { data: profile } = await supabase.from('users').select('*, organizations(name)').eq('id', user.id).maybeSingle()
         if (!profile?.organization_id) { setLoadError('Your account is not part of a workspace.'); return }
         setMe({ id: user.id, role: profile.role, see_all: profile.see_all, read_only: profile.read_only })
         setOrgId(profile.organization_id)
@@ -325,13 +329,23 @@ export function TeamManager({ embedded = false }: { embedded?: boolean }) {
                       {isAgent ? (
                         <>
                           <span className="flex items-center gap-2">
-                            <span className="font-semibold">Sees</span>
+                            <span className="font-semibold w-11">Chats</span>
                             <Segmented
-                              label={`What ${name} can see`}
-                              value={member.see_all ? 'all' : 'assigned'}
-                              options={[{ value: 'assigned', label: 'Assigned' }, { value: 'all', label: 'Everything' }]}
+                              label={`Which chats ${name} sees`}
+                              value={(member.see_all_chats ?? member.see_all) ? 'all' : 'assigned'}
+                              options={[{ value: 'assigned', label: 'Assigned' }, { value: 'all', label: 'All' }]}
                               disabled={busy || accessError !== null}
-                              onChange={(value) => patch(member, { seeAll: value === 'all' }, value === 'all' ? `${name} now sees every chat, lead and ticket.` : `${name} now sees only their assigned work.`)}
+                              onChange={(value) => patch(member, { seeAllChats: value === 'all' }, value === 'all' ? `${name} now sees every chat and ticket.` : `${name} now sees only the chats given to them.`)}
+                            />
+                          </span>
+                          <span className="flex items-center gap-2">
+                            <span className="font-semibold w-11">Leads</span>
+                            <Segmented
+                              label={`Which leads ${name} sees`}
+                              value={(member.see_all_leads ?? member.see_all) ? 'all' : 'assigned'}
+                              options={[{ value: 'assigned', label: 'Assigned' }, { value: 'all', label: 'All' }]}
+                              disabled={busy || accessError !== null}
+                              onChange={(value) => patch(member, { seeAllLeads: value === 'all' }, value === 'all' ? `${name} now sees every lead.` : `${name} now sees only their own leads.`)}
                             />
                           </span>
                           <span className="flex items-center gap-2">
@@ -388,6 +402,9 @@ export function TeamManager({ embedded = false }: { embedded?: boolean }) {
         {!canManage && (
           <p className="text-[14px] text-[#6B7894]">As a manager you can set what agents see and do. Inviting, removing and changing roles is done by an admin.</p>
         )}
+
+        {/* New chats and leads shared out in turn */}
+        <AutoShareCard orgId={orgId} canEdit={can(me, 'records.assign')} onSaved={(text, tone) => flash(tone || 'success', text)} />
 
         {/* What each role can do */}
         <div className={card}>

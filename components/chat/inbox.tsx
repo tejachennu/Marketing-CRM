@@ -6,7 +6,7 @@ import { useEffect, useMemo, useState, useRef, useCallback, Suspense } from 'rea
 import { useRouter, useSearchParams } from 'next/navigation'
 import { supabase, restoreSupabaseSession, ensureUserProfile } from '@/lib/supabase'
 import { ConversationWithContact, User, Contact, Message } from '@/lib/types'
-import { canAssign, canSeeAll, describeDenied, isReadOnly } from '@/lib/rbac'
+import { canAssign, canSeeAllChats, describeDenied, isReadOnly } from '@/lib/rbac'
 import { 
   Search, Send, Phone, LogOut, Wifi, WifiOff, 
   Paperclip, File, FileText, X, ChevronDown, CheckCheck, Check, AlertCircle, Loader2, MessageCircle,
@@ -147,6 +147,7 @@ function ConversationsPageContent({ channel }: { channel: InboxChannel }) {
   const [replyingTo, setReplyingTo] = useState<Message | null>(null)
   const [realtimeStatus, setRealtimeStatus] = useState<'connecting' | 'connected' | 'disconnected'>('connecting')
   const [togglingAutoReply, setTogglingAutoReply] = useState(false)
+  const [assigningChat, setAssigningChat] = useState(false)
   
   // AI Suggestions (RAG)
   type AiSuggestion = { text: string; article_title?: string | null; source_url?: string | null }
@@ -764,7 +765,7 @@ function ConversationsPageContent({ channel }: { channel: InboxChannel }) {
             const { data: newConv, error: createError } = await supabase
               .from('conversations')
               // Someone who only sees their own chats keeps the one they start
-              .insert([{ organization_id: user.organization_id, contact_id: currentContactId, is_active: true, ...(canSeeAll(user) ? {} : { assigned_to: user.id }) }])
+              .insert([{ organization_id: user.organization_id, contact_id: currentContactId, is_active: true, ...(canSeeAllChats(user) ? {} : { assigned_to: user.id }) }])
               .select(`
                 id, organization_id, contact_id, lead_id, is_active, last_message_at, unread_count, assigned_to, created_at, updated_at,
                 contact:contact_id (id, first_name, last_name, phone_number, whatsapp_number, email, company)
@@ -863,7 +864,7 @@ function ConversationsPageContent({ channel }: { channel: InboxChannel }) {
 
         // ── Role-based conversation filtering ──────────────────────────────────
         // sales_employee without see_all can only see conversations assigned to them
-        const seeAll = canSeeAll(userData)
+        const seeAll = canSeeAllChats(userData)
         const assignedToFilter = seeAll ? null : userData.id
         setUserAssignedToFilter(assignedToFilter)
 
@@ -1574,6 +1575,36 @@ function ConversationsPageContent({ channel }: { channel: InboxChannel }) {
   }), [conversations, pinnedSet, sortBy])
 
   const selectedConvData = conversations.find((c) => c.id === selectedConversation)
+
+  // Managers and admins give a chat to a teammate from its header (the person gets a pop-up on their phone)
+  useEffect(() => {
+    if (!user?.organization_id || !canAssignWork || teammates.length > 0) return
+    fetch(`/api/teammates?organizationId=${user.organization_id}`)
+      .then((res) => res.json())
+      .then((data) => { if (data?.success) setTeammates(data.teammates || []) })
+      .catch(() => {})
+  }, [user?.organization_id, canAssignWork, teammates.length])
+
+  const assignableTeammates = useMemo(
+    () => teammates.filter((m: any) => String(m.role || '').toLowerCase() !== 'viewer' && m.read_only !== true),
+    [teammates]
+  )
+
+  const assignChat = async (convId: string, assignedTo: string | null) => {
+    const before = conversations.find((c) => c.id === convId)?.assigned_to ?? null
+    setAssigningChat(true)
+    setConversations((prev) => prev.map((c) => (c.id === convId ? { ...c, assigned_to: assignedTo } : c)))
+    try {
+      const res = await fetch('/api/conversations', { method: 'PATCH', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ conversationId: convId, assignedTo }) })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(data.error || 'The chat could not be given to that person.')
+    } catch (err: any) {
+      setConversations((prev) => prev.map((c) => (c.id === convId ? { ...c, assigned_to: before } : c)))
+      alert({ title: 'Not assigned', message: err.message })
+    } finally {
+      setAssigningChat(false)
+    }
+  }
   const selectedContact = selectedConvData?.contact
   const selectedContactName = formatContactDisplayName(selectedContact)
 
@@ -1962,6 +1993,30 @@ function ConversationsPageContent({ channel }: { channel: InboxChannel }) {
                   </button>
                 </div>
               )}
+
+              {/* Who handles this chat: managers pick a teammate; others see when it is theirs */}
+              {selectedConversation && (canAssignWork ? (
+                <label className="flex items-center gap-1 border-l border-slate-200 dark:border-slate-800 pl-1.5 md:pl-3 min-w-0">
+                  <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 select-none hidden lg:inline">Assigned to</span>
+                  <select
+                    aria-label="Who handles this chat"
+                    value={selectedConvData?.assigned_to || ''}
+                    disabled={assigningChat}
+                    onChange={(e) => assignChat(selectedConversation, e.target.value || null)}
+                    className="h-7 max-w-[6.5rem] sm:max-w-[9rem] truncate rounded-md border border-slate-200 dark:border-slate-700 bg-white dark:bg-[#0b141a] px-1.5 text-[11.5px] font-semibold text-slate-700 dark:text-slate-200 cursor-pointer disabled:opacity-60 focus:outline-none focus:border-[#008069]"
+                  >
+                    <option value="">Unassigned</option>
+                    {assignableTeammates.map((m: any) => (
+                      <option key={m.id} value={m.id}>{m.id === user?.id ? 'Me' : (m.full_name || String(m.email || '').split('@')[0])}</option>
+                    ))}
+                    {selectedConvData?.assigned_to && !assignableTeammates.some((m: any) => m.id === selectedConvData.assigned_to) && (
+                      <option value={selectedConvData.assigned_to}>Someone else</option>
+                    )}
+                  </select>
+                </label>
+              ) : selectedConvData?.assigned_to === user?.id ? (
+                <span className="hidden sm:inline-flex items-center h-6 px-2 rounded-md bg-[#e7f5f0] dark:bg-emerald-950/40 text-[#006d5b] dark:text-emerald-300 text-[10.5px] font-bold border-l-0">Your chat</span>
+              ) : null)}
 
               {/* Auto-Reply Chatbot Toggle Override */}
               {selectedConversation && (

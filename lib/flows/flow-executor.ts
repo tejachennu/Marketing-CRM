@@ -4,6 +4,7 @@ import { randomUUID } from 'node:crypto'
 import type { WhatsAppWorkflow, WorkflowNode, FlowSession } from './flow-types'
 import { getStartNode, getNextNode, resolveReply, matchesTrigger, readNodeField, interpolateVariables, validateWorkflow, normalizeTags } from './flow-graph'
 import { runFlow, type FlowReply } from './flow-runner'
+import { personForNewLead } from '../team-access'
 export { getStartNode, getNextNode, getOutgoingEdges, interpolateVariables } from './flow-graph'
 
 export interface FlowExecutionResult {
@@ -193,7 +194,8 @@ async function executeLocked(input: FlowRuntimeInput, supabase: any): Promise<Fl
           const normalize = (value: string) => value.toLowerCase().replace(/[^a-z0-9]/g, '')
           const stage = !configured || configured === 'lead_in' ? stages[0] : stages.find(stage => stage.id === configured || normalize(stage.name) === normalize(configured))
           if (configured && !stage) throw new Error('The selected pipeline stage does not exist in this organization')
-          const deal = await checked(supabase.from('leads').insert({ organization_id: organizationId, contact_id: contact.id,
+          const owner = await personForNewLead(supabase, organizationId, contact.id)
+          const deal = await checked(supabase.from('leads').insert({ organization_id: organizationId, contact_id: contact.id, assigned_to: owner,
             title: text(readNodeField(node.data, 'dealTitle', 'deal_name', 'deal_title') || `Lead from ${contactPhone}`),
             value: Number(readNodeField(node.data, 'dealValue', 'monetary_value', 'deal_value') || 0), status: 'active',
             source: node.data.source || 'WhatsApp Flow', pipeline_stage_id: stage?.id || null,

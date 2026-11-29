@@ -1,6 +1,6 @@
 import { afterTicketResolved } from '@/lib/ai/knowledge-store'
 import { NextRequest, NextResponse } from 'next/server'
-import { canSeeAll } from '@/lib/rbac'
+import { canSeeAllChats } from '@/lib/rbac'
 import { isUuid } from '@/lib/record-visibility'
 import { pipelineAccess } from '@/lib/pipeline/server'
 import { parseLeadInput } from '@/lib/pipeline/rules'
@@ -18,7 +18,7 @@ export async function POST(request: NextRequest) {
   const { db, organizationId, actor, user } = access.ctx
   if (!isUuid(body?.ticketId)) return NextResponse.json({ error: 'Choose a ticket.' }, { status: 400 })
   const { data: ticket } = await db.from('tickets').select('id, subject, contact_id, conversation_id, assigned_to, status').eq('id', body.ticketId).eq('organization_id', organizationId).maybeSingle()
-  if (!ticket || (!canSeeAll(user) && ticket.assigned_to !== user?.id)) return NextResponse.json({ error: 'That ticket is not there any more.' }, { status: 404 })
+  if (!ticket || (!canSeeAllChats(user) && ticket.assigned_to !== user?.id)) return NextResponse.json({ error: 'That ticket is not there any more.' }, { status: 404 })
   if (!ticket.contact_id) return NextResponse.json({ error: 'This ticket has no customer to make a deal for.' }, { status: 400 })
   const parsed = parseLeadInput({ title: body?.title, value: body?.value, priority: body?.priority || 'medium', pipeline_stage_id: body?.pipeline_stage_id || null, assigned_to: body?.assigned_to, source: 'whatsapp' })
   if ('error' in parsed) return NextResponse.json({ error: parsed.error, field: parsed.field }, { status: 400 })

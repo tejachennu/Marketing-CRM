@@ -8,7 +8,7 @@
 
 import type { NextRequest } from 'next/server'
 import { verifyRecordAccess, type AccessOptions } from './api-auth-helper'
-import { canSeeAll, describeDenied, isSuperAdmin, type RoleSubject } from './rbac'
+import { canSeeAllChats, describeDenied, isSuperAdmin, type RoleSubject } from './rbac'
 
 const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -53,7 +53,7 @@ export interface ConversationRef {
 /** Whether `user` may open one conversation. */
 export async function canAccessConversation(supabase: any, user: RoleSubject, conversation: ConversationRef): Promise<boolean> {
   if (!user?.id) return false
-  if (canSeeAll(user)) return true
+  if (canSeeAllChats(user)) return true
   if (conversation.assigned_to === user.id) return true
 
   if (conversation.contact_id) {
@@ -91,7 +91,7 @@ export async function verifyConversationAccess(
 ) {
   const result = await verifyRecordAccess(request, 'conversations', conversationId, options)
   if (!result.authorized) return result
-  if (isSuperAdmin(result.user) || canSeeAll(result.user)) return result
+  if (isSuperAdmin(result.user) || canSeeAllChats(result.user)) return result
 
   const { data: conversation } = await supabase
     .from('conversations')

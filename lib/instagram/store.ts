@@ -12,6 +12,7 @@
 import { createAutoSetup, isMissingSchemaError, runMigrationSql } from '../schema-setup'
 import { createHash, randomBytes } from 'node:crypto'
 import { IG_FIELDS, IG_GRAPH, POST_PHOTO_DIR, fitForInstagram, postPhotoPath, OLDEST_MS, PER_SYNC, SEND_TYPES, SLOW_DOWN_MS, apiAttachments, fileExtension, checkCaption, dmBodies, extensionForType, feedItem, igSendError, keepableKind, sendKind, igContactKey, isRateLimit, messageText, readIgAutomation, readSyncState, replyWindow, syncAllowed, type IgAutomation, type IgComment, type IgIncomingMessage, type IgMediaKind, type IgSyncState } from './rules'
+import { shareNewChat } from '../team-access'
 
 /** supabase/migrations/20261204_instagram.sql word for word. */
 export const INSTAGRAM_SQL = `-- Instagram (DMs in the inbox, comments, feed, posting). Safe to run more than once. The app runs it on its own when first needed.
@@ -229,7 +230,9 @@ export async function igConversation(db: any, organizationId: string, contactId:
   if (found?.[0]) return found[0]
   const { data: made, error } = await db.from('conversations').insert({ organization_id: organizationId, contact_id: contactId, channel: 'instagram', is_active: true, unread_count: 0 }).select('*').single()
   if (error) throw new Error(error.message)
-  return made
+  // Team → share new chats in turn (or to the owner of this customer's open deal)
+  const person = await shareNewChat(db, organizationId, made)
+  return person ? { ...made, assigned_to: person } : made
 }
 
 const MEDIA_BUCKET = 'media-attachments'

@@ -6,7 +6,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getSupabaseAdminClient, verifyOrgAccess } from '../api-auth-helper'
 import { isConnectorOn } from '../connectors'
-import { can, canAssign, canSeeAll, isReadOnly, type Permission } from '../rbac'
+import { can, canAssign, canSeeAllLeads, isReadOnly, type Permission } from '../rbac'
 import { withPipelineSchema } from './schema'
 import type { PipelineActor } from './store'
 import { businessCurrency } from '../money'
@@ -36,7 +36,7 @@ export async function pipelineAccess(request: NextRequest, organizationId: strin
     return { ok: false, response: NextResponse.json({ error: PIPELINE_OFF_MESSAGE }, { status: 403 }) }
   }
   const user = access.user
-  const actor: PipelineActor = { db, organizationId: String(organizationId), userId: user?.id || null, seeAll: canSeeAll(user), canAssign: canAssign(user) }
+  const actor: PipelineActor = { db, organizationId: String(organizationId), userId: user?.id || null, seeAll: canSeeAllLeads(user), canAssign: canAssign(user) }
   return { ok: true, ctx: { db, user, organizationId: String(organizationId), organization, actor, currency: businessCurrency(organization) } }
 }
 
@@ -44,7 +44,7 @@ export async function pipelineAccess(request: NextRequest, organizationId: strin
 export function permissionsOf(user: any) {
   return {
     id: user?.id || null,
-    seeAll: canSeeAll(user),
+    seeAll: canSeeAllLeads(user),
     canAssign: canAssign(user),
     readOnly: isReadOnly(user),
     canManage: can(user, 'automation.manage'),

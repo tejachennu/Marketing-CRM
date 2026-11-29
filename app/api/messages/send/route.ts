@@ -3,7 +3,7 @@ import { createClient } from '@supabase/supabase-js'
 import { NextRequest, NextResponse } from 'next/server'
 import twilio from 'twilio'
 import { verifyOrgAccess } from '@/lib/api-auth-helper'
-import { canSeeAll, describeDenied } from '@/lib/rbac'
+import { canSeeAllChats, describeDenied } from '@/lib/rbac'
 import { canAccessConversation } from '@/lib/record-visibility'
 import { MASTER_ORG_ID } from '@/lib/constants'
 import { isPublicHttpUrl } from '@/lib/utils'
@@ -281,7 +281,7 @@ export async function POST(request: NextRequest) {
 
       if (existingConv) {
         // Someone limited to their own work may message a contact nobody is handling yet, and then owns that chat
-        if (!canSeeAll(sender) && !(await canAccessConversation(supabase, sender, existingConv))) {
+        if (!canSeeAllChats(sender) && !(await canAccessConversation(supabase, sender, existingConv))) {
           if (existingConv.assigned_to) {
             return NextResponse.json({ error: describeDenied('records.view_all') }, { status: 403 })
           }
@@ -298,7 +298,7 @@ export async function POST(request: NextRequest) {
               contact_id: contactId,
               is_active: true,
               // Keeps a chat started by an assigned-only user in their own list
-              ...(canSeeAll(sender) ? {} : { assigned_to: sender.id }),
+              ...(canSeeAllChats(sender) ? {} : { assigned_to: sender.id }),
             },
           ])
           .select()

@@ -32,6 +32,7 @@ import {
   handleInboundAddressSubmission,
   handleInboundPaymentConfirmation,
 } from '@/lib/commerce/commerce-webhook-handler'
+import { shareNewChat } from '@/lib/team-access'
 
 function getSupabaseClient() {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
@@ -574,6 +575,9 @@ async function processEvent(
 
       conversation = newConv
       console.log('[Facebook Webhook] Auto-created new conversation:', conversation.id)
+      // Team → share new chats in turn (or to the owner of this customer's open deal)
+      const person = await shareNewChat(supabase, orgId, conversation)
+      if (person) conversation = { ...conversation, assigned_to: person }
     }
 
     // Step 3: Store incoming message

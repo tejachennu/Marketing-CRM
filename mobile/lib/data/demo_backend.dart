@@ -659,6 +659,14 @@ class DemoBackend implements Backend {
   String? _connectorOn = 'salon';
   /// The business's currency (More → Currency)
   String _currency = 'INR';
+
+  /// A demo chat as the demo server holds it (for tests).
+  Map<String, dynamic>? debugChat(Object? id) {
+    for (final c in _conversations) {
+      if (c['id'] == id) return c;
+    }
+    return null;
+  }
   Map<String, dynamic> _connectorsAnswer() => {
     'connectors': [for (final k in ['salon', 'ecommerce', 'pipeline']) {'key': k, 'enabled': _connectorOn == k, 'active': _connectorOn == k}],
     'plan': {'connectors': 1, 'only': <String>[]},
@@ -702,7 +710,7 @@ class DemoBackend implements Backend {
         return {
           'user': {'id': 'u1', 'name': 'Teja', 'email': 'owner@glowsalon.in', 'role': 'Admin'},
           'organization': {'id': 'org-demo', 'name': 'Glow Salon', 'currency': _currency},
-          'can': {'write': true, 'manage': !staff, 'campaigns': !staff, 'seeAll': !staff, 'billing': !staff, 'settings': !staff},
+          'can': {'write': true, 'manage': !staff, 'campaigns': !staff, 'seeAll': !staff, 'seeAllChats': !staff, 'seeAllLeads': !staff, 'assign': !staff, 'billing': !staff, 'settings': !staff},
           'connectors': {'frontDesk': _connectorOn == 'salon', 'ecommerce': _connectorOn == 'ecommerce', 'pipeline': _connectorOn == 'pipeline'},
           'frontDesk': {'appointments': (_setup['settings'] as Map)['takes_appointments'] != false},
           'instagram': {'connected': true, 'username': 'glowstore', 'replyHours': 24},
@@ -874,9 +882,13 @@ class DemoBackend implements Backend {
         final conv = _conversations.firstWhere((c) => c['id'] == body['conversationId'], orElse: () => throw ApiException(404, 'That chat is not there any more.'));
         if (body['autoReply'] is bool) conv['auto_reply_enabled'] = body['autoReply'];
         if (body['read'] == true) conv['unread_count'] = 0;
+        if (body.containsKey('assignedTo')) {
+          if (staff) throw ApiException(403, 'Only managers and admins can give chats to the team.');
+          conv['assigned_to'] = body['assignedTo'];
+        }
         return {
           'success': true,
-          'conversation': {'id': conv['id'], 'auto_reply_enabled': conv['auto_reply_enabled'], 'unread_count': conv['unread_count']},
+          'conversation': {'id': conv['id'], 'auto_reply_enabled': conv['auto_reply_enabled'], 'unread_count': conv['unread_count'], 'assigned_to': conv['assigned_to']},
         };
       case '/api/ai/copilot':
         return {

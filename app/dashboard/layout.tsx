@@ -3,11 +3,11 @@
 import { useRouter, usePathname } from 'next/navigation'
 import { supabase, restoreSupabaseSession, ensureUserProfile } from '@/lib/supabase'
 import { authSessionManager, startSessionWatcher } from '@/lib/auth-context'
-import { can, canSeeAll, canAccessPage, isSuperAdmin } from '@/lib/rbac'
+import { can, canSeeAll, canSeeAllChats, canSeeAllLeads, canAccessPage, isSuperAdmin } from '@/lib/rbac'
 import Link from 'next/link'
 import { MessageCircle, Users, TrendingUp, Settings, LogOut, Megaphone, Phone, X, ChevronUp, Key, Sun, Moon, Shield, Sparkles, Ticket, Menu, User, Briefcase, ChevronLeft, ChevronRight, PanelLeftClose, PanelLeftOpen, Workflow, ShoppingBag, LayoutTemplate, CreditCard, AlertTriangle, UserCog, Blocks, ReceiptText, Star, IdCard, CalendarDays, KanbanSquare, List, AlarmClock, BarChart3, Package, Rocket, Lock, Camera, Wallet } from 'lucide-react'
 import { FrontDeskIcon } from '@/components/salon/front-desk-icon'
-import { useCallback, useEffect, useState, Suspense } from 'react'
+import { useCallback, useEffect, useRef, useState, Suspense } from 'react'
 import { AssistantDrawer } from '@/components/assistant-drawer'
 import { TicketsDrawer } from '@/components/tickets-drawer'
 import { DialogProvider } from '@/lib/dialog-context'
@@ -114,9 +114,14 @@ export default function DashboardLayout({
   const [userId, setUserId] = useState<string | null>(null)
   // Start restricted: nothing role-gated is shown until the profile has loaded
   const [userSeeAll, setUserSeeAll] = useState<boolean>(false)
+  // Chats and leads apart (Team → Chats / Leads); empty = the older single switch
+  const [userSeeAllChats, setUserSeeAllChats] = useState<boolean | null>(null)
+  const [userSeeAllLeads, setUserSeeAllLeads] = useState<boolean | null>(null)
   const [userReadOnly, setUserReadOnly] = useState<boolean>(false)
   const [profileLoaded, setProfileLoaded] = useState<boolean>(false)
-  const [ticketToast, setTicketToast] = useState<{ id: string; subject: string; contactName: string; conversationId: string } | null>(null)
+  const [ticketToast, setTicketToast] = useState<{ id: string; subject: string; contactName: string; conversationId: string; title?: string } | null>(null)
+  // Chats given to me that I have already been told about (Team → assign / share in turn)
+  const myChatsRef = useRef<Set<string> | null>(null)
   const [hasUnreadAssistantNotif, setHasUnreadAssistantNotif] = useState(false)
   const [showSideDrawer, setShowSideDrawer] = useState(false)
   const [hasActiveChat, setHasActiveChat] = useState(false)
@@ -388,7 +393,7 @@ export default function DashboardLayout({
         if (id) {
           const { data: existing } = await supabase
             .from('users')
-            .select('role, organization_id, see_all, read_only, full_name')
+            .select('*')
             .eq('id', id)
             .maybeSingle()
           // An account without a profile row yet gets one from the server, the same way the pages do
@@ -398,6 +403,8 @@ export default function DashboardLayout({
             setOrgId(profile.organization_id || '')
             setUserId(id)
             setUserSeeAll(profile.see_all === true)
+            setUserSeeAllChats(typeof (profile as any).see_all_chats === 'boolean' ? (profile as any).see_all_chats : null)
+            setUserSeeAllLeads(typeof (profile as any).see_all_leads === 'boolean' ? (profile as any).see_all_leads : null)
             setUserReadOnly(profile.read_only === true)
             setUserFullName(profile.full_name || '')
           }
@@ -495,7 +502,9 @@ export default function DashboardLayout({
   useEffect(() => {
     if (!orgId) return
 
-    const seeAll = canSeeAll({ role: userRole, see_all: userSeeAll })
+    const subject = { role: userRole, see_all: userSeeAll, see_all_chats: userSeeAllChats, see_all_leads: userSeeAllLeads }
+    const seeAll = canSeeAllChats(subject)
+    const seeAllLeads = canSeeAllLeads(subject)
 
     const fetchActiveTicketsCount = async () => {
       try {
@@ -515,6 +524,12 @@ export default function DashboardLayout({
       } catch (err) {
         console.error('Error fetching active tickets count:', err)
       }
+    }
+
+    // The chats already mine, so only newly given ones pop up
+    if (userId) {
+      supabase.from('conversations').select('id').eq('organization_id', orgId).eq('assigned_to', userId).limit(2000)
+        .then(({ data }) => { myChatsRef.current = new Set((data || []).map((row: any) => String(row.id))) }, () => { myChatsRef.current = new Set() })
     }
 
     const fetchUnreadChatsCount = async () => {
@@ -579,7 +594,7 @@ export default function DashboardLayout({
           .eq('organization_id', orgId)
           .eq('status', 'active')
 
-        if (!seeAll && userId) {
+        if (!seeAllLeads && userId) {
           query = query.eq('assigned_to', userId)
         }
 
@@ -657,6 +672,23 @@ export default function DashboardLayout({
         async (payload) => {
           fetchUnreadChatsCount()
 
+          // A chat given to me (by a manager, or shared in turn): a pop-up once
+          const mine = myChatsRef.current
+          const row = (payload.new || {}) as { id?: string; assigned_to?: string | null; contact_id?: string | null }
+          if (mine && userId && row.id) {
+            const id = String(row.id)
+            if (row.assigned_to === userId && !mine.has(id)) {
+              mine.add(id)
+              try {
+                const { data: contact } = await supabase.from('contacts').select('first_name, last_name, phone_number, whatsapp_number').eq('id', row.contact_id).maybeSingle()
+                const contactName = contact ? `${contact.first_name || ''} ${contact.last_name || ''}`.trim() || contact.whatsapp_number || contact.phone_number || 'A customer' : 'A customer'
+                setTicketToast({ id, title: '💬 A chat was given to you', subject: 'Open it to reply to the customer', contactName, conversationId: id })
+              } catch {}
+            } else if (row.assigned_to !== userId) {
+              mine.delete(id)
+            }
+          }
+
           // Chat auto-reply notification check
           if (payload.eventType === 'UPDATE') {
             const isAssignedToMe = payload.new.assigned_to === userId
@@ -709,7 +741,7 @@ export default function DashboardLayout({
       supabase.removeChannel(convChannel)
       supabase.removeChannel(leadsChannel)
     }
-  }, [orgId, userId, userRole, userSeeAll])
+  }, [orgId, userId, userRole, userSeeAll, userSeeAllChats, userSeeAllLeads])
 
   async function handleLogout() {
     try {
@@ -1779,7 +1811,7 @@ export default function DashboardLayout({
           {ticketToast && (
             <div className="fixed top-4 right-4 z-[9999] flex items-start gap-3 bg-white dark:bg-[#1f2c34] p-4 rounded-xl border border-[#008069]/30 dark:border-[#008069]/20 shadow-2xl animate-in slide-in-from-top-4 duration-300 max-w-sm w-[calc(100%-2rem)] select-none" role="status" aria-live="polite" style={{ borderLeft: '4px solid #008069' }}>
               <div className="flex-1 min-w-0">
-                <h4 className="text-xs font-bold text-[#111b21] dark:text-white mb-0.5">🎫 New Support Ticket</h4>
+                <h4 className="text-xs font-bold text-[#111b21] dark:text-white mb-0.5">{ticketToast.title || '🎫 New Support Ticket'}</h4>
                 <p className="text-[11px] font-bold text-slate-800 dark:text-slate-200 truncate">{ticketToast.subject}</p>
                 <p className="text-[10px] text-[#667781] dark:text-[#8696a0] font-semibold">From: {ticketToast.contactName}</p>
                 <div className="mt-2.5 flex items-center gap-2">
