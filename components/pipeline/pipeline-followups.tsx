@@ -5,12 +5,12 @@
  * with no follow-up at all. "Done" notes what happened and sets the next one in one step.
  */
 
-import { useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { AlarmClock, Check, Loader2 } from 'lucide-react'
 import { followUpPreset, followUpState, type FollowUpState } from '@/lib/pipeline/rules'
 import { api, card, input, primaryButton, secondaryButton } from '../salon/ui'
 import { FOLLOW_PRESETS } from './deal-sheet'
-import { ContactActions, EmptyState, FollowUpBadge, money, personName, type Deal, type PipelineData } from './shared'
+import { ContactActions, EmptyState, FollowUpBadge, money, personName, pickedChip, plainChip, type Deal, type PipelineData } from './shared'
 
 const GROUPS: { id: FollowUpState; title: string; empty?: string }[] = [
   { id: 'overdue', title: 'Overdue' },
@@ -35,7 +35,23 @@ export function PipelineFollowUps({ data, deals, onOpen, onUpdated, flash }: {
   const [busy, setBusy] = useState<string | null>(null)
   const [showNone, setShowNone] = useState(false)
 
-  const open = deals.filter((d) => d.status === 'active')
+  // The board holds the newest 500 open deals; due follow-ups on older deals are fetched too
+  const [olderDue, setOlderDue] = useState<Deal[]>([])
+  useEffect(() => {
+    api(`/api/pipeline/leads?organizationId=${orgId}&status=active&follow=due&limit=500`).then((result) => setOlderDue(result.leads || [])).catch(() => {})
+  }, [orgId])
+  const all = useMemo(() => {
+    const byId = new Map<string, Deal>()
+    for (const d of olderDue) byId.set(d.id, d)
+    for (const d of deals) byId.set(d.id, d)
+    return [...byId.values()]
+  }, [deals, olderDue])
+  const changed = (deal: Deal) => {
+    setOlderDue((current) => current.map((d) => (d.id === deal.id ? deal : d)).filter((d) => d.status === 'active'))
+    onUpdated(deal)
+  }
+
+  const open = all.filter((d) => d.status === 'active')
   const grouped = new Map<FollowUpState, Deal[]>()
   for (const deal of open) {
     const state = followUpState(deal.next_follow_up_at)
@@ -50,7 +66,7 @@ export function PipelineFollowUps({ data, deals, onOpen, onUpdated, flash }: {
         method: 'POST',
         body: JSON.stringify({ organizationId: orgId, type: 'call', content: note.trim() || 'Followed up', next_follow_up_at: next === 'none' ? null : followUpPreset(next as any) }),
       })
-      onUpdated(result.lead)
+      changed(result.lead)
       setDoing(null); setNote('')
       flash('success', next === 'none' ? 'Done. No next follow-up set.' : 'Done. Next follow-up set.')
     } catch (err: any) {
@@ -64,7 +80,7 @@ export function PipelineFollowUps({ data, deals, onOpen, onUpdated, flash }: {
     setBusy(deal.id)
     try {
       const result = await api(`/api/pipeline/leads/${deal.id}`, { method: 'PATCH', body: JSON.stringify({ organizationId: orgId, next_follow_up_at: followUpPreset(preset as any) }) })
-      onUpdated(result.lead)
+      changed(result.lead)
       flash('success', 'Follow-up moved.')
     } catch (err: any) {
       flash('error', err.message)
@@ -131,7 +147,7 @@ export function PipelineFollowUps({ data, deals, onOpen, onUpdated, flash }: {
                           <span className="self-center text-[13px] font-semibold text-[#4a5672] dark:text-slate-300 mr-1">Next:</span>
                           {[...FOLLOW_PRESETS.filter((p) => p.id !== 'today'), { id: 'none', label: 'No more' } as const].map((p) => (
                             <button key={p.id} type="button" role="radio" aria-checked={next === p.id} onClick={() => setNext(p.id)}
-                              className={`h-8 px-3 rounded-full border text-[13px] font-semibold cursor-pointer ${next === p.id ? 'border-[#0E1B3D] bg-[#0E1B3D] text-white dark:border-white dark:bg-white dark:text-[#0E1B3D]' : 'border-[#d5ddeb] dark:border-slate-700 bg-white dark:bg-transparent text-[#4a5672] dark:text-slate-300'}`}>{p.label}</button>
+                              className={`h-8 px-3 rounded-full border text-[13px] font-semibold cursor-pointer ${next === p.id ? pickedChip : `${plainChip} bg-white dark:bg-transparent`}`}>{p.label}</button>
                           ))}
                         </div>
                         <div className="flex justify-end gap-2">

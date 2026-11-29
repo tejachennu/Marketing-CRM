@@ -326,7 +326,7 @@ export function SalonAttendance({ orgId, flash, initialDay }: { orgId: string; f
           <div className="flex gap-2 overflow-x-auto no-scrollbar -mx-1 px-1 pb-0.5" role="radiogroup" aria-label="Whose month">
             {[{ id: '', name: 'Everyone' }, ...team.filter((m) => m.active !== false)].map((m) => (
               <button key={m.id || 'all'} type="button" role="radio" aria-checked={person === m.id} onClick={() => setPerson(m.id)}
-                className={`shrink-0 h-9 px-3.5 rounded-full border text-[14px] font-semibold cursor-pointer ${person === m.id ? 'border-[#0E1B3D] bg-[#0E1B3D] text-white dark:border-white dark:bg-white dark:text-[#0E1B3D]' : 'border-[#e3e8f2] dark:border-slate-700 bg-white dark:bg-[#111b21] text-[#4a5672] dark:text-slate-300'}`}>
+                className={`shrink-0 h-9 px-3.5 rounded-full border text-[14px] font-semibold cursor-pointer ${person === m.id ? 'border-[#008069] bg-[#008069] text-white dark:border-emerald-500 dark:bg-emerald-600 dark:text-white' : 'border-[#e3e8f2] dark:border-slate-700 bg-white dark:bg-[#111b21] text-[#4a5672] dark:text-slate-300'}`}>
                 {m.name}
               </button>
             ))}

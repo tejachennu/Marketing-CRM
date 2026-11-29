@@ -3,8 +3,8 @@
 /** The stages a deal moves through: rename, reorder, add and remove them (managers and admins). */
 
 import { useEffect, useState } from 'react'
-import { ArrowDown, ArrowUp, Loader2, Plus, Trash2 } from 'lucide-react'
-import { api, card, input, primaryButton, secondaryButton } from '../salon/ui'
+import { ArrowDown, ArrowUp, Loader2, MessageCircle, Plus, Trash2 } from 'lucide-react'
+import { api, card, input, primaryButton, secondaryButton, Toggle } from '../salon/ui'
 import { selectInput, type Stage } from './shared'
 
 export function PipelineSetup({ orgId, onStagesChange, flash }: { orgId: string; onStagesChange: (stages: Stage[]) => void; flash: (tone: 'success' | 'error', text: string) => void }) {
@@ -17,10 +17,29 @@ export function PipelineSetup({ orgId, onStagesChange, flash }: { orgId: string;
   const [error, setError] = useState('')
 
   const apply = (list: Stage[]) => { setStages(list); setDraft(list); onStagesChange(list) }
+  // "New chats become deals" (lib/pipeline/auto-deal.ts)
+  const [autoDeal, setAutoDeal] = useState<{ on: boolean; stageId: string | null } | null>(null)
 
   useEffect(() => {
     api(`/api/pipeline/stages?organizationId=${orgId}`).then((result) => { setStages(result.stages); setDraft(result.stages) }).catch((err) => setError(err.message))
+    api(`/api/pipeline/settings?organizationId=${orgId}`).then((result) => setAutoDeal(result.settings?.newChatDeal || { on: false, stageId: null })).catch(() => setAutoDeal({ on: false, stageId: null }))
   }, [orgId])
+
+  const saveAutoDeal = async (next: { on: boolean; stageId: string | null }) => {
+    const before = autoDeal
+    setAutoDeal(next)
+    setBusy('auto')
+    try {
+      const result = await api('/api/pipeline/settings', { method: 'PUT', body: JSON.stringify({ organizationId: orgId, newChatDeal: next }) })
+      setAutoDeal(result.settings.newChatDeal)
+      flash('success', next.on ? 'Every new chat now becomes a deal.' : 'New chats no longer become deals by themselves.')
+    } catch (err: any) {
+      setAutoDeal(before)
+      flash('error', err.message)
+    } finally {
+      setBusy('')
+    }
+  }
 
   const changed = stages && JSON.stringify(draft.map((s) => [s.id, s.name.trim()])) !== JSON.stringify(stages.map((s) => [s.id, s.name]))
 
@@ -118,12 +137,35 @@ export function PipelineSetup({ orgId, onStagesChange, flash }: { orgId: string;
           </div>
         )}
       </section>
+      <div className="space-y-4">
+      <section className={`${card} p-4 @xl:p-5`}>
+        <div className="flex items-start gap-3">
+          <span className="h-10 w-10 shrink-0 rounded-xl bg-[#e7f5f0] dark:bg-emerald-950/40 text-[#008069] flex items-center justify-center"><MessageCircle size={19} /></span>
+          <div className="min-w-0 flex-1">
+            <div className="flex items-start justify-between gap-3">
+              <h3 className="text-[15.5px] font-bold text-[#0E1B3D] dark:text-white">New chats become deals</h3>
+              {autoDeal && <Toggle checked={autoDeal.on} disabled={busy === 'auto'} label="New chats become deals" onChange={(on) => saveAutoDeal({ ...autoDeal, on })} />}
+            </div>
+            <p className="mt-0.5 text-[13.5px] text-[#4a5672] dark:text-slate-400">When a new customer writes on WhatsApp or Instagram, a deal is made for them, given to whoever has the chat. A customer with an open deal gets no second one.</p>
+            {autoDeal?.on && (
+              <label className="mt-3 block">
+                <span className="block text-[13px] font-semibold text-[#0E1B3D] dark:text-white mb-1">Starts in</span>
+                <select value={autoDeal.stageId || ''} disabled={busy === 'auto'} onChange={(e) => saveAutoDeal({ ...autoDeal, stageId: e.target.value || null })} className={`${selectInput} h-10`}>
+                  <option value="">The first stage</option>
+                  {(stages || []).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+                </select>
+              </label>
+            )}
+          </div>
+        </div>
+      </section>
       <aside className={`${card} p-4 @xl:p-5 space-y-2 text-[14px] text-[#4a5672] dark:text-slate-400`}>
         <h3 className="text-[15px] font-bold text-[#0E1B3D] dark:text-white">Good to know</h3>
         <p>Keep it to the steps your team really uses: 4 to 6 works for most businesses.</p>
         <p>Deals from the API and from WhatsApp start in the first stage.</p>
         <p>Admins can switch the Sales Pipeline off in <a href="/dashboard/connectors" className="font-semibold text-[#008069]">Connectors</a>. Deals are kept.</p>
       </aside>
+      </div>
     </div>
   )
 }

@@ -8,7 +8,7 @@ import { notifyDealAssigned } from '../push-events'
 import { contactByPhone } from '../public-api/contacts'
 import { normalizePhone } from '../public-api/keys'
 import { sanitizeSearchTerm } from '../utils'
-import { DEFAULT_STAGES, followUpState, isUuid, LEAD_STATUSES, type LeadInput, type LeadStatus } from './rules'
+import { DEFAULT_STAGES, isUuid, LEAD_STATUSES, type LeadInput, type LeadStatus } from './rules'
 import { withPipelineSchema } from './schema'
 import { personForNewLead } from '../team-access'
 
@@ -84,7 +84,7 @@ export async function listLeads(actor: PipelineActor, filters: LeadFilters, page
   }
   if (filters.stage && isUuid(filters.stage)) query = query.eq('pipeline_stage_id', filters.stage)
   if (filters.priority && ['high', 'medium', 'low'].includes(filters.priority)) query = query.eq('priority', filters.priority)
-  if (filters.source) query = query.eq('source', sanitizeSearchTerm(filters.source))
+  if (filters.source) query = query.eq('source', sanitizeSearchTerm(filters.source).toLowerCase().trim().replace(/\s+/g, '_'))
   if (filters.owner === 'none') query = query.is('assigned_to', null)
   else if (filters.owner === 'me' && actor.userId) query = query.eq('assigned_to', actor.userId)
   else if (filters.owner && isUuid(filters.owner)) query = query.eq('assigned_to', filters.owner)
@@ -100,9 +100,12 @@ export async function listLeads(actor: PipelineActor, filters: LeadFilters, page
   const term = sanitizeSearchTerm(filters.q)
   if (term) {
     const digits = term.replace(/\D/g, '')
-    const word = term.replace(/[.']/g, ' ').trim().split(/\s+/)[0]
-    const contactFilter = digits.length >= 4 ? `phone_number.ilike.*${digits}*,whatsapp_number.ilike.*${digits}*` : `first_name.ilike.${word}*,last_name.ilike.${word}*,company.ilike.*${word}*`
-    const matched = await checked(db.from('contacts').select('id').eq('organization_id', organizationId).or(contactFilter).limit(100))
+    const word = term.replace(/[.'0-9]/g, ' ').trim().split(/\s+/)[0] || ''
+    // A number and a name can both be typed ("Mehta 2026"): look for either
+    const parts: string[] = []
+    if (digits.length >= 4) parts.push(`phone_number.ilike.*${digits}*`, `whatsapp_number.ilike.*${digits}*`)
+    if (word.length >= 1) parts.push(`first_name.ilike.${word}*`, `last_name.ilike.${word}*`, `company.ilike.*${word}*`)
+    const matched = parts.length ? await checked(db.from('contacts').select('id').eq('organization_id', organizationId).or(parts.join(',')).order('created_at', { ascending: false }).limit(400)) : []
     const ors = [`title.ilike.*${term}*`, `product_service.ilike.*${term}*`]
     if (matched?.length) ors.push(`contact_id.in.(${matched.map((c: any) => c.id).join(',')})`)
     query = query.or(ors.join(','))
@@ -110,7 +113,8 @@ export async function listLeads(actor: PipelineActor, filters: LeadFilters, page
 
   const sort = SORTS.includes(String(filters.sort)) ? String(filters.sort) : (filters.follow ? 'next_follow_up_at' : 'created_at')
   const ascending = filters.dir ? filters.dir === 'asc' : sort === 'next_follow_up_at' || sort === 'expected_close_date'
-  const rows = await checked(withPipelineSchema(() => query.order(sort, { ascending, nullsFirst: false }).range(page.offset, page.offset + page.limit)))
+  // id breaks ties, so pages never skip or repeat deals with the same value / date
+  const rows = await checked(withPipelineSchema(() => query.order(sort, { ascending, nullsFirst: false }).order('id', { ascending: true }).range(page.offset, page.offset + page.limit)))
   return withContacts(db, organizationId, rows || [])
 }
 
@@ -121,9 +125,15 @@ export async function findLead(actor: PipelineActor, id: string) {
   return data || null
 }
 
-export async function logActivity(actor: PipelineActor, leadId: string, type: string, content: string) {
-  const { error } = await actor.db.from('lead_activities').insert({ organization_id: actor.organizationId, lead_id: leadId, user_id: actor.userId, activity_type: type, content: content.slice(0, 4000) })
-  if (error) console.warn('[Pipeline] History not saved:', error.message)
+/** A line in the deal's history. `required`: the person wrote it (a note, a call), so it must be saved or the save fails. */
+export async function logActivity(actor: PipelineActor, leadId: string, type: string, content: string, required = false) {
+  const { data, error } = await actor.db.from('lead_activities').insert({ organization_id: actor.organizationId, lead_id: leadId, user_id: actor.userId, activity_type: type, content: content.slice(0, 4000) }).select('*').maybeSingle()
+  if (error) {
+    if (required) throw new Error('Your note could not be saved. Please try again.')
+    console.warn('[Pipeline] History not saved:', error.message)
+    return null
+  }
+  return data || null
 }
 
 /** The deal's contact: the one named, or found by phone, or saved now. */
@@ -225,7 +235,9 @@ export async function updateLead(actor: PipelineActor, current: any, change: Lea
     patch.assigned_to = change.assigned_to
     notes.push(['assignment', change.assigned_to ? `Given to ${userNames.get(change.assigned_to) || 'a teammate'}` : 'No owner now'])
   }
-  if (change.next_follow_up_at !== undefined && !sameMoment(change.next_follow_up_at, current.next_follow_up_at)) {
+  // A deal being won or lost has no next follow-up (the status below clears it), so none is noted
+  const closingNow = (change.status === 'won' || change.status === 'lost') && change.status !== current.status
+  if (!closingNow && change.next_follow_up_at !== undefined && !sameMoment(change.next_follow_up_at, current.next_follow_up_at)) {
     patch.next_follow_up_at = change.next_follow_up_at
     notes.push(['follow_up', followUpNote(change.next_follow_up_at)])
   }
@@ -252,7 +264,7 @@ export async function updateLead(actor: PipelineActor, current: any, change: Lea
 /** Something done with the deal (a note, call, WhatsApp, meeting), with the next follow-up if given. */
 export async function addActivity(actor: PipelineActor, lead: any, input: { type: string; content: string; next_follow_up_at?: string | null }) {
   const now = new Date().toISOString()
-  await logActivity(actor, lead.id, input.type, input.content)
+  const saved = await logActivity(actor, lead.id, input.type, input.content, true)
   const patch: Record<string, unknown> = { last_activity_at: now, updated_at: now }
   if (input.next_follow_up_at !== undefined) {
     patch.next_follow_up_at = input.next_follow_up_at
@@ -260,7 +272,7 @@ export async function addActivity(actor: PipelineActor, lead: any, input: { type
   }
   const { data, error } = await withPipelineSchema(() => actor.db.from('leads').update(patch).eq('id', lead.id).eq('organization_id', actor.organizationId).select('*').single())
   if (error) throw new Error(error.message)
-  return data
+  return Object.assign(data, { _activityId: saved?.id || null })
 }
 
 /** The deal's history, newest first, with who did each thing. */
@@ -278,17 +290,41 @@ export async function leadHistory(actor: PipelineActor, leadId: string) {
 
 /** The stages, in order; the default ones are made the first time a workspace has none. */
 export async function loadStages(db: any, organizationId: string, createDefaults = true) {
-  const { data } = await db.from('pipeline_stages').select('*').eq('organization_id', organizationId).order('position')
-  if ((data || []).length || !createDefaults) return data || []
-  const { data: made, error } = await db.from('pipeline_stages').insert(DEFAULT_STAGES.map((name, i) => ({ organization_id: organizationId, name, color: '#1D5BEA', position: i + 1 }))).select('*')
+  const read = async () => {
+    const { data, error } = await db.from('pipeline_stages').select('*').eq('organization_id', organizationId).order('position').order('created_at')
+    // A failed read is not "no stages": making the defaults then would add a second set
+    if (error) throw new Error(error.message)
+    return data || []
+  }
+  const found = await read()
+  if (found.length || !createDefaults) return found
+  const { error } = await db.from('pipeline_stages').insert(DEFAULT_STAGES.map((name, i) => ({ organization_id: organizationId, name, color: '#008069', position: i + 1 })))
   if (error) throw new Error(error.message)
-  return (made || []).sort((a: any, b: any) => a.position - b.position)
+  // Two first visits at the same moment can both add the defaults: keep the first of each name, remove the rest
+  const all = await read()
+  const keep = new Map<string, any>()
+  const extra: string[] = []
+  for (const stage of [...all].sort((a: any, b: any) => String(a.created_at || '').localeCompare(String(b.created_at || '')) || String(a.id).localeCompare(String(b.id)))) {
+    const key = String(stage.name).toLowerCase()
+    if (keep.has(key) && DEFAULT_STAGES.some((d) => d.toLowerCase() === key)) extra.push(stage.id)
+    else keep.set(key, stage)
+  }
+  if (extra.length) await db.from('pipeline_stages').delete().eq('organization_id', organizationId).in('id', extra)
+  return all.filter((s: any) => !extra.includes(s.id)).sort((a: any, b: any) => a.position - b.position)
 }
 
 /** Counts for the menu and the header: open deals, follow-ups overdue and due today. */
-export async function pipelineCounts(actor: PipelineActor) {
-  const { data } = await withPipelineSchema(() => scoped(actor.db.from('leads').select('id, next_follow_up_at').eq('organization_id', actor.organizationId).eq('status', 'active'), actor).limit(5000))
-  const rows = data || []
-  const states = rows.map((r: any) => followUpState(r.next_follow_up_at))
-  return { open: rows.length, overdue: states.filter((s: string) => s === 'overdue').length, today: states.filter((s: string) => s === 'today').length }
+export async function pipelineCounts(actor: PipelineActor, now = Date.now()) {
+  // Exact counts (a row read stops at 1,000): open, overdue (before today in India) and due today
+  const startOfToday = new Date(`${new Date(now + 5.5 * 3600e3).toISOString().slice(0, 10)}T00:00:00+05:30`).toISOString()
+  const endOfToday = new Date(Date.parse(startOfToday) + 86_400_000).toISOString()
+  const base = () => scoped(actor.db.from('leads').select('id', { count: 'exact', head: true }).eq('organization_id', actor.organizationId).eq('status', 'active'), actor)
+  // The same lines as followUpState: today's up to an hour late still counts as today
+  const lateFrom = new Date(Math.max(Date.parse(startOfToday), now - 60 * 60_000)).toISOString()
+  const [open, overdue, today] = await Promise.all([
+    withPipelineSchema(() => base()),
+    withPipelineSchema(() => base().lt('next_follow_up_at', lateFrom)),
+    withPipelineSchema(() => base().gte('next_follow_up_at', lateFrom).lt('next_follow_up_at', endOfToday)),
+  ])
+  return { open: open.count || 0, overdue: overdue.count || 0, today: today.count || 0 }
 }

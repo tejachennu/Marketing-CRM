@@ -3,6 +3,7 @@ import { apiAuth, apiError, jsonBody } from '@/lib/public-api/auth'
 import { apiActor, isLeadId, parseApiLead, pipelineOff, toApiLead } from '@/lib/public-api/leads'
 import { teamOf } from '@/lib/pipeline/server'
 import { findLead, leadHistory, loadStages, updateLead, withContacts } from '@/lib/pipeline/store'
+import { businessCurrency } from '@/lib/money'
 
 export const runtime = 'nodejs'
 
@@ -23,7 +24,7 @@ export async function GET(request: Request, { params }: Params) {
     const lead = await findLead(actor, id)
     if (!lead) return apiError(404, 'not_found', NOT_FOUND)
     const [[withContact], stages, team, history] = await Promise.all([withContacts(db, organizationId, [lead]), loadStages(db, organizationId), teamOf(db, organizationId), leadHistory(actor, id)])
-    return NextResponse.json({ data: { ...toApiLead(withContact, stages, team, String(organization.currency || 'INR').toUpperCase()), history } })
+    return NextResponse.json({ data: { ...toApiLead(withContact, stages, team, businessCurrency(organization)), history } })
   } catch (error: any) {
     console.error('[API lead]', error?.message)
     return apiError(500, 'server_error', 'The deal could not be read. Please try again.')
@@ -50,7 +51,7 @@ export async function PATCH(request: Request, { params }: Params) {
     if ('error' in parsed) return apiError(400, 'invalid_request', parsed.error, { field: parsed.field })
     const result = await updateLead(actor, current, parsed.value, new Map(stages.map((s: any) => [s.id, s.name])), new Map(team.map((u: any) => [u.id, u.full_name || u.email || 'Teammate'])))
     if (result.error) return apiError(400, 'invalid_request', result.error, { field: result.field === 'pipeline_stage_id' ? 'stage_id' : result.field === 'assigned_to' ? 'owner_id' : result.field })
-    return NextResponse.json({ data: toApiLead(result.lead, stages, team, String(organization.currency || 'INR').toUpperCase()) })
+    return NextResponse.json({ data: toApiLead(result.lead, stages, team, businessCurrency(organization)) })
   } catch (error: any) {
     console.error('[API lead]', error?.message)
     return apiError(500, 'server_error', 'The deal could not be saved. Please try again.')

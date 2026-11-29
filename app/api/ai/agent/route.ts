@@ -241,9 +241,15 @@ async function executeUpdateLead(params: any, orgId: string, supabase: any) {
 
   const updates: any = {}
   if (params.status) {
+    if (!['active', 'won', 'lost', 'on_hold'].includes(params.status)) return { error: 'Status is active, won, lost or on_hold.' }
+    const now = new Date().toISOString()
+    const reason = String(params.reason || params.notes || '').trim().slice(0, 300)
+    // The same rules as the Sales Pipeline: a lost deal says why, and closing clears the follow-up
+    if (params.status === 'lost' && !reason) return { error: 'Say why the deal was lost (reason).' }
     updates.status = params.status
-    if (params.status === 'won') updates.won_at = new Date().toISOString()
-    if (params.status === 'lost') updates.lost_at = new Date().toISOString()
+    if (params.status === 'won') Object.assign(updates, { won_at: now, lost_at: null, won_lost_reason: reason || null, next_follow_up_at: null })
+    else if (params.status === 'lost') Object.assign(updates, { lost_at: now, won_at: null, won_lost_reason: reason, next_follow_up_at: null })
+    else Object.assign(updates, { won_at: null, lost_at: null, won_lost_reason: null })
   }
   if (params.assigned_to) updates.assigned_to = params.assigned_to
   if (params.notes) updates.notes = params.notes

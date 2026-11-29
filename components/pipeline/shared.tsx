@@ -43,6 +43,18 @@ export interface PipelineData {
 }
 
 export const money = (value: number | string | null | undefined, currency: string, short = false) => formatMoney(value, currency, short)
+
+/** "Mehta Exports · Rahul": the customer, and their company when it says something new. */
+export const customerLine = (deal: Pick<Deal, 'contact'>) => {
+  const name = deal.contact?.name?.trim() || ''
+  const company = deal.contact?.company?.trim() || ''
+  const parts = [name, company && company.toLowerCase() !== name.toLowerCase() ? company : ''].filter(Boolean)
+  return parts.join(' · ') || 'No customer'
+}
+
+/** One picked look for every choice button in the pipeline (stages, follow-up presets, activity kinds): the app's green. */
+export const pickedChip = 'border-[#008069] bg-[#e7f5f0] text-[#006d5b] dark:bg-emerald-950/40 dark:text-emerald-300'
+export const plainChip = 'border-[#d5ddeb] dark:border-slate-700 text-[#4a5672] dark:text-slate-300 hover:border-[#8fcfbf]'
 export const personName = (team: TeamMember[], id: string | null | undefined) => {
   if (!id) return 'No owner'
   const member = team.find((m) => m.id === id)

@@ -29,9 +29,12 @@ export async function POST(request: Request, { params }: Params) {
     const actor = apiActor(auth.ctx)
     const lead = await findLead(actor, id)
     if (!lead) return apiError(404, 'not_found', 'No deal with that id.')
-    await addActivity(actor, lead, { type, content, ...(followUp && 'value' in followUp ? { next_follow_up_at: followUp.value.next_follow_up_at ?? null } : {}) })
+    const saved = await addActivity(actor, lead, { type, content, ...(followUp && 'value' in followUp ? { next_follow_up_at: followUp.value.next_follow_up_at ?? null } : {}) })
     const history = await leadHistory(actor, id)
-    return NextResponse.json({ data: history.find((h: any) => h.type === type && h.content === content.slice(0, 4000)) || history[0] }, { status: 201 })
+    // The row just saved (by its id), never another one
+    const made = history.find((h: any) => h.id === saved._activityId)
+    if (!made) return apiError(500, 'server_error', 'The activity could not be saved. Please try again.')
+    return NextResponse.json({ data: made }, { status: 201 })
   } catch (error: any) {
     console.error('[API lead activity]', error?.message)
     return apiError(500, 'server_error', 'The activity could not be saved. Please try again.')

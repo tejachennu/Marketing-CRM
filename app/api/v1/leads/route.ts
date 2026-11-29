@@ -3,6 +3,7 @@ import { apiAuth, apiError, jsonBody, listResponse, paging } from '@/lib/public-
 import { API_STATUS, apiActor, parseApiLead, pipelineOff, toApiLead } from '@/lib/public-api/leads'
 import { teamOf } from '@/lib/pipeline/server'
 import { createLead, listLeads, loadStages, resolveContact } from '@/lib/pipeline/store'
+import { businessCurrency } from '@/lib/money'
 
 export const runtime = 'nodejs'
 
@@ -26,7 +27,7 @@ export async function GET(request: Request) {
       loadStages(db, organizationId),
       teamOf(db, organizationId),
     ])
-    const currency = String(organization.currency || 'INR').toUpperCase()
+    const currency = businessCurrency(organization)
     return listResponse(rows.map((row) => toApiLead(row, stages, team, currency)), page)
   } catch (error: any) {
     console.error('[API leads]', error?.message)
@@ -51,9 +52,9 @@ export async function POST(request: Request) {
     const actor = apiActor(auth.ctx)
     const contact = await resolveContact(actor, { contact_id: read.body.contact_id, contact: read.body.contact })
     if ('error' in contact) return apiError(400, 'invalid_request', contact.error, { field: contact.field })
-    const result = await createLead(actor, { ...parsed.value, assigned_to: parsed.value.assigned_to ?? null, contactId: contact.id }, 'api')
+    const result = await createLead(actor, { ...parsed.value, contactId: contact.id }, 'api')
     if (result.error) return apiError(400, 'invalid_request', result.error, { field: result.field === 'pipeline_stage_id' ? 'stage_id' : result.field === 'assigned_to' ? 'owner_id' : result.field })
-    return NextResponse.json({ data: toApiLead(result.lead, stages, await teamOf(db, organizationId), String(organization.currency || 'INR').toUpperCase()) }, { status: 201 })
+    return NextResponse.json({ data: toApiLead(result.lead, stages, await teamOf(db, organizationId), businessCurrency(organization)) }, { status: 201 })
   } catch (error: any) {
     console.error('[API leads]', error?.message)
     return apiError(500, 'server_error', 'The deal could not be saved. Please try again.')

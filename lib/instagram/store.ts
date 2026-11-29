@@ -13,6 +13,7 @@ import { createAutoSetup, isMissingSchemaError, runMigrationSql } from '../schem
 import { createHash, randomBytes } from 'node:crypto'
 import { IG_FIELDS, IG_GRAPH, POST_PHOTO_DIR, fitForInstagram, postPhotoPath, OLDEST_MS, PER_SYNC, SEND_TYPES, SLOW_DOWN_MS, apiAttachments, fileExtension, checkCaption, dmBodies, extensionForType, feedItem, igSendError, keepableKind, sendKind, igContactKey, isRateLimit, messageText, readIgAutomation, readSyncState, replyWindow, syncAllowed, type IgAutomation, type IgComment, type IgIncomingMessage, type IgMediaKind, type IgSyncState } from './rules'
 import { shareNewChat } from '../team-access'
+import { dealForNewChat } from '../pipeline/auto-deal'
 
 /** supabase/migrations/20261204_instagram.sql word for word. */
 export const INSTAGRAM_SQL = `-- Instagram (DMs in the inbox, comments, feed, posting). Safe to run more than once. The app runs it on its own when first needed.
@@ -232,7 +233,11 @@ export async function igConversation(db: any, organizationId: string, contactId:
   if (error) throw new Error(error.message)
   // Team → share new chats in turn (or to the owner of this customer's open deal)
   const person = await shareNewChat(db, organizationId, made)
-  return person ? { ...made, assigned_to: person } : made
+  const chat = person ? { ...made, assigned_to: person } : made
+  // Sales Pipeline → "New chats become deals"
+  const { data: contact } = await db.from('contacts').select('first_name, last_name, phone_number, instagram_username').eq('id', contactId).maybeSingle()
+  await dealForNewChat(db, organizationId, chat, contact ? { ...contact, phone_number: contact.instagram_username ? `@${contact.instagram_username}` : null } : null, 'instagram')
+  return chat
 }
 
 const MEDIA_BUCKET = 'media-attachments'

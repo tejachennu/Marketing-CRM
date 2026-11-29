@@ -124,6 +124,64 @@ Email: `HOSTINGER_SMTP_*`, `SENDGRID_*`. Other: `NEXT_PUBLIC_APP_URL`, `CRON_SEC
 
 ## What has been built (recent history, newest first)
 
+- **Sales Pipeline rebuilt: bugs fixed, new design, phones, new features** (owner, 29 Nov 2026: "sales pipeline aslu
+  baledu"; picked design, phone, missing features and bugs).
+  - **Design** (`components/pipeline/*`): header with three tiles (Open → List, Due → Follow-ups, Hot → filters the
+    board), tabs in the soft green picked look (`pickedChip` / `plainChip` in `shared.tsx`; no navy fills), board filters
+    beside the tabs on very wide screens (`@6xl`). `customerLine` stops "Arjun Motors · Arjun Motors".
+  - **Phones** (`pipeline-board.tsx`, below `@3xl`): a row of stage buttons (remembered, `wama-pipeline-stage`), the stage's
+    deals as full-width cards with WhatsApp / Call / Move; no sideways column swiping. Wide screens keep columns; while a
+    card is dragged, **Won** and **Lost** drop zones show at the bottom (Won closes at once; Lost opens the deal with the
+    reasons, `DealSheet startClosing`).
+  - **Deal sheet**: value, WhatsApp / Call / **Send template** in one row, a stage progress bar (passed = light green with
+    a tick, current = green), green chips; no button bar (Delete is at the bottom for managers, close with X / Esc).
+    `send-template.tsx`: approved templates, blanks filled from the deal (`suggestedValue`), preview, sends through
+    `/api/messages/send`, then notes "Sent the … template" in the deal's history.
+  - **New chats become deals** (`lib/pipeline/auto-deal.ts`, `organizations.pipeline_settings` {newChatDeal: {on, stageId}},
+    lock **724519045**, migration `20261218_pipeline_settings.sql`, `GET/PUT /api/pipeline/settings`, Stages tab card):
+    the WhatsApp webhook and Instagram's `igConversation` make a deal for a new chat (title "WhatsApp chat with Asha",
+    stage picked or the first, owner = the chat's owner or the next in turn), never a second open deal per customer.
+  - **Reminders**: the dashboard layout checks every minute for my deals whose follow-up time came (last 15 min) and shows
+    a pop-up with Open deal (told once, sessionStorage `wama-followups-told`). Phone pushes for follow-ups would need a
+    scheduler (no cron is set up): not built.
+  - **Bugs fixed** (a full read of the server code): public API currency (`businessCurrency`, was the old USD column);
+    `loadStages` throws on a failed read and removes a second default set made by two first visits; API deals without
+    `owner_id` are shared out (were forced to "no owner"); a note that is not saved is an error (`logActivity(..., required)`,
+    v1 activities return the saved row by id); real calendar dates (`realDate`), follow-ups without a zone read as India
+    time and numbers / far dates refused (`followUpMoment`); whole-number `limit`/`offset`; closing a deal notes no
+    follow-up; "Later today" never slips past 11:30 pm; search looks at names and numbers together and 400 contacts; paging
+    sorts by `id` too; counts are exact (`count: 'exact', head: true`; menu counts and stage counts stopped at 1,000);
+    the Follow-ups tab also fetches due deals older than the board's 500; CSV cells starting with = + - @ stay text and the
+    download takes every matching deal (≤5,000); deleting a deal unlinks its chat / form first; the AI agent's won / lost
+    follows the same rules (reason for lost, dates and follow-up cleared). Source filter normalised like saved sources.
+  - Front Desk tabs / icon and the shared date-range picker also moved from navy to green.
+  - Tests `tests/pipeline-fixes.test.cjs`; `tests/salon-fake-db.cjs` now answers `select(..., {count, head})`. Local
+    preview with sample data (Playwright routing every API / Supabase call; scratch, not in the repo). Next free lock:
+    **724519046**.
+
+- **Team: chats and leads apart, give a chat to a teammate, share new work in turn** (owner, 29 Nov 2026: "team management
+  lead assignment and chats all allow or few allow or assign chats").
+  - `users.see_all_chats` / `see_all_leads` (empty = the older `see_all`), `canSeeAllChats` / `canSeeAllLeads` in
+    `lib/rbac.ts` (chat places: inbox, conversations, messages, tickets, record visibility; lead places: the pipeline). Team
+    page: Chats and Leads, each Assigned / All (`/api/teammates` PATCH `seeAllChats` / `seeAllLeads`; `see_all` follows
+    "both all"; reads users with `*` and returns a safe `teammateView`).
+  - **Give a chat**: inbox header "Assigned to" picker for managers (`PATCH /api/conversations {assignedTo}`, records.assign,
+    not to view-only people); phone push "A chat was given to you" and a website pop-up (layout realtime + `myChatsRef`).
+    App: chat top bar button for managers (`can.assign` in `/api/mobile/me`, also `seeAllChats` / `seeAllLeads`).
+  - **Share new chats and leads** (`lib/team-access.ts`, `organizations.auto_assign` + `auto_assign_chat_turn` /
+    `auto_assign_lead_turn`, lock **724519044**, migration `20261217_team_access.sql`, `GET/PUT /api/team/auto-assign`,
+    Team card `components/team/auto-share.tsx`): one by one to the picked people (turn counters moved with compare-and-set;
+    view-only and removed people skipped); a customer with an open deal goes to that deal's owner, a new deal to the chat's
+    owner. Hooked into new WhatsApp / Instagram chats, system-made deals (`createLead` with no person) and flow deals.
+  - Tests `tests/team-access.test.cjs`, `mobile/test/release_chat_assign_test.dart`.
+
+- **Plans on offer: Starter ₹300, Business ₹999, Growth ₹1,499, Growth + Content ₹2,499, plus Ads on request** (owner,
+  29 Nov 2026: "billing lo plans chala vunayi only use our original plans"; kept ₹300). Pro 1/2/3 have `offered: false`
+  (`OFFERED_PLANS`, `isOfferedPlan` in `lib/plans.ts`): not on `/pricing` (Starter now sits alone under the main cards),
+  Billing (plus an Ads "Talk to us" card), sign-up or change-plan / subscribe; a workspace already on one keeps it and sees
+  it; Super Admin can still set them ("no longer offered"). App demo plans follow. Expenses page now scrolls (its shell
+  had no scroll area).
+
 - **App: Save / Bill / Next buttons stay above the keyboard** (owner, 28 Nov 2026: "mobile app use chestunapudu half
   screen hide avendi crop avi natu issues"; answer: "Cut when keyboard opens"). Android already resizes for the keyboard
   (`adjustResize`), but Flutter keeps a Scaffold's `bottomNavigationBar` at the very bottom, under the keyboard: on a
@@ -156,7 +214,7 @@ Email: `HOSTINGER_SMTP_*`, `SENDGRID_*`. Other: `NEXT_PUBLIC_APP_URL`, `CRON_SEC
     and new store orders (`currency` = business currency) follow it. `/api/mobile/me` `organization.currency` too.
   - App: `format.dart` `businessCurrencySource` (set by `AppState` from the profile), `formatRupees` / `shortRupees` /
     store `formatMoney` in it, `formatInr` for WAMA's plans and wallet (billing, plan cards). Demo answers the PUT.
-  - Tests `tests/business-currency.test.cjs`, `mobile/test/release_currency_test.dart`. Next free lock: **724519044**.
+  - Tests `tests/business-currency.test.cjs`, `mobile/test/release_currency_test.dart`. (724519044 and 724519045 are now used.)
   - Owner to check: nothing converts amounts; switching only changes the sign (say so before a business switches).
 
 - **New plans and prices; the website and dashboard green again** (owner, 28 Nov 2026, from the pricing sheet:

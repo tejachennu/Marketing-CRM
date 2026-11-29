@@ -30,7 +30,7 @@ export function DateRangeFilter({ value, onChange, loading }: { value: DateRange
             return (
               <button key={preset.id} type="button" role="radio" aria-checked={on}
                 onClick={() => onChange(preset.id === 'custom' ? { ...value, preset: 'custom' } : resolveRange(preset.id))}
-                className={`h-9 px-3 @xl:px-3.5 rounded-full border text-[13.5px] @xl:text-[14px] font-semibold whitespace-nowrap cursor-pointer transition-colors ${on ? 'border-[#0E1B3D] bg-[#0E1B3D] text-white dark:border-white dark:bg-white dark:text-[#0E1B3D]' : 'border-[#d5ddeb] dark:border-slate-700 text-[#4a5672] dark:text-slate-300 hover:border-[#8fcfbf] hover:text-[#0E1B3D] dark:hover:text-white'}`}>
+                className={`h-9 px-3 @xl:px-3.5 rounded-full border text-[13.5px] @xl:text-[14px] font-semibold whitespace-nowrap cursor-pointer transition-colors ${on ? 'border-[#008069] bg-[#008069] text-white dark:border-emerald-500 dark:bg-emerald-600' : 'border-[#d5ddeb] dark:border-slate-700 text-[#4a5672] dark:text-slate-300 hover:border-[#8fcfbf] hover:text-[#0E1B3D] dark:hover:text-white'}`}>
                 {preset.label}
               </button>
             )

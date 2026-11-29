@@ -10,10 +10,9 @@ const stageName = (value: unknown) => String(value ?? '').replace(/\s+/g, ' ').t
 
 async function stagesWithCounts(db: any, organizationId: string) {
   const stages = await loadStages(db, organizationId)
-  const { data } = await db.from('leads').select('pipeline_stage_id').eq('organization_id', organizationId).eq('status', 'active').limit(10000)
-  const counts = new Map<string, number>()
-  for (const row of data || []) counts.set(row.pipeline_stage_id, (counts.get(row.pipeline_stage_id) || 0) + 1)
-  return stages.map((s: any) => ({ id: s.id, name: s.name, position: s.position, open: counts.get(s.id) || 0 }))
+  // An exact count per stage (a row read stops at 1,000)
+  const counts = await Promise.all(stages.map((s: any) => db.from('leads').select('id', { count: 'exact', head: true }).eq('organization_id', organizationId).eq('status', 'active').eq('pipeline_stage_id', s.id)))
+  return stages.map((s: any, i: number) => ({ id: s.id, name: s.name, position: s.position, open: counts[i]?.count || 0 }))
 }
 
 // GET ?organizationId: the stages, in order, with how many open deals each holds (managers and admins)

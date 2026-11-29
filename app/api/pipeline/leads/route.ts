@@ -11,8 +11,8 @@ export async function GET(request: NextRequest) {
   const params = new URL(request.url).searchParams
   const access = await pipelineAccess(request, params.get('organizationId'))
   if (!access.ok) return access.response
-  const limit = Math.min(Math.max(Number(params.get('limit')) || 50, 1), 500)
-  const offset = Math.max(Number(params.get('offset')) || 0, 0)
+  const limit = Math.min(Math.max(Math.floor(Number(params.get('limit'))) || 50, 1), 500)
+  const offset = Math.max(Math.floor(Number(params.get('offset'))) || 0, 0)
   try {
     const rows = await listLeads(access.ctx.actor, {
       status: params.get('status'), stage: params.get('stage'), priority: params.get('priority'), owner: params.get('owner'),

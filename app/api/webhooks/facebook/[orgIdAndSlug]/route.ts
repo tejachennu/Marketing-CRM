@@ -33,6 +33,7 @@ import {
   handleInboundPaymentConfirmation,
 } from '@/lib/commerce/commerce-webhook-handler'
 import { shareNewChat } from '@/lib/team-access'
+import { dealForNewChat } from '@/lib/pipeline/auto-deal'
 
 function getSupabaseClient() {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
@@ -578,6 +579,8 @@ async function processEvent(
       // Team → share new chats in turn (or to the owner of this customer's open deal)
       const person = await shareNewChat(supabase, orgId, conversation)
       if (person) conversation = { ...conversation, assigned_to: person }
+      // Sales Pipeline → "New chats become deals"
+      await dealForNewChat(supabase, orgId, conversation, contact, 'whatsapp')
     }
 
     // Step 3: Store incoming message

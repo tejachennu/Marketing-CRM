@@ -93,6 +93,28 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/
 const text = (value: unknown, max: number) => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, max)
 
 /** Check a deal sent by the screens or the API. `partial`: only the fields sent are changed. */
+/** A real calendar date "YYYY-MM-DD" (not 2026-02-31). */
+export function realDate(value: string): boolean {
+  if (!DATE.test(value)) return false
+  const [y, m, d] = value.split('-').map(Number)
+  const date = new Date(Date.UTC(y, m - 1, d))
+  return date.getUTCFullYear() === y && date.getUTCMonth() === m - 1 && date.getUTCDate() === d
+}
+
+/**
+ * A follow-up time as an ISO moment. A date and time without a zone ("2026-11-10T10:30") is India time, not the
+ * server's (UTC); a bare number or something unreadable is refused, and so is anything over 5 years away.
+ */
+export function followUpMoment(value: unknown, now = Date.now()): string | null {
+  if (typeof value !== 'string') return null
+  const raw = value.trim()
+  if (!/^\d{4}-\d{2}-\d{2}/.test(raw) || !realDate(raw.slice(0, 10))) return null
+  const zoned = /([zZ]|[+-]\d{2}:?\d{2})$/.test(raw) ? raw : raw.length === 10 ? `${raw}T10:30:00+05:30` : `${raw.length === 16 ? `${raw}:00` : raw}+05:30`
+  const at = Date.parse(zoned)
+  if (!Number.isFinite(at) || Math.abs(at - now) > 5 * 365 * 86_400_000) return null
+  return new Date(at).toISOString()
+}
+
 export function parseLeadInput(body: any, partial = false): { value: LeadInput } | { error: string; field: string } {
   const value: LeadInput = {}
   const has = (key: string) => Object.prototype.hasOwnProperty.call(body || {}, key) && body[key] !== undefined
@@ -127,13 +149,14 @@ export function parseLeadInput(body: any, partial = false): { value: LeadInput }
   }
   if (has('expected_close_date')) {
     const date = body.expected_close_date
-    if (date && !DATE.test(String(date))) return { error: 'The expected close date is YYYY-MM-DD.', field: 'expected_close_date' }
+    if (date && !realDate(String(date))) return { error: 'The expected close date is a real date, YYYY-MM-DD.', field: 'expected_close_date' }
     value.expected_close_date = date || null
   }
   if (has('next_follow_up_at')) {
     const at = body.next_follow_up_at
-    if (at && !Number.isFinite(Date.parse(String(at)))) return { error: 'Choose a date and time for the follow-up.', field: 'next_follow_up_at' }
-    value.next_follow_up_at = at ? new Date(String(at)).toISOString() : null
+    const when = at ? followUpMoment(at) : null
+    if (at && !when) return { error: 'Choose a date and time for the follow-up (within 5 years).', field: 'next_follow_up_at' }
+    value.next_follow_up_at = when
   }
   return { value }
 }
@@ -162,9 +185,11 @@ export function followUpPreset(preset: 'today' | 'tomorrow' | '3days' | 'week', 
   const today = istDate(now)
   const day = preset === 'today' ? today : addDays(today, preset === 'tomorrow' ? 1 : preset === '3days' ? 3 : 7)
   if (preset === 'today') {
-    // Later today: in two hours, rounded to the half hour
+    // Later today: in two hours, rounded to the half hour, but never past 11:30 pm India time (late in the evening it
+    // stays today instead of slipping into tomorrow)
     const at = Math.ceil((now + 2 * 3600_000) / 1800_000) * 1800_000
-    return new Date(at).toISOString()
+    const lastToday = Date.parse(`${today}T23:30:00+05:30`)
+    return new Date(Math.max(Math.min(at, lastToday), now + 15 * 60_000)).toISOString()
   }
   return new Date(`${day}T10:30:00+05:30`).toISOString()
 }
@@ -281,4 +306,14 @@ export function pipelineReport(leads: LeadRow[], stages: StageRow[], users: { id
       .sort((a, b) => b.wonValue - a.wonValue || b.openValue - a.openValue || a.name.localeCompare(b.name)),
     lostReasons: [...reasons.entries()].map(([reason, count]) => ({ reason, count })).sort((a, b) => b.count - a.count || a.reason.localeCompare(b.reason)),
   }
+}
+
+// ── Spreadsheet download ────────────────────────────────────────────────────
+
+/** A spreadsheet cell. Text starting with = + - @ would run as a formula in Excel (names come from WhatsApp profiles),
+ *  so it gets a leading ' and stays text. */
+export const csvCell = (value: unknown) => {
+  let text = String(value ?? '')
+  if (/^[=+\-@\t\r]/.test(text) && !/^-?\d+(\.\d+)?$/.test(text)) text = `'${text}`
+  return /[",\n\r]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
 }

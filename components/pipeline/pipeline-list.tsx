@@ -4,8 +4,9 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Download, Loader2, ListFilter, Search } from 'lucide-react'
-import { PRIORITIES, PRIORITY_LABEL, SOURCES, STATUS_LABEL, sourceLabel } from '@/lib/pipeline/rules'
+import { csvCell, PRIORITIES, PRIORITY_LABEL, SOURCES, STATUS_LABEL, sourceLabel } from '@/lib/pipeline/rules'
 import { api, card, input, secondaryButton } from '../salon/ui'
+import { currencySymbol } from '@/lib/money'
 import { EmptyState, FollowUpBadge, money, personName, PriorityTag, selectInput, shortDate, timeAgo, type Deal, type PipelineData } from './shared'
 
 const PAGE = 50
@@ -17,10 +18,6 @@ const SORTS = [
   { id: 'expected_close_date', label: 'Closing soonest' },
 ]
 
-const csvCell = (value: unknown) => {
-  const text = String(value ?? '')
-  return /[",\n]/.test(text) ? `"${text.replace(/"/g, '""')}"` : text
-}
 
 export function PipelineList({ data, onOpen, refreshKey }: { data: PipelineData; onOpen: (id: string) => void; refreshKey: number }) {
   const { orgId, stages, team, currency, me } = data
@@ -70,8 +67,26 @@ export function PipelineList({ data, onOpen, refreshKey }: { data: PipelineData;
   const stageName = (id: string | null) => stages.find((s) => s.id === id)?.name || '—'
   const where = (deal: Deal) => (deal.status === 'active' ? stageName(deal.pipeline_stage_id) : STATUS_LABEL[deal.status])
 
-  const download = () => {
-    const header = ['Deal', 'Customer', 'Phone', 'Company', 'Stage', 'Status', `Value (${currency})`, 'Priority', 'Source', 'Owner', 'Next follow-up', 'Expected close', 'Created', 'Won or lost reason']
+  const [downloading, setDownloading] = useState(false)
+  // Every deal that matches the filters (not only the ones loaded on screen), up to 5,000
+  const download = async () => {
+    setDownloading(true)
+    let rows: Deal[] = []
+    try {
+      for (let offset = 0; offset < 5000; offset += 500) {
+        const params = new URLSearchParams({ organizationId: orgId, limit: '500', offset: String(offset), status: filters.status, sort: filters.sort })
+        for (const key of ['q', 'stage', 'owner', 'priority', 'source'] as const) if (filters[key]) params.set(key, filters[key])
+        const result = await api(`/api/pipeline/leads?${params}`)
+        rows = rows.concat(result.leads || [])
+        if (!result.hasMore) break
+      }
+    } catch (err: any) {
+      setError(err.message)
+      setDownloading(false)
+      return
+    }
+    setDownloading(false)
+    const header = ['Deal', 'Customer', 'Phone', 'Company', 'Stage', 'Status', `Value (${currencySymbol(currency)})`, 'Priority', 'Source', 'Owner', 'Next follow-up', 'Expected close', 'Created', 'Won or lost reason']
     const lines = rows.map((d) => [
       d.title, d.contact?.name, d.contact?.phone, d.contact?.company, stageName(d.pipeline_stage_id), STATUS_LABEL[d.status], d.value ?? '', d.priority ? PRIORITY_LABEL[d.priority] : '',
       sourceLabel(d.source), personName(team, d.assigned_to), d.next_follow_up_at ? new Date(d.next_follow_up_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) : '', d.expected_close_date || '',
@@ -106,7 +121,7 @@ export function PipelineList({ data, onOpen, refreshKey }: { data: PipelineData;
           </div>
           <div className="flex gap-2">
             <button type="button" onClick={() => setShowFilters((v) => !v)} aria-expanded={showFilters} className={`${secondaryButton} h-10 flex-1 @xl:flex-none`}><ListFilter size={16} /> Filters{activeFilters ? ` (${activeFilters})` : ''}</button>
-            <button type="button" onClick={download} disabled={!rows.length} className={`${secondaryButton} h-10 flex-1 @xl:flex-none`} title="Download these deals as a spreadsheet"><Download size={16} /> CSV</button>
+            <button type="button" onClick={download} disabled={!rows.length || downloading} className={`${secondaryButton} h-10 flex-1 @xl:flex-none`} title="Download every matching deal as a spreadsheet">{downloading ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />} CSV</button>
           </div>
         </div>
         {showFilters && (

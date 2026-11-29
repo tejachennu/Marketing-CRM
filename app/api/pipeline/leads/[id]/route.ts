@@ -65,6 +65,9 @@ export async function DELETE(request: NextRequest, { params }: Params) {
     const lead = await findLead(actor, id)
     if (!lead) return NextResponse.json({ error: NOT_FOUND }, { status: 404 })
     await db.from('lead_activities').delete().eq('organization_id', organizationId).eq('lead_id', lead.id)
+    // A chat or form linked to this deal keeps its history and just loses the link
+    await db.from('conversations').update({ lead_id: null }).eq('organization_id', organizationId).eq('lead_id', lead.id)
+    await db.from('flow_submissions').update({ lead_id: null }).eq('organization_id', organizationId).eq('lead_id', lead.id)
     const { error } = await db.from('leads').delete().eq('organization_id', organizationId).eq('id', lead.id)
     if (error) throw new Error(error.message)
     return NextResponse.json({ success: true })

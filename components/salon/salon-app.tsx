@@ -123,7 +123,7 @@ export function SalonApp() {
             {isSafeLogoUrl(setup.settings.logo_url)
               // eslint-disable-next-line @next/next/no-img-element
               ? <span className="h-12 w-12 @xl:h-14 @xl:w-14 shrink-0 rounded-2xl bg-white border border-[#e3e8f2] dark:border-slate-700 flex items-center justify-center overflow-hidden shadow-sm"><img src={setup.settings.logo_url} alt="" className="max-h-full max-w-full object-contain p-1.5" /></span>
-              : <span className="h-12 w-12 @xl:h-14 @xl:w-14 shrink-0 rounded-2xl bg-[#0E1B3D] text-white flex items-center justify-center shadow-sm dark:bg-white dark:text-[#0E1B3D]"><FrontDeskIcon size={26} strokeWidth={1.9} /></span>}
+              : <span className="h-12 w-12 @xl:h-14 @xl:w-14 shrink-0 rounded-2xl bg-[#e7f5f0] text-[#008069] flex items-center justify-center dark:bg-emerald-950/40 dark:text-emerald-300"><FrontDeskIcon size={26} strokeWidth={1.9} /></span>}
             <div className="min-w-0">
               <h1 className="text-[21px] min-[400px]:text-[24px] @xl:text-[30px] font-extrabold tracking-tight text-[#0E1B3D] dark:text-white leading-tight truncate">{setup.settings.business_name || workspace.orgName || 'Front Desk'}</h1>
               <p className="text-[13.5px] @xl:text-[15px] text-[#4a5672] dark:text-slate-400 truncate"><span className="hidden min-[400px]:inline">Front Desk <span aria-hidden className="mx-1 text-[#c0c8d8]">•</span> </span>{todayLabel}</p>
@@ -131,7 +131,7 @@ export function SalonApp() {
             {/* Phones: the tabs are in the bottom bar; Setup is this button */}
             {canManage && (
               <button type="button" onClick={() => go(tab === 'setup' ? 'counter' : 'setup')} aria-label={tab === 'setup' ? 'Close setup' : 'Setup'} aria-pressed={tab === 'setup'}
-                className={`md:hidden ml-auto shrink-0 h-11 w-11 rounded-xl border flex items-center justify-center cursor-pointer transition-colors ${tab === 'setup' ? 'border-[#0E1B3D] bg-[#0E1B3D] text-white dark:border-white dark:bg-white dark:text-[#0E1B3D]' : 'border-[#e3e8f2] dark:border-slate-700 bg-white dark:bg-[#111b21] text-[#4a5672] dark:text-slate-300'}`}>
+                className={`md:hidden ml-auto shrink-0 h-11 w-11 rounded-xl border flex items-center justify-center cursor-pointer transition-colors ${tab === 'setup' ? 'border-[#008069] bg-[#008069] text-white dark:border-emerald-500 dark:bg-emerald-600 dark:text-white' : 'border-[#e3e8f2] dark:border-slate-700 bg-white dark:bg-[#111b21] text-[#4a5672] dark:text-slate-300'}`}>
                 <Settings2 size={20} />
               </button>
             )}
@@ -139,7 +139,7 @@ export function SalonApp() {
           <div role="tablist" aria-label="Front Desk" className="max-md:hidden flex w-full @6xl:w-auto overflow-x-auto no-scrollbar rounded-2xl bg-white dark:bg-[#111b21] border border-[#e3e8f2] dark:border-slate-800 p-1 shadow-[0_1px_2px_rgba(14,27,61,0.04)]">
             {tabs.map(({ id, label, icon: Icon }) => (
               <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => go(id)}
-                className={`flex-auto @6xl:flex-none min-w-fit inline-flex flex-col @xl:flex-row items-center justify-center gap-0.5 @xl:gap-2 h-[52px] @xl:h-11 px-1 @xl:px-4 rounded-xl text-[11.5px] min-[400px]:text-[12.5px] @xl:text-[15px] font-semibold whitespace-nowrap cursor-pointer transition-colors ${tab === id ? 'bg-[#0E1B3D] text-white shadow-sm dark:bg-white dark:text-[#0E1B3D]' : 'text-[#4a5672] dark:text-slate-300 hover:text-[#0E1B3D] hover:bg-[#f4f6fa] dark:hover:text-white dark:hover:bg-slate-800'}`}>
+                className={`flex-auto @6xl:flex-none min-w-fit inline-flex flex-col @xl:flex-row items-center justify-center gap-0.5 @xl:gap-2 h-[52px] @xl:h-11 px-1 @xl:px-4 rounded-xl text-[11.5px] min-[400px]:text-[12.5px] @xl:text-[15px] font-semibold whitespace-nowrap cursor-pointer transition-colors ${tab === id ? 'bg-[#e7f5f0] text-[#006d5b] dark:bg-emerald-950/40 dark:text-emerald-300' : 'text-[#4a5672] dark:text-slate-300 hover:text-[#0E1B3D] hover:bg-[#f4f6fa] dark:hover:text-white dark:hover:bg-slate-800'}`}>
                 <Icon size={18} className="shrink-0" /> <span className="truncate max-w-full">{label}</span>
               </button>
             ))}
@@ -151,7 +151,7 @@ export function SalonApp() {
           <div className="md:hidden flex gap-2 overflow-x-auto no-scrollbar -mt-1">
             {([['reviews', 'Reviews', Star], ['team', 'Team', Users]] as const).map(([id, label, Icon]) => (
               <button key={id} type="button" onClick={() => go(tab === id ? 'counter' : id)} aria-pressed={tab === id}
-                className={`shrink-0 inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full border text-[13.5px] font-semibold cursor-pointer ${tab === id ? 'border-[#0E1B3D] bg-[#0E1B3D] text-white dark:border-white dark:bg-white dark:text-[#0E1B3D]' : 'border-[#e3e8f2] dark:border-slate-700 bg-white dark:bg-[#111b21] text-[#4a5672] dark:text-slate-300'}`}>
+                className={`shrink-0 inline-flex items-center gap-1.5 h-9 px-3.5 rounded-full border text-[13.5px] font-semibold cursor-pointer ${tab === id ? 'border-[#008069] bg-[#008069] text-white dark:border-emerald-500 dark:bg-emerald-600 dark:text-white' : 'border-[#e3e8f2] dark:border-slate-700 bg-white dark:bg-[#111b21] text-[#4a5672] dark:text-slate-300'}`}>
                 <Icon size={15} /> {label}
               </button>
             ))}

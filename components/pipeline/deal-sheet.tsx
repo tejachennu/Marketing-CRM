@@ -6,10 +6,12 @@
  */
 
 import { useCallback, useEffect, useState } from 'react'
-import { Check, ChevronDown, CircleSlash, Loader2, PauseCircle, RotateCcw, Sparkles, Trash2, Trophy } from 'lucide-react'
+import { Check, ChevronDown, CircleSlash, FileText, Loader2, PauseCircle, RotateCcw, Sparkles, Trash2, Trophy } from 'lucide-react'
 import { ACTIVITY_LABEL, ACTIVITY_TYPES, followUpPreset, LOST_REASONS, PRIORITIES, PRIORITY_LABEL, SOURCES, STATUS_LABEL, type ActivityType } from '@/lib/pipeline/rules'
 import { api, Chip, dangerButton, Field, input, Modal, primaryButton, secondaryButton } from '../salon/ui'
-import { ContactActions, FollowUpBadge, money, personName, selectInput, shortDate, timeAgo, type Deal, type HistoryItem, type PipelineData } from './shared'
+import { ContactActions, FollowUpBadge, customerLine, money, personName, pickedChip, plainChip, selectInput, shortDate, timeAgo, type Deal, type HistoryItem, type PipelineData } from './shared'
+import { SendTemplate } from './send-template'
+import { currencySymbol } from '@/lib/money'
 
 type Flash = (tone: 'success' | 'error', text: string) => void
 
@@ -31,9 +33,11 @@ export const FOLLOW_PRESETS = [
 
 interface Analysis { summary?: string; suggestions?: string; lead_rating?: string; closure_probability?: string; created_at?: string }
 
-export function DealSheet({ data, dealId, onClose, onChanged, onDeleted, flash }: {
+export function DealSheet({ data, dealId, startClosing = null, onClose, onChanged, onDeleted, flash }: {
   data: PipelineData
   dealId: string
+  /** Opened from the board's Lost drop: the reasons show at once */
+  startClosing?: 'won' | 'lost' | null
   onClose: () => void
   onChanged: (deal: Deal) => void
   onDeleted: (id: string) => void
@@ -46,7 +50,8 @@ export function DealSheet({ data, dealId, onClose, onChanged, onDeleted, flash }
   const [conversationId, setConversationId] = useState<string | null>(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState('')
-  const [closing, setClosing] = useState<null | 'won' | 'lost'>(null)
+  const [closing, setClosing] = useState<null | 'won' | 'lost'>(startClosing)
+  const [sendingTemplate, setSendingTemplate] = useState(false)
   const [reason, setReason] = useState('')
   const [reasonNote, setReasonNote] = useState('')
   const [activityType, setActivityType] = useState<ActivityType>('note')
@@ -153,34 +158,49 @@ export function DealSheet({ data, dealId, onClose, onChanged, onDeleted, flash }
   }
 
   const contact = deal?.contact || null
-  const subtitle = deal ? [contact?.name, contact?.company].filter(Boolean).join(' · ') || 'No contact' : ''
+  const subtitle = deal ? customerLine(deal) : ''
   const ordered = [...stages].sort((a, b) => a.position - b.position)
   const stageIndex = deal ? ordered.findIndex((s) => s.id === deal.pipeline_stage_id) : -1
 
-  const footer = deal && (
-    <>
-      {me.canAssign && (confirmDelete
-        ? <div className="flex flex-col sm:flex-row gap-2 sm:mr-auto"><button type="button" onClick={remove} disabled={busy === 'delete'} className={dangerButton}>{busy === 'delete' ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={16} />} Yes, delete for good</button><button type="button" onClick={() => setConfirmDelete(false)} className={secondaryButton}>Keep it</button></div>
-        : <button type="button" onClick={() => setConfirmDelete(true)} className={`${dangerButton} sm:mr-auto`}><Trash2 size={16} /> Delete</button>)}
-      <button type="button" onClick={onClose} className={secondaryButton}>Close</button>
-    </>
+  // Managers delete a deal from the bottom of the sheet (no button bar: on phones it took a third of the screen)
+  const deleteBox = deal && me.canAssign && (
+    <section className="pt-1">
+      {confirmDelete ? (
+        <div className="rounded-2xl border border-[#f3c7c7] dark:border-red-900 bg-[#fdf0f0] dark:bg-red-950/20 p-3.5 space-y-2.5">
+          <p className="text-[14.5px] font-bold text-[#0E1B3D] dark:text-white">Delete this deal and its history for good?</p>
+          <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
+            <button type="button" onClick={() => setConfirmDelete(false)} className={secondaryButton}>Keep it</button>
+            <button type="button" onClick={remove} disabled={busy === 'delete'} className={dangerButton}>{busy === 'delete' ? <Loader2 size={16} className="animate-spin" /> : <Trash2 size={16} />} Yes, delete</button>
+          </div>
+        </div>
+      ) : (
+        <button type="button" onClick={() => setConfirmDelete(true)} className="inline-flex items-center gap-1.5 h-9 px-2 -ml-2 rounded-lg text-[13.5px] font-semibold text-[#b91c1c] hover:bg-[#fdf0f0] dark:hover:bg-red-950/30 cursor-pointer"><Trash2 size={15} /> Delete this deal</button>
+      )}
+    </section>
   )
 
   return (
-    <Modal title={deal?.title || 'Deal'} subtitle={subtitle} onClose={onClose} size="lg" footer={footer}>
+    <Modal title={deal?.title || 'Deal'} subtitle={subtitle} onClose={onClose} size="lg">
       {error && <p className="text-[15px] text-[#b91c1c] py-6">{error}</p>}
       {!deal && !error && <div className="py-16 flex justify-center"><Loader2 className="animate-spin text-[#008069]" size={28} /></div>}
       {deal && (
         <div className="space-y-5 pb-2">
           {/* Value, owner and talking to the customer */}
-          <div className="flex flex-col sm:flex-row sm:items-center gap-3">
-            <div className="min-w-0 flex-1">
-              <div className="text-[26px] font-extrabold tracking-tight text-[#0E1B3D] dark:text-white leading-tight">{deal.value == null ? <span className="text-[#8a94a8] text-[18px] font-bold">No value yet</span> : money(deal.value, currency)}</div>
+          <div className="space-y-3">
+            <div className="min-w-0">
+              <div className="text-[28px] font-extrabold tracking-tight text-[#0E1B3D] dark:text-white leading-tight">{deal.value == null ? <span className="text-[#8a94a8] text-[18px] font-bold">No value yet</span> : money(deal.value, currency)}</div>
               <p className="text-[13.5px] text-[#6B7894] dark:text-slate-400 truncate">
                 {personName(team, deal.assigned_to)} · since {shortDate(deal.created_at)}{contact?.phone ? ` · +${String(contact.phone).replace(/\D/g, '')}` : ''}
               </p>
             </div>
-            <div className="flex gap-2 shrink-0"><ContactActions contact={contact} conversationId={conversationId} /></div>
+            <div className="grid grid-cols-3 sm:flex sm:flex-wrap gap-2 [&>a]:px-2 sm:[&>a]:px-3.5">
+              <ContactActions contact={contact} conversationId={conversationId} />
+              {canWrite && contact && (contact.phone || contact.whatsapp) && (
+                <button type="button" onClick={() => setSendingTemplate(true)} className="inline-flex items-center justify-center h-10 px-2 sm:px-3.5 gap-2 rounded-xl border border-[#d5ddeb] dark:border-slate-700 text-[#0E1B3D] dark:text-slate-100 text-[14px] font-semibold hover:bg-[#f4f6fa] dark:hover:bg-slate-800 transition-colors cursor-pointer">
+                  <FileText size={16} className="shrink-0" /> <span className="sm:hidden">Template</span><span className="max-sm:hidden">Send template</span>
+                </button>
+              )}
+            </div>
           </div>
 
           {/* Closed: say how, and let it be reopened */}
@@ -200,19 +220,26 @@ export function DealSheet({ data, dealId, onClose, onChanged, onDeleted, flash }
           {deal.status === 'active' && (
             <section>
               <h3 className="text-[13px] font-bold uppercase tracking-wide text-[#6B7894] mb-2">Stage</h3>
-              <div className="flex flex-wrap gap-1.5">
+              {/* Where the deal is: passed stages ticked, the current one green */}
+              <ol className="flex gap-1 overflow-x-auto pb-1 [scrollbar-width:none]">
                 {ordered.map((stage, i) => {
                   const current = stage.id === deal.pipeline_stage_id
                   const passed = stageIndex >= 0 && i < stageIndex
                   return (
-                    <button key={stage.id} type="button" disabled={!canWrite || !!busy || current} aria-pressed={current}
-                      onClick={() => change({ pipeline_stage_id: stage.id }, `Moved to ${stage.name}.`, `stage-${stage.id}`)}
-                      className={`inline-flex items-center gap-1.5 h-9 px-3 rounded-lg border text-[13.5px] font-semibold transition-colors ${current ? 'border-[#0E1B3D] bg-[#0E1B3D] text-white dark:border-white dark:bg-white dark:text-[#0E1B3D]' : passed ? 'border-[#d5ddeb] dark:border-slate-700 text-[#0E1B3D] dark:text-slate-200 bg-[#f4f6fa] dark:bg-slate-800' : 'border-[#d5ddeb] dark:border-slate-700 text-[#4a5672] dark:text-slate-300'} ${canWrite && !current ? 'hover:border-[#008069] cursor-pointer' : ''} disabled:cursor-default`}>
-                      {busy === `stage-${stage.id}` ? <Loader2 size={13} className="animate-spin" /> : passed ? <Check size={13} /> : null}{stage.name}
-                    </button>
+                    <li key={stage.id} className="shrink-0 sm:shrink sm:flex-1 sm:min-w-0">
+                      <button type="button" disabled={!canWrite || !!busy || current} aria-pressed={current}
+                        onClick={() => change({ pipeline_stage_id: stage.id }, `Moved to ${stage.name}.`, `stage-${stage.id}`)}
+                        className={`w-full text-left rounded-xl border px-2.5 py-2 transition-colors ${current ? 'border-[#008069] bg-[#008069] text-white' : passed ? 'border-[#8fcfbf] bg-[#e7f5f0] text-[#006d5b] dark:bg-emerald-950/30 dark:text-emerald-300' : 'border-[#e3e8f2] dark:border-slate-700 bg-white dark:bg-transparent text-[#4a5672] dark:text-slate-300'} ${canWrite && !current ? 'hover:border-[#008069] cursor-pointer' : ''} disabled:cursor-default`}>
+                        <span className={`block h-1 rounded-full mb-1.5 ${current ? 'bg-white/70' : passed ? 'bg-[#008069]' : 'bg-[#e3e8f2] dark:bg-slate-700'}`} />
+                        <span className="flex items-center gap-1 text-[12.5px] font-semibold leading-tight">
+                          {busy === `stage-${stage.id}` ? <Loader2 size={12} className="animate-spin shrink-0" /> : passed ? <Check size={12} className="shrink-0" /> : null}
+                          <span className="whitespace-nowrap sm:truncate">{stage.name}</span>
+                        </span>
+                      </button>
+                    </li>
                   )
                 })}
-              </div>
+              </ol>
               {canWrite && !closing && (
                 <div className="mt-3 grid grid-cols-3 gap-2">
                   <button type="button" onClick={() => { setClosing('won'); setReasonNote('') }} disabled={!!busy} className={`${secondaryButton} px-2`}><Trophy size={16} className="max-[359px]:hidden" /> Won</button>
@@ -264,7 +291,7 @@ export function DealSheet({ data, dealId, onClose, onChanged, onDeleted, flash }
               <div role="radiogroup" aria-label="What did you do?" className="flex flex-wrap gap-1.5">
                 {ACTIVITY_TYPES.filter((t) => t !== 'email' || deal.contact?.email).map((type) => (
                   <button key={type} type="button" role="radio" aria-checked={activityType === type} onClick={() => setActivityType(type)}
-                    className={`h-8 px-3 rounded-full border text-[13px] font-semibold cursor-pointer transition-colors ${activityType === type ? 'border-[#0E1B3D] bg-[#0E1B3D] text-white dark:border-white dark:bg-white dark:text-[#0E1B3D]' : 'border-[#d5ddeb] dark:border-slate-700 text-[#4a5672] dark:text-slate-300'}`}>
+                    className={`h-8 px-3 rounded-full border text-[13px] font-semibold cursor-pointer transition-colors ${activityType === type ? pickedChip : plainChip}`}>
                     {ACTIVITY_LABEL[type]}
                   </button>
                 ))}
@@ -291,7 +318,7 @@ export function DealSheet({ data, dealId, onClose, onChanged, onDeleted, flash }
               <div className="px-3.5 pb-3.5 pt-1 space-y-3 border-t border-[#eef1f6] dark:border-slate-800">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
                   <Field label="Deal name"><input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} maxLength={120} disabled={!canWrite} className={input} /></Field>
-                  <Field label={`Value (${currency})`}><input value={form.value} onChange={(e) => setForm({ ...form, value: e.target.value })} inputMode="decimal" placeholder="85000" disabled={!canWrite} className={input} /></Field>
+                  <Field label={`Value (${currencySymbol(currency)})`}><input value={form.value} onChange={(e) => setForm({ ...form, value: e.target.value })} inputMode="decimal" placeholder="85000" disabled={!canWrite} className={input} /></Field>
                   <Field label="Source"><select value={form.source} onChange={(e) => setForm({ ...form, source: e.target.value })} disabled={!canWrite} className={`${selectInput} h-11`}>{SOURCES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}</select></Field>
                   <Field label="Owner">
                     <select value={form.assigned_to} onChange={(e) => setForm({ ...form, assigned_to: e.target.value })} disabled={!canWrite || !me.canAssign} className={`${selectInput} h-11`}>
@@ -342,7 +369,20 @@ export function DealSheet({ data, dealId, onClose, onChanged, onDeleted, flash }
               </ol>
             )}
           </section>
+          {deleteBox}
         </div>
+      )}
+      {sendingTemplate && deal && (
+        <SendTemplate orgId={orgId} deal={deal} conversationId={conversationId} flash={flash} onClose={() => setSendingTemplate(false)}
+          onSent={async (name) => {
+            setSendingTemplate(false)
+            flash('success', `Template "${name}" sent on WhatsApp.`)
+            // Noted in the deal's history (and counts as activity)
+            try {
+              const result = await api(`/api/pipeline/leads/${deal.id}/activities`, { method: 'POST', body: JSON.stringify({ organizationId: orgId, type: 'whatsapp', content: `Sent the "${name}" template on WhatsApp` }) })
+              setDeal(result.lead); setHistory(result.history || []); onChanged(result.lead)
+            } catch {}
+          }} />
       )}
     </Modal>
   )

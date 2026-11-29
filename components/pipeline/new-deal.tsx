@@ -7,6 +7,7 @@ import { Loader2, Plus, Search, UserRound, X } from 'lucide-react'
 import { followUpPreset, PRIORITIES, PRIORITY_LABEL, SOURCES } from '@/lib/pipeline/rules'
 import { api, Chip, Field, input, Modal, primaryButton, secondaryButton } from '../salon/ui'
 import { PhoneField } from '../phone-field'
+import { currencySymbol } from '@/lib/money'
 import { FOLLOW_PRESETS } from './deal-sheet'
 import { selectInput, type Deal, type PipelineData } from './shared'
 
@@ -142,7 +143,7 @@ export function NewDeal({ data, stageId, onClose, onCreated, flash }: {
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <Field label="Deal name"><input value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} maxLength={120} placeholder="500 shirts for Mehta Exports" className={`${input} ${error?.field === 'title' ? 'border-[#b91c1c]' : ''}`} /></Field>
-          <Field label={`Value (${currency})`}><input value={form.value} onChange={(e) => setForm({ ...form, value: e.target.value })} inputMode="decimal" placeholder="85000" className={`${input} ${error?.field === 'value' ? 'border-[#b91c1c]' : ''}`} /></Field>
+          <Field label={`Value (${currencySymbol(currency)})`}><input value={form.value} onChange={(e) => setForm({ ...form, value: e.target.value })} inputMode="decimal" placeholder="85000" className={`${input} ${error?.field === 'value' ? 'border-[#b91c1c]' : ''}`} /></Field>
           <Field label="Stage"><select value={form.stage} onChange={(e) => setForm({ ...form, stage: e.target.value })} className={`${selectInput} h-11`}>{ordered.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}</select></Field>
           <Field label="Source"><select value={form.source} onChange={(e) => setForm({ ...form, source: e.target.value })} className={`${selectInput} h-11`}>{SOURCES.filter((s) => s.value !== 'api').map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}</select></Field>
           {me.canAssign && (

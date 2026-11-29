@@ -386,7 +386,7 @@ export function SalonSetupTab({ orgId, setup, onChange, flash, initialSection = 
         {SECTIONS.filter(({ id }) => (setup.ownWhatsApp !== false || (id !== 'booking' && id !== 'templates')) && (takes || id !== 'booking'))
           .map((item) => ({ ...item, ...(takes ? {} : WALK_IN_WORDS[item.id]) })).map(({ id, label, hint, icon: Icon }) => (
           <button key={id} type="button" aria-current={section === id ? 'page' : undefined} onClick={() => setSection(id)}
-            className={`shrink-0 @4xl:w-full inline-flex items-center gap-2.5 h-11 @4xl:h-auto px-3.5 @4xl:px-3 @4xl:py-2.5 rounded-xl @4xl:rounded-2xl border text-left text-[14.5px] font-semibold whitespace-nowrap cursor-pointer transition-colors ${section === id ? 'border-[#0E1B3D] bg-[#0E1B3D] text-white dark:border-white dark:bg-white dark:text-[#0E1B3D]' : 'border-[#e3e8f2] dark:border-slate-800 bg-white dark:bg-[#111b21] text-[#0E1B3D] dark:text-slate-200 hover:border-[#8fcfbf]'}`}>
+            className={`shrink-0 @4xl:w-full inline-flex items-center gap-2.5 h-11 @4xl:h-auto px-3.5 @4xl:px-3 @4xl:py-2.5 rounded-xl @4xl:rounded-2xl border text-left text-[14.5px] font-semibold whitespace-nowrap cursor-pointer transition-colors ${section === id ? 'border-[#008069] bg-[#008069] text-white dark:border-emerald-500 dark:bg-emerald-600 dark:text-white' : 'border-[#e3e8f2] dark:border-slate-800 bg-white dark:bg-[#111b21] text-[#0E1B3D] dark:text-slate-200 hover:border-[#8fcfbf]'}`}>
             <Icon size={18} className="shrink-0" />
             <span className="min-w-0"><span className="block">{label}</span><span className={`hidden @4xl:block text-[12.5px] font-normal truncate ${section === id ? 'opacity-75' : 'text-[#6B7894]'}`}>{hint}</span></span>
           </button>

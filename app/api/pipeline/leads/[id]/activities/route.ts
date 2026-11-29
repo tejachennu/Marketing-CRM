@@ -25,7 +25,8 @@ export async function POST(request: NextRequest, { params }: Params) {
     const lead = await findLead(actor, id)
     if (!lead) return NextResponse.json({ error: 'This deal was not found, or it belongs to someone else.' }, { status: 404 })
     const saved = await addActivity(actor, lead, { type, content, ...(followUp && 'value' in followUp ? { next_follow_up_at: followUp.value.next_follow_up_at ?? null } : {}) })
-    const [[withContact], history] = await Promise.all([withContacts(db, organizationId, [saved]), leadHistory(actor, lead.id)])
+    const { _activityId: _made, ...row } = saved as any
+    const [[withContact], history] = await Promise.all([withContacts(db, organizationId, [row]), leadHistory(actor, lead.id)])
     return NextResponse.json({ success: true, lead: withContact, history }, { status: 201 })
   } catch (error) {
     return serverError('activity', error)

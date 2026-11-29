@@ -119,7 +119,7 @@ export default function DashboardLayout({
   const [userSeeAllLeads, setUserSeeAllLeads] = useState<boolean | null>(null)
   const [userReadOnly, setUserReadOnly] = useState<boolean>(false)
   const [profileLoaded, setProfileLoaded] = useState<boolean>(false)
-  const [ticketToast, setTicketToast] = useState<{ id: string; subject: string; contactName: string; conversationId: string; title?: string } | null>(null)
+  const [ticketToast, setTicketToast] = useState<{ id: string; subject: string; contactName: string; conversationId: string; title?: string; href?: string; action?: string } | null>(null)
   // Chats given to me that I have already been told about (Team → assign / share in turn)
   const myChatsRef = useRef<Set<string> | null>(null)
   const [hasUnreadAssistantNotif, setHasUnreadAssistantNotif] = useState(false)
@@ -490,11 +490,38 @@ export default function DashboardLayout({
     }
   }, [orgId])
 
+  // Follow-up reminders (Sales Pipeline): when one of my deals' follow-up time comes, a pop-up says so, once
+  useEffect(() => {
+    if (!orgId || !userId) return
+    let stopped = false
+    const told = (() => { try { return new Set<string>(JSON.parse(sessionStorage.getItem('wama-followups-told') || '[]')) } catch { return new Set<string>() } })()
+    const check = async () => {
+      try {
+        const now = Date.now()
+        const { data } = await supabase.from('leads').select('id, title, next_follow_up_at, contact_id')
+          .eq('organization_id', orgId).eq('assigned_to', userId).eq('status', 'active')
+          .gte('next_follow_up_at', new Date(now - 15 * 60_000).toISOString()).lte('next_follow_up_at', new Date(now + 60_000).toISOString())
+          .order('next_follow_up_at').limit(5)
+        if (stopped) return
+        const due = (data || []).find((d: any) => !told.has(`${d.id}:${d.next_follow_up_at}`))
+        if (!due) return
+        told.add(`${due.id}:${due.next_follow_up_at}`)
+        try { sessionStorage.setItem('wama-followups-told', JSON.stringify([...told].slice(-200))) } catch {}
+        const { data: contact } = due.contact_id ? await supabase.from('contacts').select('first_name, last_name, phone_number').eq('id', due.contact_id).maybeSingle() : { data: null as any }
+        const who = contact ? `${contact.first_name || ''} ${contact.last_name || ''}`.trim() || contact.phone_number || '' : ''
+        setTicketToast({ id: due.id, title: '⏰ Time to follow up', subject: due.title || 'A deal', contactName: who ? `With ${who}` : 'Open the deal to see who', conversationId: '', href: `/dashboard/leads?deal=${due.id}`, action: 'Open deal' })
+      } catch {}
+    }
+    check()
+    const timer = window.setInterval(check, 60_000)
+    return () => { stopped = true; window.clearInterval(timer) }
+  }, [orgId, userId])
+
   useEffect(() => {
     if (ticketToast) {
       const timer = setTimeout(() => {
         setTicketToast(null)
-      }, 7000)
+      }, ticketToast.href ? 20000 : 7000)
       return () => clearTimeout(timer)
     }
   }, [ticketToast])
@@ -1813,16 +1840,16 @@ export default function DashboardLayout({
               <div className="flex-1 min-w-0">
                 <h4 className="text-xs font-bold text-[#111b21] dark:text-white mb-0.5">{ticketToast.title || '🎫 New Support Ticket'}</h4>
                 <p className="text-[11px] font-bold text-slate-800 dark:text-slate-200 truncate">{ticketToast.subject}</p>
-                <p className="text-[10px] text-[#667781] dark:text-[#8696a0] font-semibold">From: {ticketToast.contactName}</p>
+                <p className="text-[10px] text-[#667781] dark:text-[#8696a0] font-semibold">{ticketToast.href ? ticketToast.contactName : `From: ${ticketToast.contactName}`}</p>
                 <div className="mt-2.5 flex items-center gap-2">
                   <button
                     onClick={() => {
-                      router.push(`/dashboard?conversationId=${ticketToast.conversationId}`)
+                      router.push(ticketToast.href || `/dashboard?conversationId=${ticketToast.conversationId}`)
                       setTicketToast(null)
                     }}
                     className="px-2.5 py-1 bg-[#008069] hover:bg-[#008069] text-white text-[10px] font-bold rounded-lg shadow-xs hover:shadow-md transition-all cursor-pointer"
                   >
-                    View Chat
+                    {ticketToast.action || 'View Chat'}
                   </button>
                   <button
                     onClick={() => setTicketToast(null)}

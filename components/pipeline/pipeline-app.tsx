@@ -6,7 +6,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AlarmClock, BarChart3, KanbanSquare, List, Loader2, Plus, Search, Settings2, TrendingUp } from 'lucide-react'
+import { AlarmClock, BarChart3, Flame, KanbanSquare, List, Loader2, Plus, Search, Settings2, TrendingUp, Wallet } from 'lucide-react'
 import { announceConnectorBadges, announceConnectorTab, onTabRequest } from '@/lib/connector-nav'
 import { followUpState } from '@/lib/pipeline/rules'
 import { resolveRange, type DateRange } from '@/lib/salon/ranges'
@@ -36,6 +36,8 @@ export function PipelineApp() {
   const [tab, setTab] = useState<Tab>(() => { const t = readParam('tab') as Tab; return TABS.includes(t) ? t : 'board' })
   const [openDeal, setOpenDeal] = useState<string | null>(() => readParam('deal'))
   const [creating, setCreating] = useState<{ stageId?: string | null } | null>(null)
+  // A deal dropped on Lost opens with the reasons ready
+  const [closingAs, setClosingAs] = useState<'won' | 'lost' | null>(null)
   const [refreshKey, setRefreshKey] = useState(0)
   const [range, setRange] = useState<DateRange>(() => resolveRange('month'))
   const [boardFilter, setBoardFilter] = useState({ q: '', owner: '', priority: '' })
@@ -73,8 +75,9 @@ export function PipelineApp() {
     shown.current = next
     setTab(next)
   }, [])
-  const showDeal = useCallback((id: string | null) => {
+  const showDeal = useCallback((id: string | null, closing: 'won' | 'lost' | null = null) => {
     setOpenDeal(id)
+    setClosingAs(closing)
     const url = new URL(window.location.href)
     if (id) url.searchParams.set('deal', id); else url.searchParams.delete('deal')
     window.history.replaceState(window.history.state, '', url)
@@ -124,6 +127,22 @@ export function PipelineApp() {
     }
   }
 
+  // Dropped on Won: closed at once (it can be reopened); on Lost: the deal opens to say why
+  const closeFromBoard = async (deal: Deal, how: 'won' | 'lost') => {
+    if (!data) return
+    if (how === 'lost') { showDeal(deal.id, 'lost'); return }
+    const before = deals
+    setDeals((current) => current.filter((d) => d.id !== deal.id))
+    try {
+      const result = await api(`/api/pipeline/leads/${deal.id}`, { method: 'PATCH', body: JSON.stringify({ organizationId: data.orgId, status: 'won', reason: '' }) })
+      updated(result.lead)
+      flash('success', `${deal.title || 'Deal'} won. Well done!`)
+    } catch (err: any) {
+      setDeals(before)
+      flash('error', err.message)
+    }
+  }
+
   const boardDeals = useMemo(() => {
     const q = boardFilter.q.trim().toLowerCase()
     const digits = q.replace(/\D/g, '')
@@ -159,53 +178,67 @@ export function PipelineApp() {
   const due = states.filter((s) => s === 'overdue' || s === 'today').length
   const overdue = states.filter((s) => s === 'overdue').length
 
-  const tabs: { id: Tab; label: string; short?: string; icon: typeof List; badge?: number }[] = [
+  const hot = deals.filter((d) => d.priority === 'high').length
+  const tabs: { id: Tab; label: string; icon: typeof List; badge?: number }[] = [
     { id: 'board', label: 'Board', icon: KanbanSquare },
     { id: 'list', label: 'List', icon: List },
-    { id: 'follow-ups', label: 'Follow-ups', short: 'Due', icon: AlarmClock, badge: due },
+    { id: 'follow-ups', label: 'Follow-ups', icon: AlarmClock, badge: due },
     { id: 'reports', label: 'Reports', icon: BarChart3 },
     ...(me.canManage ? [{ id: 'setup' as const, label: 'Stages', icon: Settings2 }] : []),
   ]
+  const tile = 'min-w-0 rounded-2xl border border-[#e3e8f2] dark:border-slate-800 bg-white dark:bg-[#111b21] px-3.5 py-3 text-left'
 
   return (
     <div ref={scroller} className="@container flex-1 overflow-y-auto bg-[#f6f8fc] dark:bg-[#0b141a]">
-      <div className={`${tab === 'board' ? 'max-w-[1600px]' : 'max-w-6xl'} mx-auto px-3 min-[400px]:px-4 @xl:px-6 py-4 @xl:py-7 space-y-4 @xl:space-y-5`}>
-        <header className="flex flex-col @4xl:flex-row @4xl:items-center justify-between gap-3 @xl:gap-4">
+      <div className={`${tab === 'board' ? 'max-w-[1600px]' : 'max-w-6xl'} mx-auto px-3 min-[400px]:px-4 @xl:px-6 py-4 @xl:py-6 space-y-4`}>
+        <header className="space-y-3 @xl:space-y-4">
           <div className="flex items-center gap-3 min-w-0">
-            <span className="h-12 w-12 @xl:h-14 @xl:w-14 shrink-0 rounded-2xl bg-[#008069] text-white flex items-center justify-center shadow-sm"><TrendingUp size={24} /></span>
+            <span className="max-[359px]:hidden h-11 w-11 @xl:h-12 @xl:w-12 shrink-0 rounded-2xl bg-[#e7f5f0] dark:bg-emerald-950/40 text-[#008069] dark:text-emerald-300 flex items-center justify-center"><TrendingUp size={22} /></span>
             <div className="min-w-0 flex-1">
-              <h1 className="text-[21px] min-[400px]:text-[24px] @xl:text-[30px] font-extrabold tracking-tight text-[#0E1B3D] dark:text-white leading-tight truncate">Sales Pipeline</h1>
-              <p className="text-[13.5px] @xl:text-[15px] text-[#4a5672] dark:text-slate-400 truncate">
-                {deals.length}{truncated ? '+' : ''} open · {money(openValue, currency, true)}
-                {due > 0 && <span className="max-[419px]:hidden"> · <span className={overdue ? 'font-semibold text-[#b91c1c]' : 'font-semibold text-[#0E1B3D] dark:text-white'}>{due} follow-up{due === 1 ? '' : 's'} due</span></span>}
-              </p>
+              <h1 className="text-[21px] min-[400px]:text-[23px] @xl:text-[28px] font-extrabold tracking-tight text-[#0E1B3D] dark:text-white leading-tight truncate">Sales Pipeline</h1>
+              <p className="max-[479px]:hidden text-[13.5px] @xl:text-[14.5px] text-[#4a5672] dark:text-slate-400 truncate">Every deal, from first message to won</p>
             </div>
             {/* Phones: the tabs are in the bottom bar; Stages is this button */}
             {me.canManage && (
               <button type="button" onClick={() => go(tab === 'setup' ? 'board' : 'setup')} aria-label={tab === 'setup' ? 'Close stages' : 'Stages'} aria-pressed={tab === 'setup'}
-                className={`md:hidden shrink-0 h-11 w-11 rounded-xl border flex items-center justify-center cursor-pointer transition-colors ${tab === 'setup' ? 'border-[#0E1B3D] bg-[#0E1B3D] text-white dark:border-white dark:bg-white dark:text-[#0E1B3D]' : 'border-[#e3e8f2] dark:border-slate-700 bg-white dark:bg-[#111b21] text-[#4a5672] dark:text-slate-300'}`}>
+                className={`md:hidden shrink-0 h-11 w-11 rounded-xl border flex items-center justify-center cursor-pointer transition-colors ${tab === 'setup' ? 'border-[#008069] bg-[#e7f5f0] text-[#008069]' : 'border-[#e3e8f2] dark:border-slate-700 bg-white dark:bg-[#111b21] text-[#4a5672] dark:text-slate-300'}`}>
                 <Settings2 size={20} />
               </button>
             )}
-            {canWrite && <button type="button" onClick={() => setCreating({})} className={`${primaryButton} @4xl:hidden shrink-0 px-3.5`} aria-label="New deal"><Plus size={18} /><span className="max-[399px]:hidden">New deal</span></button>}
+            {canWrite && <button type="button" onClick={() => setCreating({})} className={`${primaryButton} shrink-0 px-3.5`} aria-label="New deal"><Plus size={18} /><span className="max-[419px]:hidden">New deal</span></button>}
           </div>
-          <div className="max-md:hidden flex items-center gap-2 min-w-0">
-            <div role="tablist" aria-label="Sales Pipeline" className="flex flex-1 min-w-0 rounded-2xl bg-white dark:bg-[#111b21] border border-[#e3e8f2] dark:border-slate-800 p-1 shadow-[0_1px_2px_rgba(14,27,61,0.04)]">
-              {tabs.map(({ id, label, short, icon: Icon, badge }) => (
-                <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => go(id)}
-                  className={`relative flex-1 @4xl:flex-none min-w-0 inline-flex flex-col @xl:flex-row items-center justify-center gap-0.5 @xl:gap-2 h-[52px] @xl:h-11 px-1 @xl:px-3.5 rounded-xl text-[11px] min-[400px]:text-[12px] @xl:text-[14.5px] font-semibold whitespace-nowrap cursor-pointer transition-colors ${tab === id ? 'bg-[#0E1B3D] text-white shadow-sm dark:bg-white dark:text-[#0E1B3D]' : 'text-[#4a5672] dark:text-slate-300 hover:text-[#0E1B3D] hover:bg-[#f4f6fa] dark:hover:text-white dark:hover:bg-slate-800'}`}>
-                  <Icon size={18} className="shrink-0" /> <span className="truncate max-w-full">{short ? <><span className="min-[400px]:hidden">{short}</span><span className="max-[399px]:hidden">{label}</span></> : label}</span>
-                  {!!badge && <span className={`absolute top-1 right-1 @xl:static h-[18px] min-w-[18px] px-1 rounded-full text-[11px] font-bold inline-flex items-center justify-center ${overdue ? 'bg-[#b91c1c] text-white' : tab === id ? 'bg-white text-[#0E1B3D] dark:bg-[#0E1B3D] dark:text-white' : 'bg-[#eef1f6] text-[#0E1B3D] dark:bg-slate-700 dark:text-white'}`}>{badge}</span>}
-                </button>
-              ))}
-            </div>
-            {canWrite && <button type="button" onClick={() => setCreating({})} className={`${primaryButton} @max-4xl:hidden shrink-0`}><Plus size={18} /> New deal</button>}
-          </div>
-        </header>
 
-        {tab === 'board' && (
-          <>
-            <div className="flex flex-col @xl:flex-row gap-2">
+          {/* The numbers that matter, one tap from the right screen */}
+          <div className="grid grid-cols-3 gap-2 @xl:gap-3 @4xl:max-w-3xl">
+            <button type="button" onClick={() => go('list')} className={tile}>
+              <span className="flex items-center gap-1.5 text-[12px] @xl:text-[13px] font-semibold text-[#6B7894] truncate"><Wallet size={14} className="shrink-0" /> Open</span>
+              <span className="block text-[17px] @xl:text-[21px] font-extrabold text-[#0E1B3D] dark:text-white leading-tight truncate">{money(openValue, currency, true)}</span>
+              <span className="block text-[12px] text-[#8a94a8] truncate">{deals.length}{truncated ? '+' : ''} deal{deals.length === 1 ? '' : 's'}</span>
+            </button>
+            <button type="button" onClick={() => go('follow-ups')} className={`${tile} ${overdue ? 'border-[#f3c7c7] dark:border-red-900' : ''}`}>
+              <span className="flex items-center gap-1.5 text-[12px] @xl:text-[13px] font-semibold text-[#6B7894] truncate"><AlarmClock size={14} className="shrink-0" /> Due</span>
+              <span className={`block text-[17px] @xl:text-[21px] font-extrabold leading-tight ${overdue ? 'text-[#b91c1c]' : 'text-[#0E1B3D] dark:text-white'}`}>{due}</span>
+              <span className="block text-[12px] text-[#8a94a8] truncate">{overdue ? `${overdue} overdue` : 'follow-ups today'}</span>
+            </button>
+            <button type="button" onClick={() => { setBoardFilter({ ...boardFilter, priority: boardFilter.priority === 'high' ? '' : 'high' }); go('board') }} className={`${tile} ${boardFilter.priority === 'high' ? 'border-[#008069]' : ''}`} aria-pressed={boardFilter.priority === 'high'}>
+              <span className="flex items-center gap-1.5 text-[12px] @xl:text-[13px] font-semibold text-[#6B7894] truncate"><Flame size={14} className="shrink-0" /> Hot</span>
+              <span className="block text-[17px] @xl:text-[21px] font-extrabold text-[#0E1B3D] dark:text-white leading-tight">{hot}</span>
+              <span className="block text-[12px] text-[#8a94a8] truncate">{boardFilter.priority === 'high' ? 'showing only hot' : 'deals to push'}</span>
+            </button>
+          </div>
+
+          <div className="flex flex-col @6xl:flex-row @6xl:items-center gap-3">
+          <div role="tablist" aria-label="Sales Pipeline" className="max-md:hidden inline-flex self-start shrink-0 rounded-2xl bg-white dark:bg-[#111b21] border border-[#e3e8f2] dark:border-slate-800 p-1 shadow-[0_1px_2px_rgba(14,27,61,0.04)]">
+            {tabs.map(({ id, label, icon: Icon, badge }) => (
+              <button key={id} type="button" role="tab" aria-selected={tab === id} onClick={() => go(id)}
+                className={`relative inline-flex items-center justify-center gap-2 h-10 px-3.5 @4xl:px-4 rounded-xl text-[14px] font-semibold whitespace-nowrap cursor-pointer transition-colors ${tab === id ? 'bg-[#e7f5f0] text-[#006d5b] dark:bg-emerald-950/40 dark:text-emerald-300' : 'text-[#4a5672] dark:text-slate-300 hover:text-[#0E1B3D] hover:bg-[#f4f6fa] dark:hover:text-white dark:hover:bg-slate-800'}`}>
+                <Icon size={17} className="shrink-0" /> {label}
+                {!!badge && <span className={`h-[18px] min-w-[18px] px-1 rounded-full text-[11px] font-bold inline-flex items-center justify-center ${overdue ? 'bg-[#b91c1c] text-white' : 'bg-[#008069] text-white'}`}>{badge}</span>}
+              </button>
+            ))}
+          </div>
+            {tab === 'board' && (
+              <div className="flex-1 min-w-0 flex flex-col @xl:flex-row @6xl:justify-end gap-2">
               <div className="relative flex-1 min-w-0 @xl:max-w-sm">
                 <Search size={17} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[#8a94a8]" />
                 <input value={boardFilter.q} onChange={(e) => setBoardFilter({ ...boardFilter, q: e.target.value })} placeholder="Find a deal or customer" aria-label="Find a deal" className={`${input} pl-10 h-10 bg-white`} />
@@ -222,16 +255,22 @@ export function PipelineApp() {
                 </select>
               </div>
             </div>
-            <PipelineBoard data={data} deals={boardDeals} truncated={truncated} onOpen={showDeal} onMove={move} onNew={(stageId) => setCreating({ stageId })} />
+            )}
+          </div>
+        </header>
+
+        {tab === 'board' && (
+          <>
+            <PipelineBoard data={data} deals={boardDeals} truncated={truncated} onOpen={(id) => showDeal(id)} onMove={move} onClose={closeFromBoard} onNew={(stageId) => setCreating({ stageId })} />
           </>
         )}
-        {tab === 'list' && <PipelineList data={data} onOpen={showDeal} refreshKey={refreshKey} />}
-        {tab === 'follow-ups' && <PipelineFollowUps data={data} deals={deals} onOpen={showDeal} onUpdated={updated} flash={flash} />}
+        {tab === 'list' && <PipelineList data={data} onOpen={(id) => showDeal(id)} refreshKey={refreshKey} />}
+        {tab === 'follow-ups' && <PipelineFollowUps data={data} deals={deals} onOpen={(id) => showDeal(id)} onUpdated={updated} flash={flash} />}
         {tab === 'reports' && <PipelineReports key={refreshKey} data={data} range={range} onRangeChange={setRange} />}
         {tab === 'setup' && me.canManage && <PipelineSetup orgId={data.orgId} flash={flash} onStagesChange={(stages: Stage[]) => setData({ ...data, stages })} />}
       </div>
 
-      {openDeal && <DealSheet key={openDeal} data={data} dealId={openDeal} onClose={() => showDeal(null)} onChanged={updated} onDeleted={removed} flash={flash} />}
+      {openDeal && <DealSheet key={openDeal} data={data} dealId={openDeal} startClosing={closingAs} onClose={() => showDeal(null)} onChanged={updated} onDeleted={removed} flash={flash} />}
       {creating && (
         <NewDeal data={data} stageId={creating.stageId} onClose={() => setCreating(null)} flash={flash}
           onCreated={(deal) => { setCreating(null); updated(deal); showDeal(deal.id) }} />

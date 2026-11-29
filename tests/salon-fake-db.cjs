@@ -5,9 +5,10 @@ function salonDb(seed = {}) {
   let failNextInvoiceInsert = 0
   const from = (table) => {
     if (!tables[table]) tables[table] = []
-    let filters = [], op = 'select', values, singular = false, order = [], limit = Infinity, offset = 0, upsertKeys = [], ignoreDup = false
+    let filters = [], op = 'select', values, singular = false, order = [], limit = Infinity, offset = 0, upsertKeys = [], ignoreDup = false, countOnly = false
     const q = {
-      select() { return this },
+      // select('id', { count: 'exact', head: true }): only the number of rows
+      select(_cols, opts) { if (opts && opts.count && opts.head) countOnly = true; return this },
       eq(k, v) { filters.push((r) => r[k] === v); return this },
       // Like SQL: a NULL is never <> anything
       neq(k, v) { filters.push((r) => r[k] != null && r[k] !== v); return this },
@@ -63,6 +64,7 @@ function salonDb(seed = {}) {
         } else if (op === 'update') rows.forEach((r) => Object.assign(r, structuredClone(values)))
         else if (op === 'delete') tables[table] = tables[table].filter((r) => !rows.includes(r))
         if (order.length) rows = [...rows].sort((a, b) => { for (const [k, dir] of order) { if (a[k] > b[k]) return dir; if (a[k] < b[k]) return -dir } return 0 })
+        if (countOnly && op === 'select') return Promise.resolve({ data: null, count: rows.length, error: null }).then(resolve, reject)
         rows = rows.slice(offset, offset + limit)
         return Promise.resolve({ data: structuredClone(singular ? rows[0] || null : rows), error: null }).then(resolve, reject)
       },

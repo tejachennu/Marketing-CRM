@@ -214,7 +214,7 @@ export function ServicePicker({ services, selected, onChange, order, forBill, co
             <div role="radiogroup" aria-label="Category" className="flex gap-1.5 overflow-x-auto -mx-1 px-1 pb-1 [scrollbar-width:none]">
               {categories.map((c) => (
                 <button key={c} type="button" role="radio" aria-checked={category === c} onClick={() => setCategory(c)}
-                  className={`shrink-0 h-9 px-3.5 rounded-full border text-[13.5px] font-semibold whitespace-nowrap cursor-pointer transition-colors ${category === c ? 'border-[#0E1B3D] bg-[#0E1B3D] text-white dark:border-white dark:bg-white dark:text-[#0E1B3D]' : 'border-[#d5ddeb] dark:border-slate-700 text-[#4a5672] dark:text-slate-300 hover:border-[#8fcfbf]'}`}>{c}</button>
+                  className={`shrink-0 h-9 px-3.5 rounded-full border text-[13.5px] font-semibold whitespace-nowrap cursor-pointer transition-colors ${category === c ? 'border-[#008069] bg-[#008069] text-white dark:border-emerald-500 dark:bg-emerald-600 dark:text-white' : 'border-[#d5ddeb] dark:border-slate-700 text-[#4a5672] dark:text-slate-300 hover:border-[#8fcfbf]'}`}>{c}</button>
               ))}
             </div>
           )}
@@ -345,7 +345,7 @@ export function DayAndTime({ orgId, setup, date, time, minutes, serviceIds, staf
   const closed = isClosedOn(date, hours)
   const chosenSlot = slots.find((s) => s.time === time)
   const days = Array.from({ length: 7 }, (_, i) => addDays(today, i))
-  const dayChip = (on: boolean) => `shrink-0 flex flex-col items-center justify-center w-[64px] h-[58px] rounded-xl border cursor-pointer transition-colors ${on ? 'border-[#0E1B3D] bg-[#0E1B3D] text-white dark:border-white dark:bg-white dark:text-[#0E1B3D]' : 'border-[#d5ddeb] dark:border-slate-700 text-[#0E1B3D] dark:text-slate-200 hover:border-[#8fcfbf]'}`
+  const dayChip = (on: boolean) => `shrink-0 flex flex-col items-center justify-center w-[64px] h-[58px] rounded-xl border cursor-pointer transition-colors ${on ? 'border-[#008069] bg-[#008069] text-white dark:border-emerald-500 dark:bg-emerald-600 dark:text-white' : 'border-[#d5ddeb] dark:border-slate-700 text-[#0E1B3D] dark:text-slate-200 hover:border-[#8fcfbf]'}`
 
   return (
     <div className="space-y-4 min-w-0">
