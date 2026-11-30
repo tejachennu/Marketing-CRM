@@ -49,7 +49,7 @@ function CardFace({ c }: { c: any }) {
   )
 }
 
-export function SalonMembers({ orgId, setup, canManage, canWrite, flash, range, onRangeChange }: { orgId: string; setup: SalonSetup; canManage: boolean; canWrite: boolean; flash: Flash; range: DateRange; onRangeChange: (range: DateRange) => void }) {
+export function SalonMembers({ orgId, setup, canManage, canReports = canManage, canWrite, flash, range, onRangeChange }: { orgId: string; setup: SalonSetup; canManage: boolean; canReports?: boolean; canWrite: boolean; flash: Flash; range: DateRange; onRangeChange: (range: DateRange) => void }) {
   const [view, setView] = useState<View>('cards')
   const [plans, setPlans] = useState<any[] | null>(null)
   const [selling, setSelling] = useState(false)
@@ -68,7 +68,7 @@ export function SalonMembers({ orgId, setup, canManage, canWrite, flash, range, 
   useEffect(() => { loadPlans() }, [loadPlans])
 
   const onSale = (plans || []).filter((p) => p.active)
-  const views: { id: View; label: string }[] = [{ id: 'cards', label: 'Cards' }, ...(canManage ? [{ id: 'plans' as View, label: 'Plans' }, { id: 'usage' as View, label: 'Usage' }] : [])]
+  const views: { id: View; label: string }[] = [{ id: 'cards', label: 'Cards' }, ...(canManage ? [{ id: 'plans' as View, label: 'Plans' }] : []), ...(canReports ? [{ id: 'usage' as View, label: 'Usage' }] : [])]
 
   return (
     <div className="space-y-4">
@@ -90,7 +90,7 @@ export function SalonMembers({ orgId, setup, canManage, canWrite, flash, range, 
 
       {view === 'cards' && <CardList orgId={orgId} reload={reload} onOpen={setOpenCard} noPlans={plans !== null && plans.length === 0} canManage={canManage} onAddPlan={() => setView('plans')} />}
       {view === 'plans' && canManage && <PlanList orgId={orgId} setup={setup} plans={plans} onChanged={loadPlans} flash={flash} />}
-      {view === 'usage' && canManage && <Usage orgId={orgId} range={range} onRangeChange={onRangeChange} onOpen={setOpenCard} />}
+      {view === 'usage' && canReports && <Usage orgId={orgId} range={range} onRangeChange={onRangeChange} onOpen={setOpenCard} />}
 
       {selling && (
         <SellSheet orgId={orgId} plans={onSale} onClose={() => setSelling(false)}

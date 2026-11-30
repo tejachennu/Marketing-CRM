@@ -1,7 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Check, Eye, Loader2, Mail, MoreHorizontal, Plus, Search, ShieldCheck, Trash2, UserPlus, Users, X } from 'lucide-react'
+import { Check, ChevronDown, Eye, Loader2, Mail, MoreHorizontal, Plus, Search, ShieldCheck, SlidersHorizontal, Trash2, UserPlus, Users, X } from 'lucide-react'
 import { supabase, restoreSupabaseSession } from '@/lib/supabase'
 import { authSessionManager } from '@/lib/auth-context'
 import { useConfirm } from '@/lib/dialog-context'
@@ -10,6 +10,7 @@ import {
   ASSIGNABLE_ROLES, DEFAULT_TEAMMATE_ROLE, ROLE_CAPABILITIES, ROLE_TABLE, assignableRoleOf, can, getRoleDisplay,
   getTeamChangeError, isAdmin, isManager, isSuperAdmin, isViewer, type AssignableRole, type RoleSubject,
 } from '@/lib/rbac'
+import { CONNECTOR_TEAM_TITLES, hasAccess, readAccess, switchesFor, type AccessConnector, type AccessKey } from '@/lib/team-permissions'
 
 interface Teammate {
   id: string
@@ -21,6 +22,8 @@ interface Teammate {
   /** Chats / leads apart; empty = the older single switch */
   see_all_chats?: boolean | null
   see_all_leads?: boolean | null
+  /** Connector switches someone set for this person (lib/team-permissions.ts); missing = the default */
+  access?: Partial<Record<AccessKey, boolean>>
   created_at: string
   invite_pending?: boolean
 }
@@ -63,6 +66,23 @@ function Segmented({ value, options, onChange, disabled, label }: {
   )
 }
 
+/** An on / off switch for one connector permission */
+function Toggle({ on, onChange, disabled, label }: { on: boolean; onChange: (on: boolean) => void; disabled?: boolean; label: string }) {
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      aria-label={label}
+      disabled={disabled}
+      onClick={() => onChange(!on)}
+      className={`relative shrink-0 h-6 w-11 rounded-full transition-colors ${on ? 'bg-[#008069]' : 'bg-[#d5ddeb] dark:bg-slate-700'} ${disabled ? 'opacity-50 cursor-not-allowed' : 'cursor-pointer'}`}
+    >
+      <span className={`absolute top-0.5 h-5 w-5 rounded-full bg-white shadow transition-all ${on ? 'left-[22px]' : 'left-0.5'}`} />
+    </button>
+  )
+}
+
 function RoleBadge({ role }: { role: string }) {
   const display = getRoleDisplay(role)
   return <span className={`inline-flex items-center px-2.5 h-7 rounded-lg border text-[12.5px] font-bold ${display.bg} ${display.color} ${display.border}`}>{display.label}</span>
@@ -89,6 +109,9 @@ export function TeamManager({ embedded = false }: { embedded?: boolean }) {
   const [invite, setInvite] = useState<{ fullName: string; email: string; role: AssignableRole }>({ fullName: '', email: '', role: DEFAULT_TEAMMATE_ROLE })
   const [inviteError, setInviteError] = useState('')
   const [inviting, setInviting] = useState(false)
+  // The connector(s) in use: their switches show for each agent
+  const [connectors, setConnectors] = useState<AccessConnector[]>([])
+  const [openAccess, setOpenAccess] = useState<string | null>(null)
 
   const flash = (tone: 'success' | 'error', text: string) => {
     setToast({ tone, text })
@@ -115,6 +138,8 @@ export function TeamManager({ embedded = false }: { embedded?: boolean }) {
         setOrgId(profile.organization_id)
         setOrgName((profile as any).organizations?.name || '')
         await load(profile.organization_id)
+        const on = await fetch(`/api/connectors?organizationId=${profile.organization_id}`, { cache: 'no-store' }).then((res) => res.ok ? res.json() : null).catch(() => null)
+        setConnectors(((on?.connectors || []) as { key: AccessConnector; active?: boolean }[]).filter((item) => item.active).map((item) => item.key))
       } catch (err: any) {
         setLoadError(err.message || 'The team could not be loaded.')
       } finally {
@@ -293,7 +318,7 @@ export function TeamManager({ embedded = false }: { embedded?: boolean }) {
                 const canRemove = getTeamChangeError(me, member, { remove: true }, { adminCount }) === null
                 const busy = busyId === member.id
                 return (
-                  <li key={member.id} className="px-4 sm:px-5 py-4 flex flex-col lg:flex-row lg:items-center gap-3 lg:gap-6">
+                  <li key={member.id} className="px-4 sm:px-5 py-4 flex flex-col lg:flex-row lg:flex-wrap lg:items-center gap-3 lg:gap-x-6">
                     {/* Who */}
                     <div className="flex items-center gap-3 min-w-0 lg:w-[34%]">
                       <div className="h-10 w-10 shrink-0 rounded-full bg-[#e7f5f0] dark:bg-slate-800 text-[#008069] dark:text-emerald-300 flex items-center justify-center text-[14px] font-bold">{initials(name)}</div>
@@ -348,6 +373,18 @@ export function TeamManager({ embedded = false }: { embedded?: boolean }) {
                               onChange={(value) => patch(member, { seeAllLeads: value === 'all' }, value === 'all' ? `${name} now sees every lead.` : `${name} now sees only their own leads.`)}
                             />
                           </span>
+                          {connectors.length > 0 && (
+                            <button
+                              type="button"
+                              onClick={() => setOpenAccess(openAccess === member.id ? null : member.id)}
+                              aria-expanded={openAccess === member.id}
+                              className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-md border border-[#d5ddeb] dark:border-slate-700 text-[12.5px] font-semibold text-[#0E1B3D] dark:text-white hover:border-[#008069] cursor-pointer"
+                            >
+                              <SlidersHorizontal size={13} className="text-[#008069]" />
+                              {connectors.map((key) => CONNECTOR_TEAM_TITLES[key]).join(' · ')}: {connectors.flatMap(switchesFor).filter((item) => hasAccess(member, item.key)).length} of {connectors.flatMap(switchesFor).length}
+                              <ChevronDown size={13} className={`transition-transform ${openAccess === member.id ? 'rotate-180' : ''}`} />
+                            </button>
+                          )}
                           <span className="flex items-center gap-2">
                             <span className="font-semibold">Can</span>
                             <Segmented
@@ -366,6 +403,40 @@ export function TeamManager({ embedded = false }: { embedded?: boolean }) {
                         </span>
                       )}
                     </div>
+
+                    {/* What this agent may do in the connector in use (lib/team-permissions.ts) */}
+                    {isAgent && openAccess === member.id && (
+                      <div className="lg:order-last lg:basis-full w-full rounded-xl bg-[#f6f8fc] dark:bg-[#0b141a] border border-[#eef1f6] dark:border-slate-800 p-3.5 sm:p-4 space-y-4">
+                        {connectors.map((key) => (
+                          <div key={key}>
+                            <div className="text-[13px] font-bold uppercase tracking-wide text-[#6B7894] mb-2">{CONNECTOR_TEAM_TITLES[key]}</div>
+                            <ul className="space-y-2.5">
+                              {switchesFor(key).map((item) => {
+                                const on = hasAccess(member, item.key)
+                                const set = readAccess(member.access)[item.key]
+                                return (
+                                  <li key={item.key} className="flex items-start justify-between gap-3">
+                                    <div className="min-w-0">
+                                      <div className="text-[14px] font-semibold text-[#0E1B3D] dark:text-white">{item.label}</div>
+                                      <div className="text-[13px] text-[#6B7894] leading-snug">
+                                        {item.help}
+                                        {member.read_only && item.kind === 'change' ? ' Off while they are on View only.' : typeof set !== 'boolean' ? ` (Standard for agents: ${item.agentDefault ? 'on' : 'off'})` : ''}
+                                      </div>
+                                    </div>
+                                    <Toggle
+                                      on={on}
+                                      label={`${item.label} for ${name}`}
+                                      disabled={busy || accessError !== null || (Boolean(member.read_only) && item.kind === 'change')}
+                                      onChange={(next) => patch(member, { access: { [item.key]: next } }, next ? `${name} can now: ${item.label.toLowerCase()}.` : `${name} can no longer: ${item.label.toLowerCase()}.`)}
+                                    />
+                                  </li>
+                                )
+                              })}
+                            </ul>
+                          </div>
+                        ))}
+                      </div>
+                    )}
 
                     {/* Actions */}
                     {canManage && !self && (canRemove || member.role !== 'owner') && (
@@ -438,11 +509,29 @@ export function TeamManager({ embedded = false }: { embedded?: boolean }) {
                     })}
                   </tr>
                 ))}
+                {connectors.flatMap(switchesFor).map((item) => (
+                  <tr key={item.key} className="border-t border-[#eef1f6] dark:border-slate-800">
+                    <td className="px-4 sm:px-5 py-3 text-[#0E1B3D] dark:text-slate-200">
+                      <span className="text-[12px] font-semibold text-[#6B7894] block">{CONNECTOR_TEAM_TITLES[item.connector]}</span>
+                      {item.label}
+                    </td>
+                    {ROLE_TABLE.map((role) => {
+                      const allowed = role.label === 'Agent' ? item.agentDefault : hasAccess(role.subject, item.key)
+                      return (
+                        <td key={role.label} className="px-3 py-3 text-center">
+                          {role.label === 'Agent'
+                            ? <span className="text-[12px] font-semibold text-[#008069]">{allowed ? 'Yes, can be switched off' : 'If allowed'}</span>
+                            : allowed ? <Check size={18} className="inline text-[#008069]" aria-label="Yes" /> : <span className="text-[#c3cad8]" aria-label="No">—</span>}
+                        </td>
+                      )
+                    })}
+                  </tr>
+                ))}
               </tbody>
             </table>
           </div>
           <p className="px-4 sm:px-5 py-3 border-t border-[#eef1f6] dark:border-slate-800 text-[13px] text-[#6B7894]">
-            &ldquo;If allowed&rdquo;: switch an agent to <strong>Sees: Everything</strong> above. <strong>View only</strong> stops an agent from replying or editing.
+            &ldquo;If allowed&rdquo;: set it for each agent above (Chats / Leads: <strong>All</strong>, or the connector switches). <strong>View only</strong> stops an agent from replying or changing anything.
           </p>
         </div>
       </div>

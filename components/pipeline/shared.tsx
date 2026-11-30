@@ -7,7 +7,7 @@ import { FOLLOW_UP_LABEL, followUpState, formatMoney, PRIORITY_LABEL, type Follo
 
 export interface Stage { id: string; name: string; position: number; open?: number }
 export interface TeamMember { id: string; full_name: string | null; email: string | null; role: string | null }
-export interface Me { id: string | null; seeAll: boolean; canAssign: boolean; readOnly: boolean; canManage: boolean }
+export interface Me { id: string | null; seeAll: boolean; canAssign: boolean; readOnly: boolean; canManage: boolean; /** Delete deals for good (Team → the person's switch) */ canDelete?: boolean }
 export interface DealContact { id: string; name: string; phone: string | null; whatsapp: string | null; email: string | null; company: string | null }
 export interface Deal {
   id: string

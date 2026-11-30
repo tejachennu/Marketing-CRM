@@ -1,5 +1,7 @@
 'use client'
 
+import { hasAccess } from '@/lib/team-permissions'
+
 /**
  * The counter's sheets: a booking, a bill (for an appointment or a walk-in, all on one screen) and
  * the result with the invoice link. Everything is chosen by tapping; a returning customer is found
@@ -16,7 +18,7 @@ import { customerSearch, type CustomerMatch } from '@/lib/salon/customers'
 import { computeInvoice, formatRupees, type Discount } from '@/lib/salon/invoice'
 import { addDays, formatIstDay, formatIstTime, fromIst, istDate } from '@/lib/salon/spoken'
 import { PhoneField } from '../phone-field'
-import { api, Avatar, Chip, Field, input, Modal, primaryButton, secondaryButton, Toggle } from './ui'
+import { api, Avatar, Chip, currentMe, Field, input, Modal, primaryButton, secondaryButton, Toggle } from './ui'
 import type { Appointment, SalonSetup, Service } from './types'
 import { applyCard, creditToUse } from '@/lib/salon/membership-rules'
 import { MembershipBox } from './membership-box'
@@ -505,6 +507,8 @@ export function BillSheet({ orgId, setup, target, onClose, onBilled }: {
   const [extra, setExtra] = useState<string[]>([])
   const [addMore, setAddMore] = useState(false)
   const [discount, setDiscount] = useState<Discount | null>(null)
+  // Discounts follow the person's switch (Team → Give discounts on bills)
+  const canDiscount = hasAccess(currentMe() as any, 'desk_discount')
   const [customOff, setCustomOff] = useState<{ type: 'percent' | 'amount'; value: string } | null>(null)
   const [payment, setPayment] = useState<PaymentChoice>('cash')
   const [sendWhatsApp, setSendWhatsApp] = useState(true)
@@ -634,6 +638,7 @@ export function BillSheet({ orgId, setup, target, onClose, onBilled }: {
           </section>
           <WhoDidIt setup={setup} lines={lines.map((line) => ({ ...line, name: (line.quantity || 1) > 1 ? `${line.quantity} × ${line.name}` : line.name }))} value={lineStaff} onChange={setLineStaff} />
           <MembershipBox cards={cards} chosen={cardId} onChoose={setCardId} preview={cardUse ? { sessions: cardUse.sessions.reduce((n, s) => n + s.count, 0), discount: cardUse.discountSaved, credit: fromCard } : null} />
+{canDiscount && (
           <section className="space-y-2">
             <p className={sectionTitle}>Discount</p>
             <div className="flex flex-wrap gap-2">
@@ -649,6 +654,7 @@ export function BillSheet({ orgId, setup, target, onClose, onBilled }: {
               </div>
             )}
           </section>
+          )}
           <section className="space-y-2">
             <p className={sectionTitle}>Paid by</p>
             <div className="grid grid-cols-2 min-[480px]:grid-cols-4 gap-2">

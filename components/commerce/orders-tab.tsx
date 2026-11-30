@@ -85,6 +85,8 @@ const handoverOf = (order: CommerceOrder): string => String((order.shipping_addr
 interface OrdersTabProps {
   orgId: string
   canEdit: boolean
+  /** Returns and refunds (Team → the person's switch; lib/team-permissions.ts) */
+  canRefund?: boolean
   /** Whether the store sends an address form, to say what a reminder will contain. */
   collectsAddress: boolean
   currency: string
@@ -93,7 +95,7 @@ interface OrdersTabProps {
   showToast: ShowToast
 }
 
-export function OrdersTab({ orgId, canEdit, collectsAddress, currency, onSummary, summary, showToast }: OrdersTabProps) {
+export function OrdersTab({ orgId, canEdit, canRefund = canEdit, collectsAddress, currency, onSummary, summary, showToast }: OrdersTabProps) {
   const [adding, setAdding] = useState(false)
   const confirm = useConfirm()
 
@@ -511,7 +513,7 @@ export function OrdersTab({ orgId, canEdit, collectsAddress, currency, onSummary
                       <strong className="font-semibold">Refund {formatMoney(selected.total_amount, currency)}.</strong> The customer paid for this order and it was canceled. Return the money through your payment provider.
                     </span>
                   </p>
-                  {canEdit && (
+                  {canRefund && (
                     <button type="button" onClick={() => markRefunded(selected)} disabled={busy !== null} className={`${secondaryButton} h-8`}>
                       {busy === 'refund' ? <Loader2 size={13} className="animate-spin" /> : <Check size={13} />} I have refunded it
                     </button>
@@ -593,7 +595,7 @@ export function OrdersTab({ orgId, canEdit, collectsAddress, currency, onSummary
                 )}
               </section>
 
-              <OrderReturns key={`returns:${selected.id}:${selected.status}:${selected.payment_status}`} orgId={orgId} orderId={selected.id} currency={currency} canEdit={canEdit} onChanged={() => { void refresh() }} showToast={showToast} />
+              <OrderReturns key={`returns:${selected.id}:${selected.status}:${selected.payment_status}`} orgId={orgId} orderId={selected.id} currency={currency} canEdit={canRefund} onChanged={() => { void refresh() }} showToast={showToast} />
               <OrderInvoice key={`${selected.id}:${selected.status}`} orgId={orgId} orderId={selected.id} canEdit={canEdit} showToast={showToast} />
 
               {/* Delivery */}

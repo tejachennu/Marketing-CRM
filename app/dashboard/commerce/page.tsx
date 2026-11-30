@@ -24,6 +24,7 @@ import { InvoiceSettingsCard } from '@/components/commerce/invoice-settings-card
 import { ReturnsSettingsCard } from '@/components/commerce/order-returns'
 import { Metric, cardClass, secondaryButton } from '@/components/commerce/ui'
 import { businessCurrency } from '@/lib/money'
+import { hasAccess } from '@/lib/team-permissions'
 
 type Tab = 'orders' | 'products' | 'reports' | 'reviews' | 'offers' | 'website' | 'flow' | 'settings'
 const MANAGER_TABS: Tab[] = ['website', 'flow', 'settings']
@@ -68,10 +69,10 @@ export default function CommercePage() {
         const user = authSessionManager.getUser()
         if (!user?.id) return
 
-        const { data: profile } = await supabase.from('users').select('organization_id, role, see_all, read_only').eq('id', user.id).maybeSingle()
+        const { data: profile } = await supabase.from('users').select('*').eq('id', user.id).maybeSingle()
         if (!profile?.organization_id) return
         const organizationId = profile.organization_id
-        setViewer({ id: user.id, role: profile.role, see_all: profile.see_all, read_only: profile.read_only })
+        setViewer({ id: user.id, role: profile.role, see_all: profile.see_all, read_only: profile.read_only, access: (profile as any).access } as any)
 
         // The API returns the store without its API credentials
         const orgRes = await fetch(`/api/organization?organizationId=${organizationId}`)
@@ -100,22 +101,26 @@ export default function CommercePage() {
   // The business's currency (Settings → Currency); the older currency column said USD for most businesses
   const currency = businessCurrency(orgData)
 
-  // Everyone sees orders and products; changing the catalog or the store setup is for admins and managers
-  const canManageStore = can(viewer, 'automation.manage')
+  // Everyone sees orders and products. The rest follows the person's switches (Team; lib/team-permissions.ts):
+  // store setup, products, returns and refunds, reports. Admins and managers have them all.
+  const canManageStore = hasAccess(viewer as any, 'shop_setup')
+  const canProducts = hasAccess(viewer as any, 'shop_products')
+  const canRefund = hasAccess(viewer as any, 'shop_refunds')
+  const canReports = hasAccess(viewer as any, 'shop_reports')
   const canEdit = can(viewer, 'records.write')
 
   // The bottom bar (phones) opens tabs; Back and Forward move between them
   useEffect(() => {
-    const allowed = (tab: Tab) => canManageStore || !MANAGER_TABS.includes(tab)
+    const allowed = (tab: Tab) => (canManageStore || !MANAGER_TABS.includes(tab)) && (canReports || tab !== 'reports')
     const stop = onTabRequest('commerce', (tab) => { if (allowed(tab as Tab)) setActiveTab(tab as Tab) })
     const back = () => { const tab = (connectorTabFromSearch('commerce', window.location.search) as Tab) || 'orders'; shown.current = tab; setTab(allowed(tab) ? tab : 'orders') }
     window.addEventListener('popstate', back)
     return () => { stop(); window.removeEventListener('popstate', back) }
-  }, [canManageStore, setActiveTab])
+  }, [canManageStore, canReports, setActiveTab])
   // Setup tabs are for admins and managers: anyone else who follows a link to one sees orders
   useEffect(() => {
-    if (!loading && !canManageStore && MANAGER_TABS.includes(activeTab)) { shown.current = 'orders'; setTab('orders') }
-  }, [loading, canManageStore, activeTab])
+    if (!loading && ((!canManageStore && MANAGER_TABS.includes(activeTab)) || (!canReports && activeTab === 'reports'))) { shown.current = 'orders'; setTab('orders') }
+  }, [loading, canManageStore, canReports, activeTab])
   // Tell the bottom bar which tab is showing, and how many orders are waiting to ship
   useEffect(() => { announceConnectorTab('commerce', activeTab) }, [activeTab])
   useEffect(() => { announceConnectorBadges('commerce', { orders: summary?.toShip || 0 }) }, [summary?.toShip])
@@ -144,7 +149,7 @@ export default function CommercePage() {
   const tabs: Array<{ id: Tab; label: string; icon: LucideIcon; count?: number | null }> = [
     { id: 'orders', label: 'Orders', icon: Package, count: summary?.total },
     { id: 'products', label: 'Products', icon: ShoppingBag, count: productCount },
-    { id: 'reports' as Tab, label: 'Reports', icon: BarChart3 },
+    ...(canReports ? [{ id: 'reports' as Tab, label: 'Reports', icon: BarChart3 }] : []),
     { id: 'reviews' as Tab, label: 'Reviews', icon: Star },
     ...(canManageStore ? [{ id: 'offers' as Tab, label: 'Offers', icon: BadgePercent }, { id: 'website' as Tab, label: 'Website', icon: Globe }, { id: 'flow' as Tab, label: 'Order flow', icon: Rocket }, { id: 'settings' as Tab, label: 'Store settings', icon: Settings }] : []),
   ]
@@ -268,11 +273,11 @@ export default function CommercePage() {
         )}
 
         {orgId && activeTab === 'orders' && (
-          <OrdersTab orgId={orgId} canEdit={canEdit} collectsAddress={setup.addressFlow} currency={currency} summary={summary} onSummary={setSummary} showToast={showToast} />
+          <OrdersTab orgId={orgId} canEdit={canEdit} canRefund={canRefund} collectsAddress={setup.addressFlow} currency={currency} summary={summary} onSummary={setSummary} showToast={showToast} />
         )}
 
         {orgId && activeTab === 'products' && (
-          <ProductsTab orgId={orgId} currency={currency} canEdit={canEdit} canManageStore={canManageStore} catalogLinked={setup.catalogLinked && setup.whatsappConnected} onCount={setProductCount} showToast={showToast} />
+          <ProductsTab orgId={orgId} currency={currency} canEdit={canEdit} canManageStore={canProducts} catalogLinked={setup.catalogLinked && setup.whatsappConnected} onCount={setProductCount} showToast={showToast} />
         )}
 
         {orgId && orgData && activeTab === 'flow' && canManageStore && (
@@ -286,13 +291,13 @@ export default function CommercePage() {
           />
         )}
 
-        {orgId && activeTab === 'reports' && <ReportsTab orgId={orgId} currency={currency} />}
+        {orgId && activeTab === 'reports' && canReports && <ReportsTab orgId={orgId} currency={currency} />}
         {orgId && activeTab === 'reviews' && <ReviewsTab orgId={orgId} canManage={canManageStore} showToast={showToast} />}
         {orgId && activeTab === 'offers' && <Offers orgId={orgId} canManage={canManageStore} showToast={showToast} />}
         {orgId && activeTab === 'website' && canManageStore && <StorefrontSettings orgId={orgId} canManage={canManageStore} showToast={showToast} />}
 
         {/* Phones: the bottom bar has no room for Reports, Reviews, Offers and Website, so they open from the Store tab */}
-        {activeTab === 'settings' && (
+        {activeTab === 'settings' && canReports && (
           <button type="button" onClick={() => setActiveTab('reports')} className={`${cardClass} md:hidden w-full p-4 flex items-center gap-3 text-left cursor-pointer`}>
             <BarChart3 size={20} className="text-[#008069] shrink-0" />
             <span className="flex-1 min-w-0">

@@ -163,7 +163,7 @@ export function DealSheet({ data, dealId, startClosing = null, onClose, onChange
   const stageIndex = deal ? ordered.findIndex((s) => s.id === deal.pipeline_stage_id) : -1
 
   // Managers delete a deal from the bottom of the sheet (no button bar: on phones it took a third of the screen)
-  const deleteBox = deal && me.canAssign && (
+  const deleteBox = deal && (me.canDelete ?? me.canAssign) && (
     <section className="pt-1">
       {confirmDelete ? (
         <div className="rounded-2xl border border-[#f3c7c7] dark:border-red-900 bg-[#fdf0f0] dark:bg-red-950/20 p-3.5 space-y-2.5">
