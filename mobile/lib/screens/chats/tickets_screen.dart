@@ -519,15 +519,23 @@ class _TicketsScreenState extends State<TicketsScreen> {
                 Row(
                   children: [
                     Expanded(
+                      flex: 3,
                       child: Text(ticketCustomer(t), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600)),
                     ),
                     const SizedBox(width: 8),
-                    Text(
-                      timing.text,
-                      style: TextStyle(
-                        fontSize: 12,
-                        color: !open ? Brand.blue : (timing.late ? Brand.red : Brand.muted),
-                        fontWeight: !open || timing.late ? FontWeight.w600 : null,
+                    // Large text: the time line shortens instead of pushing past the edge
+                    Flexible(
+                      flex: 2,
+                      child: Text(
+                        timing.text,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        textAlign: TextAlign.right,
+                        style: TextStyle(
+                          fontSize: 12,
+                          color: !open ? Brand.blue : (timing.late ? Brand.red : Brand.muted),
+                          fontWeight: !open || timing.late ? FontWeight.w600 : null,
+                        ),
                       ),
                     ),
                   ],
