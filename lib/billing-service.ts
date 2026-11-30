@@ -8,7 +8,6 @@ import { allowsMap, getPlan, isOfferedPlan, isPlanId, limitsOf, planDirection, p
 import { cancelSubscription, capturePayment, createSubscription, createTopupOrder, fetchOrder, fetchPayment, fetchSubscription, type OrderPurpose } from './razorpay'
 import { withPlansSchema } from './plans-schema'
 import { forgetWorkspace } from './billing-gate'
-import { creditMessages, LOW_MESSAGE_BALANCE, MAX_MESSAGE_TOPUP, messageHistory, messagePrices, MIN_MESSAGE_TOPUP } from './message-wallet'
 
 async function checked(query: any) {
   const result = await query
@@ -96,7 +95,8 @@ export async function applySubscription(db: any, organizationId: string, subscri
     await checked(db.from('organization_billing').update({
       razorpay_subscription_id: subscription.id, pending_subscription_id: null, pending_plan: null,
       plan: subscriptionPlan(subscription), subscription_plan: subscriptionPlan(subscription), status: 'active', cancel_at_period_end: false,
-      whatsapp_mode: getPlan(subscriptionPlan(subscription)).whatsapp === 'shared' ? 'shared' : 'own',
+      // Every plan uses the business's own WhatsApp (the shared-number Starter plan is gone)
+      whatsapp_mode: 'own',
       ...(periodEnd ? { current_period_end: periodEnd } : {}),
       ...(subscription.customer_id ? { razorpay_customer_id: subscription.customer_id } : {}),
       updated_at: now,
@@ -156,11 +156,10 @@ export async function topupNotes(payment: any, fetcher: typeof fetch = fetch): P
   return order?.notes || null
 }
 
-const PURPOSE_WORDS: Record<string, string> = { ai_topup: 'an AI credit top-up', message_topup: 'a message wallet top-up', upgrade: 'a plan upgrade' }
+const PURPOSE_WORDS: Record<string, string> = { ai_topup: 'an AI credit top-up', upgrade: 'a plan upgrade' }
 
 /**
- * Apply a one-time payment after checking it with Razorpay: an AI credit top-up, a message wallet
- * top-up, or the difference for an upgrade (the new plan starts at once). It must be for this
+ * Apply a one-time payment after checking it with Razorpay: an AI credit top-up or the difference for an upgrade (the new plan starts at once). It must be for this
  * workspace, within the allowed amounts, and captured (an authorized one is captured first, so nothing
  * is given for money that could still be released). Safe to call twice for one payment.
  */
@@ -174,7 +173,7 @@ export async function creditTopup(db: any, organizationId: string, paymentId: st
     throw new Error(`This payment is not ${PURPOSE_WORDS[expected || (known ? purpose : 'ai_topup')]} for this workspace.`)
   }
   const amount = Number(payment.amount) / 100
-  const [min, max] = purpose === 'ai_topup' ? [MIN_AI_TOPUP, MAX_AI_TOPUP] : purpose === 'message_topup' ? [MIN_MESSAGE_TOPUP, MAX_MESSAGE_TOPUP] : [1, getPlan('pro_3').amountPaise / 100]
+  const [min, max] = purpose === 'ai_topup' ? [MIN_AI_TOPUP, MAX_AI_TOPUP] : [1, getPlan('pro_3').amountPaise / 100]
   if (!(amount >= min && amount <= max)) throw new Error('The payment amount is not a valid top-up.')
   if (purpose === 'upgrade' && !isPlanId(notes?.plan)) throw new Error('This upgrade payment does not say which plan it is for.')
   if (payment.status === 'authorized') {
@@ -187,8 +186,6 @@ export async function creditTopup(db: any, organizationId: string, paymentId: st
   const fresh = await recordPayment(db, { organization_id: organizationId, purpose, amount_paise: Number(payment.amount), razorpay_payment_id: paymentId, razorpay_order_id: payment.order_id || null, ...(plan ? { plan } : {}) })
   if (purpose === 'ai_topup') {
     await checked(db.rpc('ai_wallet_credit', { p_org: organizationId, p_amount: amount, p_kind: 'topup', p_payment_id: paymentId, p_created_by: null }))
-  } else if (purpose === 'message_topup') {
-    await creditMessages(db, organizationId, amount, 'topup', paymentId)
   } else if (fresh) {
     // The difference is paid: the bigger plan starts now
     await checked(db.from('organization_billing').update({ plan, updated_at: new Date().toISOString() }).eq('organization_id', organizationId))
@@ -236,7 +233,7 @@ export async function stopAutoPay(db: any, organizationId: string, fetcher: type
 /** A plan as the pages and the app show it. */
 export function planView(planId: unknown) {
   const plan = getPlan(planId)
-  return { id: plan.id, name: plan.name, tagline: plan.tagline, price: plan.amountPaise / 100, currency: PLAN_CURRENCY, interval: PLAN_INTERVAL, whatsapp: plan.whatsapp, features: plan.features, limits: plan.limits }
+  return { id: plan.id, name: plan.name, tagline: plan.tagline, price: plan.amountPaise / 100, currency: PLAN_CURRENCY, interval: PLAN_INTERVAL, features: plan.features, limits: plan.limits }
 }
 
 export async function billingSummary(db: any, organizationId: string, options: { payments?: boolean } = {}) {
@@ -244,7 +241,6 @@ export async function billingSummary(db: any, organizationId: string, options: {
   const state = billingState(row)
   const limits = billingLimits(row)
   let payments: { purpose: string; amount: number; date: string; plan?: string | null }[] = []
-  let messages: Awaited<ReturnType<typeof messageHistory>> = []
   // Auto-pay set up but not charged yet (subscribed during the trial): no plan payment recorded so far
   let autoPayPending = false
   if (row?.razorpay_subscription_id && row.status === 'active') {
@@ -254,7 +250,6 @@ export async function billingSummary(db: any, organizationId: string, options: {
   if (options.payments && row) {
     const { data } = await db.from('billing_payments').select('*').eq('organization_id', organizationId).order('created_at', { ascending: false }).limit(12)
     payments = (data || []).map((payment: any) => ({ purpose: payment.purpose, amount: Number(payment.amount_paise) / 100, date: payment.created_at, plan: payment.plan || null }))
-    messages = await messageHistory(db, organizationId, 20)
   }
   return {
     configured: row !== null,
@@ -264,11 +259,6 @@ export async function billingSummary(db: any, organizationId: string, options: {
     limits,
     allows: allowsMap(limits),
     pendingPlan: row?.pending_plan ? planView(row.pending_plan) : null,
-    whatsappMode: row?.whatsapp_mode === 'shared' ? 'shared' as const : 'own' as const,
-    messageBalance: Math.round((Number(row?.message_balance) || 0) * 100) / 100,
-    messagePrices: messagePrices(),
-    messageLow: Number(row?.message_balance || 0) < LOW_MESSAGE_BALANCE && row?.whatsapp_mode === 'shared',
-    messages,
     ...state,
     trialDays: TRIAL_DAYS,
     hasSubscription: Boolean(row?.razorpay_subscription_id) && ['active', 'past_due'].includes(String(row?.status)),
@@ -298,7 +288,7 @@ export type PlanChange =
 export async function changePlan(db: any, organizationId: string, target: PlanId, fetcher: typeof fetch = fetch, now = Date.now()): Promise<PlanChange> {
   if (!isPlanId(target)) throw new Error('Choose a plan.')
   const billing = await getBilling(db, organizationId)
-  if (!isOfferedPlan(target) && planIdOf(billing?.plan) !== target) throw new Error('That plan is no longer offered. Choose Starter, Business, Growth or Growth + Content.')
+  if (!isOfferedPlan(target) && planIdOf(billing?.plan) !== target) throw new Error('That plan is no longer offered. Choose Business, Growth or Growth + Content.')
   if (!billing) throw new Error('Billing is not set up yet. Please contact support.')
   if (billing.billing_exempt) throw new Error('This workspace does not need a plan.')
   const stamp = new Date(now).toISOString()
@@ -313,8 +303,8 @@ export async function changePlan(db: any, organizationId: string, target: PlanId
       await cancelSubscription(current.id, fetcher, false).catch((error: any) => console.warn('[Billing] Could not stop the trial auto-pay:', error?.message))
       autoPayCleared = true
     }
-    // The plan decides whose WhatsApp sends: WAMA's number on Starter, the business's own on Growth and Pro
-    const update: Record<string, any> = { plan: target, whatsapp_mode: getPlan(target).whatsapp === 'shared' ? 'shared' : 'own', pending_plan: null, pending_subscription_id: null, updated_at: stamp }
+    // Every plan sends from the business's own WhatsApp
+    const update: Record<string, any> = { plan: target, whatsapp_mode: 'own', pending_plan: null, pending_subscription_id: null, updated_at: stamp }
     if (autoPayCleared) Object.assign(update, { razorpay_subscription_id: null, subscription_plan: null, status: 'trialing', current_period_end: null, cancel_at_period_end: false })
     await checked(db.from('organization_billing').update(update).eq('organization_id', organizationId))
     return { kind: 'switched', plan: target, autoPayCleared }
@@ -357,19 +347,16 @@ export async function confirmPlanAutoPay(db: any, organizationId: string, subscr
 }
 
 /**
- * A new workspace starts its trial on the plan picked on the pricing page. Starter uses WAMA's number
- * and Front Desk only, so the other connectors (on by default) are switched off. Best effort: a
- * failure leaves the default plan (Growth) and never fails the sign-up.
+ * A new workspace starts its trial on the plan picked on the pricing page. Best effort: a failure leaves the default
+ * plan (Growth) and never fails the sign-up.
  */
 export async function startPlan(db: any, organizationId: string, plan: unknown): Promise<void> {
   if (!isOfferedPlan(plan)) return
   try {
     const billing = await getBilling(db, organizationId)
     if (!billing || billing.billing_exempt) return
-    const shared = getPlan(plan).whatsapp === 'shared'
-    const { error } = await withPlansSchema(() => db.from('organization_billing').update({ plan, whatsapp_mode: shared ? 'shared' : 'own', updated_at: new Date().toISOString() }).eq('organization_id', organizationId))
+    const { error } = await withPlansSchema(() => db.from('organization_billing').update({ plan, whatsapp_mode: 'own', updated_at: new Date().toISOString() }).eq('organization_id', organizationId))
     if (error) throw new Error(error.message)
-    if (shared) await db.from('organizations').update({ enabled_connectors: ['salon'], enable_commerce: false, enable_pipeline: false }).eq('id', organizationId)
   } catch (error: any) {
     console.error('[Billing] Could not start the chosen plan:', error?.message)
   }

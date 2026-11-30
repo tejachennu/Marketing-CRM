@@ -1,5 +1,5 @@
 /**
- * WAMA CRM billing: plans (lib/plans.ts), a free trial, an AI wallet and a message wallet.
+ * WAMA CRM billing: plans (lib/plans.ts), a free trial and an AI wallet.
  *
  * A workspace may use the app while it is exempt, in its trial, or paid up (with a few days of grace
  * when a renewal fails). The AI wallet is separate: AI features run while the wallet has credit.

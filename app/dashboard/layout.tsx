@@ -831,7 +831,7 @@ export default function DashboardLayout({
   }
 
   // The plan and AI credit: drives the Billing menu item, reminders and the paywall when a trial ends
-  const [billing, setBilling] = useState<{ exempt: boolean; hasAccess: boolean; status: string; trialDaysLeft: number | null; aiPercentLeft: number | null; aiPaused: boolean; onTrial?: boolean; plan?: { id: string; name: string; price: number }; limits?: PlanLimits; allows?: Record<PlanFeature, boolean>; messageLow?: boolean; whatsappMode?: 'own' | 'shared' } | null>(null)
+  const [billing, setBilling] = useState<{ exempt: boolean; hasAccess: boolean; status: string; trialDaysLeft: number | null; aiPercentLeft: number | null; aiPaused: boolean; onTrial?: boolean; plan?: { id: string; name: string; price: number }; limits?: PlanLimits; allows?: Record<PlanFeature, boolean> } | null>(null)
   useEffect(() => {
     if (!orgId || isSuperAdmin({ role: userRole })) return
     let cancelled = false
@@ -918,17 +918,12 @@ export default function DashboardLayout({
     return true
   }
 
-  // Starter has no inbox: its home is Front Desk
-  useEffect(() => {
-    if (billing?.whatsappMode === 'shared' && !billing.exempt && pathname === '/dashboard' && features.enabled_connectors.includes('salon')) router.replace('/dashboard/front-desk')
-  }, [billing?.whatsappMode, billing?.exempt, pathname, features.enabled_connectors, router])
-
-  // Growth and Pro run on the business's own WhatsApp number: until it is connected, the pages that need
-  // it show "Connect your WhatsApp" (Starter uses WAMA's number and never needs this)
-  const needsWhatsapp = Boolean(billing && !billing.exempt && billing.whatsappMode !== 'shared' && whatsappConnected === false && !isPlatformAdmin)
+  // Every plan runs on the business's own WhatsApp number: until it is connected, the pages that need it show
+  // "Connect your WhatsApp"
+  const needsWhatsapp = Boolean(billing && !billing.exempt && whatsappConnected === false && !isPlatformAdmin)
   const whatsappPage = (path: string) => path === '/dashboard' || ['/dashboard/campaigns', '/dashboard/templates', '/dashboard/flows', '/dashboard/tickets'].some((base) => path === base || path.startsWith(`${base}/`))
 
-  // Starter (₹300, no own WhatsApp): no Marketing Copilot (the server refuses it too)
+  // A page the plan leaves out (Super Admin can switch features off for one workspace)
   const planHas = (feature: PlanFeature) => !billing || billing.exempt || isPlatformAdmin || !billing.allows || billing.allows[feature] !== false
   const aiOnPlan = planHas('ai_replies')
 
@@ -1039,9 +1034,7 @@ export default function DashboardLayout({
       ? { tone: 'red', text: 'Your last payment failed. Update your payment to keep using WAMA CRM.' }
       : billing.status === 'trialing' && billing.trialDaysLeft !== null && billing.trialDaysLeft <= 5
         ? { tone: 'blue', text: `Your free trial ends in ${billing.trialDaysLeft} day${billing.trialDaysLeft === 1 ? '' : 's'}. Subscribe to keep everything running.` }
-        : billing.messageLow
-          ? { tone: 'red', text: 'Your message wallet is almost empty. Top it up so booking messages keep going out.' }
-          : billing.allows?.ai_replies === false
+        : billing.allows?.ai_replies === false
             ? null
             : billing.aiPaused
               ? { tone: 'red', text: 'AI credits are used up, so AI replies are paused. Add credits to switch them back on.' }

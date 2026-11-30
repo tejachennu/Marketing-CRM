@@ -1,30 +1,26 @@
 import Link from 'next/link'
 import { Check, MessageCircle, Smartphone, Monitor } from 'lucide-react'
 import { ADS_OFFER, GST_PERCENT, PLANS, POPULAR_PLAN, planPrice, type Plan } from '@/lib/plans'
-import { messagePrice } from '@/lib/message-wallet'
 import { TRIAL_DAYS } from '@/lib/billing'
 import { BRAND, whatsappUs } from '@/lib/brand'
 
 export const metadata = {
   title: 'Pricing | WAMA CRM by Magnetora AI',
-  description: 'Business ₹999, Growth ₹1,499 (we build your website), Growth + Content ₹2,499 (videos and posters every month), Ads on request. 14-day free trial. WhatsApp messages at Meta\'s price.',
+  description: 'Business ₹999, Growth ₹1,499 (we build your website), Growth + Content ₹2,499 (videos and posters every month), Ads on request. 14-day free trial. Every plan uses your own WhatsApp number.',
 }
 
-// Prices can change through the environment (Meta's message price): build the page on each request
-export const dynamic = 'force-dynamic'
-
-/** The four cards at the top (owner's pricing sheet, 28 Nov 2026); Starter (no own WhatsApp) sits under them. The Pro
- * plans are no longer offered (owner, 29 Nov 2026). */
+/** The four cards (owner's pricing sheet, 28 Nov 2026). Every plan connects the business's own WhatsApp (owner, 30 Nov
+ * 2026: the ₹300 plan without it is gone). The Pro plans are no longer offered (owner, 29 Nov 2026). */
 const MAIN = ['business', 'growth', 'content']
 
 const FAQ = [
   { q: 'Is there a free trial?', a: `Yes, ${TRIAL_DAYS} days on every plan. No payment is taken during the trial.` },
   { q: 'Does it work on my phone?', a: 'Yes. Every plan has the mobile app for Android and iPhone, and the web app for any computer or laptop. Your whole team can use it.' },
-  { q: 'Do I need my own WhatsApp Business number?', a: 'From Business (₹999) up, you connect your own number and get the team inbox, AI replies and campaigns. Starter (₹300) works without it: booking and order messages go from WAMA\'s own WhatsApp number, with your business name in every message.' },
+  { q: 'Do I need my own WhatsApp Business number?', a: 'Yes. Every plan connects your own WhatsApp Business number, so customers see your business name and your whole team replies from one inbox. Our team helps you connect it, free.' },
   { q: 'Do you really build the website?', a: 'Yes. On Growth and above our team builds it for you: a booking site for a salon, clinic or gym, or an online store for a shop, boutique or café. It can be on our free address or your own domain.' },
   { q: 'What do I get with Growth + Content?', a: 'Everything in Growth, plus 3 short videos (reels) and 2 designed posters every month, made by our team in your brand colours and ready for Instagram, Facebook and WhatsApp Status.' },
   { q: 'How do ads work?', a: 'Our team plans, targets and designs your Google and Meta ads, and every lead lands in your WhatsApp inbox. The price depends on your business, so talk to us. The ad budget is paid separately to Google or Meta.' },
-  { q: 'What does a WhatsApp message cost?', a: 'Exactly what Meta charges, with nothing added. You top up a message wallet and each message takes its price. A message that does not reach the customer is not charged.' },
+  { q: 'What does a WhatsApp message cost?', a: 'Replying to a customer within 24 hours of their message is free. Template messages (offers, reminders) are charged by Meta to your own WhatsApp account at Meta\'s price; we add nothing.' },
   { q: 'Can I change plan later?', a: 'Yes. An upgrade starts at once and you pay only the difference for the days left in the month. A downgrade starts on your next bill date.' },
   { q: 'Is GST included?', a: `Prices are plus ${GST_PERCENT}% GST. You get a GST invoice for every payment.` },
   { q: 'How do I pay?', a: 'Through Razorpay: UPI autopay, debit or credit card, or net banking. Stop any time; you keep your plan until the end of the month you paid for.' },
@@ -62,7 +58,6 @@ function PlanCard({ plan }: { plan: Plan }) {
 }
 
 export default function PricingPage() {
-  const utility = messagePrice('utility')
   const byId = (id: string) => PLANS.find((plan) => plan.id === id)!
   return (
     <main className="min-h-screen bg-[#f4f6fa] text-[#0E1B3D] overflow-x-hidden">
@@ -99,45 +94,6 @@ export default function PricingPage() {
           </a>
           <Features dark items={['Done for you:', ...ADS_OFFER.features]} />
           <p className="mt-5 text-[13.5px] text-[#b9c3d9]">Talk to us on WhatsApp<span className="block text-[17px] font-bold text-white mt-0.5">{BRAND.phoneShown}</span></p>
-        </div>
-      </section>
-
-      {/* Starter: no own WhatsApp needed */}
-      {(() => {
-        const plan = byId('starter')
-        return (
-          <section className="max-w-6xl mx-auto px-4 sm:px-6 mt-12">
-            <div className="bg-white rounded-2xl border border-[#e3e8f2] p-5 sm:p-6 flex flex-col md:flex-row md:items-start gap-5 min-w-0">
-              <div className="md:w-72 shrink-0 min-w-0">
-                <p className="text-[12.5px] font-bold uppercase tracking-wide text-[#008069]">Without your own WhatsApp</p>
-                <h2 className="mt-1 text-[20px] sm:text-[22px] font-extrabold">{plan.name}</h2>
-                <p className="mt-1 whitespace-nowrap"><span className="text-[28px] font-extrabold tracking-tight tabular-nums">{planPrice(plan)}</span><span className="text-[13px] font-semibold text-[#6B7894]"> / month</span></p>
-                <p className="text-[14px] text-[#4a5672] mt-1 leading-snug">{plan.tagline}</p>
-                <p className="mt-2 inline-flex items-center gap-1.5 text-[12.5px] font-semibold text-[#4a5672]">
-                  <MessageCircle size={14} className="shrink-0 text-[#008069]" /> No WhatsApp setup needed
-                </p>
-                <Link href={`/signup?plan=${plan.id}`} className="mt-4 h-10 w-full md:w-auto px-5 rounded-lg inline-flex items-center justify-center text-[14px] font-bold border border-[#d5ddeb] hover:border-[#008069] hover:text-[#008069]">
-                  Start free trial
-                </Link>
-              </div>
-              <div className="flex-1 min-w-0 md:border-l md:border-[#eef1f6] md:pl-6">
-                <Features small items={plan.features} />
-              </div>
-            </div>
-          </section>
-        )
-      })()}
-
-      <section className="max-w-6xl mx-auto px-4 sm:px-6 mt-6">
-        <div className="bg-white rounded-2xl border border-[#e3e8f2] p-5 sm:p-6 flex flex-col md:flex-row md:items-center gap-4 justify-between">
-          <div className="min-w-0">
-            <h2 className="text-[18px] font-extrabold">WhatsApp messages at Meta&apos;s price, no extra charge</h2>
-            <p className="text-[14.5px] text-[#4a5672] mt-1">
-              A booking confirmation or reminder costs what Meta charges, about ₹{utility.toLocaleString('en-IN', { maximumFractionDigits: 3 })} a message today, paid from your message wallet.
-              A salon with 300 bookings a month (confirmation, reminder and thank-you) spends about ₹{Math.round(utility * 900).toLocaleString('en-IN')} on messages.
-            </p>
-          </div>
-          <p className="text-[13px] text-[#6B7894] md:max-w-[240px]">Messages that do not reach the customer are not charged. Wallet money does not expire.</p>
         </div>
       </section>
 

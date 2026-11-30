@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useState } from 'react'
 import { AlertTriangle, ArrowDownUp, BellRing, ShieldCheck, Building2, CheckCircle2, ChevronRight, CircleAlert, Clock, CreditCard, Download, Loader2, Search, Trash2 } from 'lucide-react'
-import { SharedNumberPanel } from './shared-number'
 
 // ── What the server sends (lib/superadmin-workspaces.ts) ─────────────────────
 
@@ -22,8 +21,6 @@ export interface ConsoleBilling {
   plan: string
   planName: string
   price: number
-  whatsappMode: 'own' | 'shared'
-  messageBalance: number
 }
 
 export interface ConsoleWorkspace {
@@ -109,7 +106,6 @@ function AttentionChips({ items }: { items: Attention[] }) {
 }
 
 function whatsappLabel(w: ConsoleWorkspace): string {
-  if (w.billing.whatsappMode === 'shared' && !w.billing.exempt) return "WAMA's number"
   return w.whatsapp === 'meta' ? 'Own number' : w.whatsapp === 'twilio' ? 'Twilio' : 'Not connected'
 }
 
@@ -266,9 +262,9 @@ export function WorkspaceList({ workspaces, filter, onFilter, onOpen }: { worksp
   }, [workspaces, filter, plan, search, sort])
 
   function download() {
-    const head = ['Workspace', 'Email', 'Plan', 'Price', 'Status', 'WhatsApp', 'People', 'AI credit left %', 'Message wallet', 'Last chat', 'Joined', 'Needs attention']
+    const head = ['Workspace', 'Email', 'Plan', 'Price', 'Status', 'WhatsApp', 'People', 'AI credit left %', 'Last chat', 'Joined', 'Needs attention']
     const lines = list.map((w) => [w.name, w.contact_email || '', w.billing.exempt ? 'Exempt' : w.billing.planName, w.billing.exempt ? '' : w.billing.price, planStatus(w.billing).label, whatsappLabel(w), w.members,
-      w.billing.aiPercentLeft ?? '', w.billing.whatsappMode === 'shared' ? w.billing.messageBalance : '', w.last_active_at ? formatDate(w.last_active_at) : '', formatDate(w.created_at), (w.attention || []).map((a) => a.text).join('; ')])
+      w.billing.aiPercentLeft ?? '', w.last_active_at ? formatDate(w.last_active_at) : '', formatDate(w.created_at), (w.attention || []).map((a) => a.text).join('; ')])
     const csv = [head, ...lines].map((row) => row.map(csvCell).join(',')).join('\n')
     const link = document.createElement('a')
     link.href = URL.createObjectURL(new Blob([`﻿${csv}`], { type: 'text/csv;charset=utf-8' }))
@@ -377,7 +373,6 @@ export function WorkspaceList({ workspaces, filter, onFilter, onOpen }: { worksp
                         {b.exempt || !b.configured ? <span className="text-[#8a94a8]">—</span> : (
                           <>
                             {b.aiPercentLeft !== null && <div className={b.aiPaused ? 'font-semibold text-[#b91c1c]' : 'text-[#4a5672] dark:text-slate-300'}>AI {b.aiPercentLeft}%</div>}
-                            {b.whatsappMode === 'shared' && <div className={b.messageBalance < 100 ? 'font-semibold text-[#b91c1c]' : 'text-[#4a5672] dark:text-slate-300'}>Messages {rupees(b.messageBalance)}</div>}
                           </>
                         )}
                       </td>
@@ -506,8 +501,6 @@ export function ConsoleSetup({ api, status, billingReady, canSwitchOnBilling, sw
           )}
         </div>
       </section>
-
-      <SharedNumberPanel api={api} />
 
       <section className={`${card} p-4 sm:p-5`}>
         <h2 className="text-[16px] font-bold text-[#0E1B3D] dark:text-white flex items-center gap-2"><BellRing size={17} className="text-[#008069]" /> Pop-up notifications on phones</h2>

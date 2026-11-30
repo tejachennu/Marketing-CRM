@@ -34,8 +34,6 @@ interface WorkspaceBilling {
   planName: string
   price: number
   pendingPlan: string | null
-  whatsappMode: 'own' | 'shared'
-  messageBalance: number
   overrides: Record<string, unknown>
 }
 
@@ -206,7 +204,6 @@ function SuperAdminConsole() {
   const [seatLimit, setSeatLimit] = useState('')
   const [planChoice, setPlanChoice] = useState('growth')
   const [overrides, setOverrides] = useState<Record<string, string>>({})
-  const [messageAmount, setMessageAmount] = useState('')
   const [newWorkspaceOpen, setNewWorkspaceOpen] = useState(false)
   const [newPersonOpen, setNewPersonOpen] = useState(false)
   // Whether this console can switch billing on itself (the server has a database connection)
@@ -544,12 +541,12 @@ function SuperAdminConsole() {
                   )}
                 </section>
 
-                {/* Plan, limits and the message wallet */}
+                {/* Plan and limits */}
                 {details.workspace.billing.configured && !details.workspace.billing.exempt && (
                   <section className={`${card} p-4 space-y-3`}>
                     <h3 className="text-[15px] font-bold text-[#0E1B3D] dark:text-white flex items-center gap-2"><CreditCard size={16} className="text-[#008069]" /> Plan</h3>
                     <p className="text-[14px] text-[#4a5672] dark:text-slate-400">
-                      {details.workspace.billing.planName} · {rupees(details.workspace.billing.price)} a month · {details.workspace.billing.whatsappMode === 'shared' ? 'WAMA\'s number' : 'own WhatsApp number'}
+                      {details.workspace.billing.planName} · {rupees(details.workspace.billing.price)} a month
                       {details.workspace.billing.pendingPlan ? ` · changing to ${PLANS.find((plan) => plan.id === details.workspace.billing.pendingPlan)?.name || details.workspace.billing.pendingPlan} on the bill date` : ''}
                     </p>
                     <form className="flex flex-wrap items-center gap-2" onSubmit={async (e) => {
@@ -560,9 +557,6 @@ function SuperAdminConsole() {
                         {PLANS.map((plan) => <option key={plan.id} value={plan.id}>{plan.name} · ₹{(plan.amountPaise / 100).toLocaleString('en-IN')}{plan.offered === false ? ' (no longer offered)' : ''}</option>)}
                       </select>
                       <button type="submit" disabled={busy !== null || planChoice === details.workspace.billing.plan} className={`${secondary} h-9 px-3`}>Set plan</button>
-                      <button type="button" disabled={busy !== null} onClick={() => act({ action: 'set_whatsapp_mode', mode: details.workspace.billing.whatsappMode === 'shared' ? 'own' : 'shared' }, 'WhatsApp setting changed.')} className={`${secondary} h-9 px-3`}>
-                        {details.workspace.billing.whatsappMode === 'shared' ? 'Use own number' : 'Use WAMA\'s number'}
-                      </button>
                     </form>
                     <form className="space-y-2" onSubmit={(e) => {
                       e.preventDefault()
@@ -580,14 +574,6 @@ function SuperAdminConsole() {
                         ))}
                       </div>
                       <button type="submit" disabled={busy !== null} className={`${secondary} h-9 px-3`}>Save limits</button>
-                    </form>
-                    <form className="flex flex-wrap items-center gap-2 border-t border-[#eef1f6] dark:border-slate-800 pt-3" onSubmit={(e) => { e.preventDefault(); act({ action: 'add_message_credit', amount: Number(messageAmount) }, `${rupees(Number(messageAmount))} added to the message wallet.`); setMessageAmount('') }}>
-                      <span className="text-[13.5px] font-semibold text-[#0E1B3D] dark:text-slate-200 mr-1">Message wallet {rupees(details.workspace.billing.messageBalance || 0)}</span>
-                      <span className="relative">
-                        <IndianRupee size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#8a94a8]" />
-                        <input type="number" min={1} max={100000} required value={messageAmount} onChange={(e) => setMessageAmount(e.target.value)} placeholder="200" className={`${field} w-28 h-9 pl-8`} aria-label="Amount for the message wallet" />
-                      </span>
-                      <button type="submit" disabled={busy !== null || !messageAmount} className={`${primary} h-9 px-3`}><Plus size={15} /> Add free</button>
                     </form>
                   </section>
                 )}

@@ -8,7 +8,7 @@ import { verifyWebhookSignature } from '@/lib/razorpay'
 /**
  * Razorpay webhook for WAMA CRM's own billing (set it up in Razorpay → Settings → Webhooks with
  * RAZORPAY_WEBHOOK_SECRET). Keeps subscriptions in step (renewals, failures, cancellations) and adds
- * AI credit, message wallet top-ups and upgrades even when the customer closed the page before Checkout returned.
+ * AI credit top-ups and upgrades even when the customer closed the page before Checkout returned.
  */
 export async function POST(request: NextRequest) {
   const raw = await request.text()
@@ -41,7 +41,7 @@ export async function POST(request: NextRequest) {
       }
     } else if (event.event === 'payment.captured' && payment?.id) {
       const notes = await topupNotes(payment)
-      if (notes?.app === 'wamacrm' && ['ai_topup', 'message_topup', 'upgrade'].includes(String(notes.purpose)) && notes.organization_id) {
+      if (notes?.app === 'wamacrm' && ['ai_topup', 'upgrade'].includes(String(notes.purpose)) && notes.organization_id) {
         await creditTopup(db, String(notes.organization_id), String(payment.id))
       }
     }

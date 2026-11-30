@@ -13,7 +13,7 @@ import { can, type RoleSubject } from '@/lib/rbac'
 import { openRazorpay } from '@/lib/use-razorpay'
 import { useConfirm } from '@/lib/dialog-context'
 import { FEATURE_GROUPS, USE_CASES } from '@/lib/product-features'
-import { MessageWallet, PlanPicker, type PlanView } from '@/components/billing/plan-picker'
+import { PlanPicker, type PlanView } from '@/components/billing/plan-picker'
 
 interface Billing {
   configured: boolean
@@ -34,11 +34,6 @@ interface Billing {
   plan: PlanView & { interval: string }
   plans: PlanView[]
   pendingPlan: PlanView | null
-  whatsappMode: 'own' | 'shared'
-  messageBalance: number
-  messagePrices: { utility: number }
-  messages: { kind: string; amount: number; category: string | null; date: string }[]
-  messageTopupOptions: number[]
   payments: { purpose: string; amount: number; date: string; plan?: string | null }[]
   topupOptions: number[]
   minTopup: number
@@ -69,7 +64,7 @@ const AI_USES = ['WhatsApp AI replies', 'Shopping assistant', 'Reply suggestions
 const FAQ = [
   { q: 'When am I charged?', a: 'If you subscribe during your free trial, the first month is charged on the day the trial ends, not before. After that it renews automatically every month on the same date. Prices are plus 18% GST.' },
   { q: 'How does changing plan work?', a: 'On the free trial you can switch plans as often as you like, for free. While paying, an upgrade starts straight away and you pay only the difference for the days left in the month. A downgrade starts on your next bill date, so you keep what you paid for.' },
-  { q: 'What is the message wallet?', a: 'On Starter, WAMA\'s own WhatsApp number sends your booking confirmations and reminders. Each message is paid from the wallet at exactly Meta\'s price, with nothing added. A message that does not reach the customer is not charged.' },
+  { q: 'Do I need my own WhatsApp number?', a: 'Yes. Every plan connects your own WhatsApp Business number through Meta, so customers see your business name and your team replies from one inbox. Meta charges its own small fee for template messages; we add nothing to it.' },
   { q: 'What happens when the trial ends?', a: 'If no plan is set up, the workspace pauses until you subscribe. Nothing is deleted: your chats, contacts, campaigns and settings are all kept.' },
   { q: 'How do AI credits work?', a: 'Every workspace starts with free AI credit. AI replies, reply suggestions, lead scoring and writing help use it. When it runs out, only AI pauses; everything else keeps working. Add credit any time and the meter goes back to 100%. Credit does not expire.' },
   { q: 'Can I stop the plan?', a: 'Yes. Stop auto-renew any time and you keep your plan until the end of the month you paid for. You can turn it back on before then and nothing changes.' },
@@ -319,30 +314,6 @@ export default function BillingPage() {
     }
   }
 
-  async function topupMessages(value: number) {
-    setBusy('messages'); setError(''); setNotice('')
-    try {
-      const res = await fetch('/api/billing/topup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ organizationId: orgId, amount: value, wallet: 'messages' }) })
-      const data = await res.json().catch(() => ({}))
-      if (!res.ok) throw new Error(data.error || 'The top-up could not be started.')
-      const paid = await openRazorpay({
-        key: data.keyId, order_id: data.orderId, amount: data.amount, currency: data.currency, name: 'WAMA CRM', description: 'Message wallet',
-        onFailure: (message: string) => setError(message),
-      })
-      if (!paid) return
-      const verify = await fetch('/api/billing/topup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ organizationId: orgId, wallet: 'messages', ...paid }) })
-      const result = await verify.json().catch(() => ({}))
-      if (!verify.ok) throw new Error(result.error || 'The payment could not be confirmed.')
-      setNotice(`${rupees(value)} added to your message wallet.`)
-      await load(orgId)
-      window.dispatchEvent(new Event('billing:changed'))
-    } catch (err: any) {
-      setError(err.message)
-    } finally {
-      setBusy(null)
-    }
-  }
-
   async function topup(value: number) {
     setBusy('topup'); setError(''); setNotice('')
     try {
@@ -495,9 +466,6 @@ export default function BillingPage() {
           </section>
           </div>
           <div className="lg:col-span-5 space-y-5">
-          {(billing.whatsappMode === 'shared' || billing.messageBalance > 0) && (
-            <MessageWallet balance={billing.messageBalance} price={billing.messagePrices.utility} history={billing.messages || []} options={billing.messageTopupOptions || []} canPay={canPay && paymentsOn} busy={busy !== null} onTopup={topupMessages} />
-          )}
           {/* AI credit */}
           <section className={`${card} p-5 sm:p-6`}>
             <div className="flex items-center justify-between gap-3">

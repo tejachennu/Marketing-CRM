@@ -173,8 +173,8 @@ export async function verifyOrgAccess(request: NextRequest, targetOrgId: string 
  * profile stay open until it pays. Super admins are never refused.
  */
 /**
- * A 402 when the address needs something the workspace's plan leaves out (lib/plan-gate.ts): Starter has no own
- * WhatsApp features and only Front Desk. Exempt workspaces, no billing yet and super admins are never refused; a
+ * A 402 when the address needs something the workspace's plan leaves out (lib/plan-gate.ts): Instagram and the website
+ * on Business, or what Super Admin switched off. Exempt workspaces, no billing yet and super admins are never refused; a
  * billing read error lets the call through.
  */
 /**

@@ -1,6 +1,6 @@
 'use client'
 
-import { Check, Loader2, MessageCircle, Wallet } from 'lucide-react'
+import { Check, Loader2, MessageCircle } from 'lucide-react'
 import { ADS_OFFER } from '@/lib/plans'
 import { whatsappUs } from '@/lib/brand'
 
@@ -88,65 +88,6 @@ export function PlanPicker({ plans, currentId, pendingId, canChange, busyId, onC
           <MessageCircle size={15} /> Talk to us
         </a>
       </div>
-    </section>
-  )
-}
-
-/** The message wallet: WhatsApp messages sent from WAMA's number, at Meta's price. */
-export function MessageWallet({ balance, price, history, options, canPay, busy, onTopup }: {
-  balance: number
-  price: number
-  history: { kind: string; amount: number; category: string | null; date: string }[]
-  options: number[]
-  canPay: boolean
-  busy: boolean
-  onTopup: (amount: number) => void
-}) {
-  const low = balance < 100
-  const messagesLeft = price > 0 ? Math.floor(balance / price) : null
-  return (
-    <section aria-labelledby="message-wallet" className={`${card} p-5 sm:p-6`}>
-      <div className="flex items-center gap-3">
-        <span className="h-10 w-10 rounded-xl bg-[#eef1f6] dark:bg-slate-800 text-[#008069] flex items-center justify-center shrink-0"><Wallet size={20} /></span>
-        <div className="min-w-0">
-          <h2 id="message-wallet" className="text-[18px] font-extrabold text-[#0E1B3D] dark:text-white">Message wallet</h2>
-          <p className="text-[13.5px] text-[#4a5672] dark:text-slate-400">WhatsApp messages at Meta&apos;s price, no extra charge</p>
-        </div>
-      </div>
-      <div className={`mt-4 rounded-xl p-4 ${low ? 'bg-[#fdf0f0] dark:bg-red-950/30' : 'bg-[#f4f6fa] dark:bg-slate-800/60'}`}>
-        <p className={`text-[30px] font-extrabold tracking-tight tabular-nums ${low ? 'text-[#b91c1c]' : 'text-[#0E1B3D] dark:text-white'}`}>{rupees(balance)}</p>
-        <p className="text-[13.5px] text-[#4a5672] dark:text-slate-400">
-          {messagesLeft !== null ? `About ${messagesLeft.toLocaleString('en-IN')} booking messages at ${rupees(price)} each.` : 'Booking messages are free right now.'}
-          {low ? ' Top up so confirmations and reminders keep going out.' : ''}
-        </p>
-      </div>
-      {canPay && (
-        <div className="mt-4 grid grid-cols-2 sm:grid-cols-4 gap-2">
-          {options.map((amount) => (
-            <button key={amount} type="button" disabled={busy} onClick={() => onTopup(amount)}
-              className="h-11 sm:h-10 rounded-lg border border-[#d5ddeb] dark:border-slate-700 text-[14px] font-bold text-[#0E1B3D] dark:text-slate-100 hover:border-[#008069] hover:text-[#008069] transition-colors cursor-pointer disabled:opacity-50">
-              + {rupees(amount)}
-            </button>
-          ))}
-        </div>
-      )}
-      <p className="mt-3 text-[12.5px] text-[#6B7894]">A message that does not reach the customer is not charged. Money in the wallet does not expire.</p>
-      {history.length > 0 && (
-        <div className="mt-4 border-t border-[#eef1f6] dark:border-slate-800 pt-3">
-          <h3 className="text-[13.5px] font-bold text-[#0E1B3D] dark:text-white mb-2">Recent</h3>
-          <ul className="space-y-1.5">
-            {history.slice(0, 8).map((row, index) => (
-              <li key={index} className="flex items-center justify-between gap-3 text-[13px]">
-                <span className="text-[#4a5672] dark:text-slate-400 truncate">
-                  {row.kind === 'topup' ? 'Top-up' : row.kind === 'refund' ? 'Refund (not delivered)' : row.kind === 'adjustment' ? 'Added by WAMA' : 'Message sent'}
-                  {' · '}{new Date(row.date).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
-                </span>
-                <span className={`font-semibold tabular-nums shrink-0 ${row.amount < 0 ? 'text-[#4a5672] dark:text-slate-300' : 'text-[#0E1B3D] dark:text-white'}`}>{row.amount < 0 ? '−' : '+'}{rupees(Math.abs(row.amount))}</span>
-              </li>
-            ))}
-          </ul>
-        </div>
-      )}
     </section>
   )
 }
