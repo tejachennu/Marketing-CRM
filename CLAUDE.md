@@ -154,6 +154,15 @@ Email: `HOSTINGER_SMTP_*`, `SENDGRID_*`. Other: `NEXT_PUBLIC_APP_URL`, `CRON_SEC
     its counts, the AI insights cards and lead scoring asked for `active` / `closed` / `closed_at`; the layout's tickets drawer
     was never opened (removed); new-ticket pop-ups now open the ticket (`OPEN_TICKET_EVENT` when already on the page), and a
     ticket given to you pops up too (not on the Tickets page). Inbox ticket buttons are icons below 2xl (the header was crowded).
+  - **Design round 2** (owner: "inka improve chyiu manchi design tho"): when the page is at least 1024 px wide
+    (`useWide`, a ResizeObserver on the page) it is one screen like WhatsApp Web: the list scrolls on its own (own
+    `@container`, so the filter bar lays out for the column) and the ticket panel sits beside it (`TicketPanel inline`),
+    with "Pick a ticket / Start with …" when none is open and the up / down keys moving through the list. Rows: a green edge
+    on the open ticket, a red edge on urgent ones, a WhatsApp / Instagram badge on the picture (`ChannelBadge`), bold names
+    while waiting, the owner's small picture; "Do first" splits the list into **Need a reply** and **Replied, still open**;
+    loading placeholders. Panel: sections (What they need, Who has it, The chat with day chips), **Reply ideas** from the AI
+    (`/api/ai/copilot`, tap one to put it in the box), a reply box that grows. Inbox chat header: the labels ("Reply ideas",
+    "Assigned to", "AI replies") only show from 2xl, so the customer's name is no longer covered; the AI button is green.
   - App: `tickets_screen.dart` has the same tiles, views, "Do first" order, waiting times, chips, Take it, Give it to someone,
     urgent, Make a deal, Mark solved with a note; rules in `data/tickets_logic.dart` (test `test/tickets_logic_test.dart`),
     demo answers updated. Tests `tests/tickets-flow.test.cjs`. **Next free lock: 724519047.**

@@ -1847,7 +1847,8 @@ function ConversationsPageContent({ channel }: { channel: InboxChannel }) {
             </div>
 
             {/* Right Side Header Controls */}
-            <div className="flex items-center gap-1.5 md:gap-4 shrink-0">
+            {/* The labels show on big screens only, so the customer's name always has room */}
+            <div className="flex items-center gap-1.5 md:gap-2 2xl:gap-3 shrink-0">
               {/* AI Suggestions Trigger */}
               {features.enable_ai && selectedConversation && (
                 <button
@@ -1857,14 +1858,17 @@ function ConversationsPageContent({ channel }: { channel: InboxChannel }) {
                       fetchSuggestions(selectedConversation)
                     }
                   }}
-                  className={`px-2 py-1 md:px-3 md:py-1.5 rounded-xl text-[10px] font-black tracking-wider uppercase flex items-center gap-1.5 transition-all cursor-pointer ${
+                  title="Reply ideas from the AI"
+                  aria-label="Reply ideas from the AI"
+                  aria-pressed={showAiPanel}
+                  className={`h-8 px-2 2xl:px-3 rounded-lg text-[11px] font-bold flex items-center gap-1.5 transition-colors cursor-pointer ${
                     showAiPanel
-                      ? 'bg-indigo-600 text-white shadow-xs'
-                      : 'bg-indigo-500/10 text-indigo-700 dark:bg-indigo-500/15 dark:text-indigo-400 border border-indigo-500/10 hover:bg-indigo-500/20'
+                      ? 'bg-[#008069] text-white'
+                      : 'bg-[#e7f5f0] text-[#006d5b] dark:bg-emerald-950/40 dark:text-emerald-300 hover:bg-[#d5efe6]'
                   }`}
                 >
-                  <Sparkles size={10} className={loadingSuggestions ? 'animate-spin' : ''} />
-                  <span className="hidden sm:inline">AI Suggestions</span>
+                  <Sparkles size={14} className={loadingSuggestions ? 'animate-spin' : ''} />
+                  <span className="hidden 2xl:inline">Reply ideas</span>
                 </button>
               )}
 
@@ -1919,7 +1923,7 @@ function ConversationsPageContent({ channel }: { channel: InboxChannel }) {
               {/* Who handles this chat: managers pick a teammate; others see when it is theirs */}
               {selectedConversation && (canAssignWork ? (
                 <label className="flex items-center gap-1 border-l border-slate-200 dark:border-slate-800 pl-1.5 md:pl-3 min-w-0">
-                  <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 select-none hidden lg:inline">Assigned to</span>
+                  <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 select-none hidden 2xl:inline">Assigned to</span>
                   <select
                     aria-label="Who handles this chat"
                     value={selectedConvData?.assigned_to || ''}
@@ -1942,9 +1946,10 @@ function ConversationsPageContent({ channel }: { channel: InboxChannel }) {
 
               {/* Auto-Reply Chatbot Toggle Override */}
               {selectedConversation && (
-                <div className="flex items-center gap-1.5 md:gap-2 border-l border-slate-200 dark:border-slate-800 pl-1.5 md:pl-4">
-                  <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 select-none hidden sm:inline">
-                    Auto-Reply Chatbot
+                <div className="flex items-center gap-1.5 md:gap-2 border-l border-slate-200 dark:border-slate-800 pl-1.5 md:pl-3">
+                  <Bot size={15} className="2xl:hidden text-slate-400 dark:text-slate-500" aria-hidden />
+                  <span className="text-[10px] font-bold text-slate-400 dark:text-slate-500 select-none hidden 2xl:inline">
+                    AI replies
                   </span>
                   <button
                     onClick={() => {
@@ -1954,6 +1959,9 @@ function ConversationsPageContent({ channel }: { channel: InboxChannel }) {
                       }
                     }}
                     disabled={togglingAutoReply}
+                    role="switch"
+                    aria-checked={conversations.find((c) => c.id === selectedConversation)?.auto_reply_enabled !== false}
+                    aria-label="AI replies in this chat"
                     className={`relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-200 ease-in-out focus:outline-none disabled:opacity-50 disabled:cursor-wait ${
                       conversations.find((c) => c.id === selectedConversation)?.auto_reply_enabled !== false
                         ? 'bg-emerald-500'

@@ -2,7 +2,7 @@
 
 /** Pieces shared by the Tickets page, the ticket panel and the inbox (owner, 30 Nov 2026: "improve the tickets flow"). */
 
-import { Bot, Camera as Instagram, Flame } from 'lucide-react'
+import { Bot, Camera as Instagram, Flame, MessageCircle } from 'lucide-react'
 import { HANDOFF_REASON_LABELS, readReason } from '@/lib/ai/knowledge-rules'
 import { readTicketStatus, ticketChannel } from '@/lib/tickets/rules'
 
@@ -59,6 +59,17 @@ export function TicketChips({ ticket, withChannel = true }: { ticket: TicketItem
       {withChannel && ticketChannel(ticket) === 'instagram' && <span className={greyChip}><Instagram size={12} /> Instagram</span>}
       {open && ticket.ai_paused && <span className={greyChip} title="The AI is not replying in this chat. It comes back on when you mark the ticket solved."><Bot size={12} /> AI paused</span>}
     </>
+  )
+}
+
+/** A small WhatsApp or Instagram mark on the customer's picture (put it inside a `relative` box). */
+export function ChannelBadge({ ticket }: { ticket: TicketItem }) {
+  const ig = ticketChannel(ticket) === 'instagram'
+  return (
+    <span title={ig ? 'Instagram' : 'WhatsApp'} aria-label={ig ? 'Instagram' : 'WhatsApp'}
+      className={`absolute -bottom-0.5 -right-0.5 h-[18px] w-[18px] rounded-full ring-2 ring-white dark:ring-[#111b21] flex items-center justify-center text-white ${ig ? 'bg-[#0E1B3D] dark:bg-slate-600' : 'bg-[#008069]'}`}>
+      {ig ? <Instagram size={10} strokeWidth={2.5} /> : <MessageCircle size={10} strokeWidth={2.5} />}
+    </span>
   )
 }
 
