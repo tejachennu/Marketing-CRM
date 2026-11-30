@@ -1,5 +1,6 @@
 'use client'
 
+import { OPEN_TICKET_EVENT } from '@/components/tickets/shared'
 import { useRouter, usePathname } from 'next/navigation'
 import { supabase, restoreSupabaseSession, ensureUserProfile } from '@/lib/supabase'
 import { authSessionManager, startSessionWatcher } from '@/lib/auth-context'
@@ -9,7 +10,6 @@ import { MessageCircle, Users, TrendingUp, Settings, LogOut, Megaphone, Phone, X
 import { FrontDeskIcon } from '@/components/salon/front-desk-icon'
 import { useCallback, useEffect, useRef, useState, Suspense } from 'react'
 import { AssistantDrawer } from '@/components/assistant-drawer'
-import { TicketsDrawer } from '@/components/tickets-drawer'
 import { DialogProvider } from '@/lib/dialog-context'
 import { BADGES_EVENT, CONNECTOR_APPS, connectorAppAt, connectorTabFromSearch, HIDDEN_TABS_EVENT, onConnectorEvent, openConnectorTab, rememberedHiddenTabs, TAB_SHOWN_EVENT } from '@/lib/connector-nav'
 import { CONSULAR_HIDDEN_PAGES, isConsularHelpdesk } from '@/lib/workspace-modules'
@@ -106,7 +106,6 @@ export default function DashboardLayout({
   }
 
   const [showAssistant, setShowAssistant] = useState(false)
-  const [showTickets, setShowTickets] = useState(false)
   const [activeTicketsCount, setActiveTicketsCount] = useState(0)
   const [unreadChatsCount, setUnreadChatsCount] = useState(0)
   const [unreadInstagramCount, setUnreadInstagramCount] = useState(0)
@@ -122,6 +121,10 @@ export default function DashboardLayout({
   const [ticketToast, setTicketToast] = useState<{ id: string; subject: string; contactName: string; conversationId: string; title?: string; href?: string; action?: string } | null>(null)
   // Chats given to me that I have already been told about (Team → assign / share in turn)
   const myChatsRef = useRef<Set<string> | null>(null)
+  // Open tickets given to me (a pop-up when someone gives me one), and where I am (no pop-up on the Tickets page)
+  const myTicketsRef = useRef<Set<string> | null>(null)
+  const pathRef = useRef('')
+  pathRef.current = pathname || ''
   const [hasUnreadAssistantNotif, setHasUnreadAssistantNotif] = useState(false)
   const [showSideDrawer, setShowSideDrawer] = useState(false)
   const [hasActiveChat, setHasActiveChat] = useState(false)
@@ -553,6 +556,11 @@ export default function DashboardLayout({
       }
     }
 
+    // The tickets already mine, so only newly given ones pop up
+    if (userId) {
+      supabase.from('tickets').select('id').eq('organization_id', orgId).eq('assigned_to', userId).eq('status', 'open').limit(2000)
+        .then(({ data }) => { myTicketsRef.current = new Set((data || []).map((row: any) => String(row.id))) }, () => { myTicketsRef.current = new Set() })
+    }
     // The chats already mine, so only newly given ones pop up
     if (userId) {
       supabase.from('conversations').select('id').eq('organization_id', orgId).eq('assigned_to', userId).limit(2000)
@@ -650,10 +658,31 @@ export default function DashboardLayout({
         },
         async (payload) => {
           fetchActiveTicketsCount()
+          const row = (payload.new || {}) as { id?: string; assigned_to?: string | null; status?: string; contact_id?: string | null; subject?: string }
+          const mineNow = myTicketsRef.current
+          const onTicketsPage = pathRef.current.startsWith('/dashboard/tickets')
+
+          // A ticket someone gave me (not on the Tickets page, where it shows anyway)
+          if (payload.eventType === 'UPDATE' && mineNow && userId && row.id) {
+            const id = String(row.id)
+            if (row.assigned_to === userId && row.status === 'open' && !mineNow.has(id)) {
+              mineNow.add(id)
+              if (!onTicketsPage) {
+                try {
+                  const { data: contact } = await supabase.from('contacts').select('first_name, last_name, phone_number, whatsapp_number').eq('id', row.contact_id).maybeSingle()
+                  const contactName = contact ? `${contact.first_name || ''} ${contact.last_name || ''}`.trim() || contact.whatsapp_number || contact.phone_number || 'A customer' : 'A customer'
+                  setTicketToast({ id, title: '🎫 A ticket was given to you', subject: row.subject || 'A customer needs you', contactName: `From ${contactName}`, conversationId: '', href: `/dashboard/tickets?ticket=${id}`, action: 'Open ticket' })
+                } catch {}
+              }
+            } else if (row.assigned_to !== userId || row.status !== 'open') {
+              mineNow.delete(id)
+            }
+          }
 
           // Only alert for new tickets if they are assigned to this user, or if we have see_all permission
           if (payload.eventType === 'INSERT') {
             const isAssignedToMe = payload.new.assigned_to === userId
+            if (isAssignedToMe && row.id) mineNow?.add(String(row.id))
             if (!seeAll && !isAssignedToMe) {
               return
             }
@@ -671,12 +700,15 @@ export default function DashboardLayout({
 
               setTicketToast({
                 id: payload.new.id,
+                title: '🎫 New ticket',
                 subject: payload.new.subject,
-                contactName,
-                conversationId: payload.new.conversation_id
+                contactName: `From ${contactName}`,
+                conversationId: payload.new.conversation_id,
+                href: `/dashboard/tickets?ticket=${payload.new.id}`,
+                action: 'Open ticket',
               })
 
-              addAssistantNotification(`🎫 New active ticket created: "${payload.new.subject}" for contact ${contactName}`)
+              addAssistantNotification(`🎫 New ticket: "${payload.new.subject}" from ${contactName}`)
             } catch (err) {
               console.error('Error handling new ticket notification:', err)
             }
@@ -880,10 +912,9 @@ export default function DashboardLayout({
   const needsWhatsapp = Boolean(billing && !billing.exempt && billing.whatsappMode !== 'shared' && whatsappConnected === false && !isPlatformAdmin)
   const whatsappPage = (path: string) => path === '/dashboard' || ['/dashboard/campaigns', '/dashboard/templates', '/dashboard/flows', '/dashboard/tickets'].some((base) => path === base || path.startsWith(`${base}/`))
 
-  // Starter (₹300, no own WhatsApp): no Marketing Copilot and no tickets drawer (the server refuses them too)
+  // Starter (₹300, no own WhatsApp): no Marketing Copilot (the server refuses it too)
   const planHas = (feature: PlanFeature) => !billing || billing.exempt || isPlatformAdmin || !billing.allows || billing.allows[feature] !== false
   const aiOnPlan = planHas('ai_replies')
-  const ticketsOnPlan = planHas('tickets')
 
   // What the plan leaves out (lib/plans.ts). The page stays in the menu with a lock, and opens an
   // "Upgrade" card, so people see what a bigger plan gives them.
@@ -1825,15 +1856,6 @@ export default function DashboardLayout({
             </Suspense>
           )}
 
-          {/* Support Tickets Drawer (not on Starter: tickets come with your own WhatsApp) */}
-          {ticketsOnPlan && (
-            <TicketsDrawer
-              isOpen={showTickets}
-              onClose={() => setShowTickets(false)}
-              orgId={orgId}
-            />
-          )}
-
           {/* Realtime Ticket Toast Notification */}
           {ticketToast && (
             <div className="fixed top-4 right-4 z-[9999] flex items-start gap-3 bg-white dark:bg-[#1f2c34] p-4 rounded-xl border border-[#008069]/30 dark:border-[#008069]/20 shadow-2xl animate-in slide-in-from-top-4 duration-300 max-w-sm w-[calc(100%-2rem)] select-none" role="status" aria-live="polite" style={{ borderLeft: '4px solid #008069' }}>
@@ -1844,7 +1866,10 @@ export default function DashboardLayout({
                 <div className="mt-2.5 flex items-center gap-2">
                   <button
                     onClick={() => {
-                      router.push(ticketToast.href || `/dashboard?conversationId=${ticketToast.conversationId}`)
+                      const href = ticketToast.href || `/dashboard?conversationId=${ticketToast.conversationId}`
+                      // Already on the Tickets page: it opens the ticket itself (the page does not reload)
+                      if (href.startsWith('/dashboard/tickets?ticket=') && pathname?.startsWith('/dashboard/tickets')) window.dispatchEvent(new CustomEvent(OPEN_TICKET_EVENT, { detail: ticketToast.id }))
+                      else router.push(href)
                       setTicketToast(null)
                     }}
                     className="px-2.5 py-1 bg-[#008069] hover:bg-[#008069] text-white text-[10px] font-bold rounded-lg shadow-xs hover:shadow-md transition-all cursor-pointer"

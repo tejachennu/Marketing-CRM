@@ -5,6 +5,7 @@ import type { WhatsAppWorkflow, WorkflowNode, FlowSession } from './flow-types'
 import { getStartNode, getNextNode, resolveReply, matchesTrigger, readNodeField, interpolateVariables, validateWorkflow, normalizeTags } from './flow-graph'
 import { runFlow, type FlowReply } from './flow-runner'
 import { personForNewLead } from '../team-access'
+import { chatOwner } from '../tickets/store'
 export { getStartNode, getNextNode, getOutgoingEdges, interpolateVariables } from './flow-graph'
 
 export interface FlowExecutionResult {
@@ -206,8 +207,9 @@ async function executeLocked(input: FlowRuntimeInput, supabase: any): Promise<Fl
         }
         if (node.type === 'ticket_action') {
           if (data._actions?.[node.id]) return { ticket_id: data._actions[node.id] }
+          const owner = await chatOwner(supabase, conversationId)
           const ticket = await checked(supabase.from('tickets').insert({ organization_id: organizationId, contact_id: contact.id, conversation_id: conversationId,
-            subject: text(node.data.subject || 'WhatsApp support request'), status: 'open' }).select().single())
+            subject: text(node.data.subject || 'WhatsApp support request'), status: 'open', ...(owner ? { assigned_to: owner } : {}) }).select().single())
           await notifyTicketRaised(supabase, { organizationId, ticketId: ticket.id, subject: ticket.subject, contactName: [contact.first_name, contact.last_name].filter(Boolean).join(' ') || contactPhone, conversationId })
           return { ticket_id: ticket.id, _actions: { ...data._actions, [node.id]: ticket.id } }
         }

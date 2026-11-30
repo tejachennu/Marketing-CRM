@@ -1,3 +1,4 @@
+import { ticketsFollowChat } from '@/lib/tickets/store'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { verifyOrgAccess } from '@/lib/api-auth-helper'
@@ -233,6 +234,10 @@ export async function PATCH(request: NextRequest) {
     }
     const { data, error } = await supabase.from('conversations').update(patch).eq('id', conversationId).select('id, auto_reply_enabled, unread_count, assigned_to').single()
     if (error) throw error
+    // The chat's open ticket goes with it (unless a manager gave the ticket to someone in particular)
+    if (changesAssignee && before?.organization_id && (before.assigned_to || null) !== (body.assignedTo || null)) {
+      await ticketsFollowChat(supabase, before.organization_id, conversationId, before.assigned_to || null, body.assignedTo || null)
+    }
     // A pop-up on the phone of the person who got the chat (not when they gave it to themselves)
     if (changesAssignee && body.assignedTo && before?.assigned_to !== body.assignedTo && body.assignedTo !== access.user?.id) {
       const who = [before?.contact?.first_name, before?.contact?.last_name].filter(Boolean).join(' ').trim() || before?.contact?.phone_number || 'A customer'

@@ -322,7 +322,10 @@ export async function handOffToTeam(db: any, input: HandoffInput): Promise<{ tic
     if (open?.id) {
       ticketId = open.id
     } else {
-      const base = { organization_id: input.organizationId, conversation_id: input.conversationId, contact_id: input.contactId, subject: ticketSubject(input.message), status: 'open' }
+      // The ticket goes to whoever has the chat, so someone who only sees their own chats sees it too
+      const { chatOwner } = await import('../tickets/store')
+      const owner = await chatOwner(db, input.conversationId)
+      const base = { organization_id: input.organizationId, conversation_id: input.conversationId, contact_id: input.contactId, subject: ticketSubject(input.message), status: 'open', ...(owner ? { assigned_to: owner } : {}) }
       const full = { ...base, reason: input.reason, summary: input.summary ? input.summary.slice(0, 200) : null, priority: input.urgent ? 'urgent' : 'normal', channel: input.channel || null, ai_paused: pause }
       let result = await withKnowledgeSchema(() => db.from('tickets').insert([full]).select('id').maybeSingle())
       // The new columns could not be added: the ticket is still made

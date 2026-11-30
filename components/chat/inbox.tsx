@@ -7,10 +7,13 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { supabase, restoreSupabaseSession, ensureUserProfile } from '@/lib/supabase'
 import { ConversationWithContact, User, Contact, Message } from '@/lib/types'
 import { canAssign, canSeeAllChats, describeDenied, isReadOnly } from '@/lib/rbac'
+import { ticketCustomer } from '@/lib/tickets/rules'
+import { MakeDeal } from '@/components/tickets/make-deal'
+import { RaiseTicket } from '@/components/tickets/raise-ticket'
 import { 
   Search, Send, Phone, LogOut, Wifi, WifiOff, 
   Paperclip, File, FileText, X, ChevronDown, CheckCheck, Check, AlertCircle, Loader2, MessageCircle,
-  Edit2, Download, ArrowLeft, ArrowUpDown, Bot, RefreshCw, Reply, Sparkles, ExternalLink, BookOpen, Pin, Clock, Ticket, Wand2, Briefcase, Smile, AlignLeft, SpellCheck, ShieldCheck,
+  Edit2, Download, ArrowLeft, ArrowUpDown, Bot, RefreshCw, Reply, Sparkles, ExternalLink, BookOpen, Pin, Clock, Ticket, TicketPlus, Wand2, Briefcase, Smile, AlignLeft, SpellCheck, ShieldCheck,
   MessageSquareText, Settings as SettingsIcon
 } from 'lucide-react'
 import { AddContactDialog } from '@/components/add-contact-dialog'
@@ -158,18 +161,10 @@ function ConversationsPageContent({ channel }: { channel: InboxChannel }) {
   const [showAiPanel, setShowAiPanel] = useState(false)
   const [windowTick, setWindowTick] = useState(0) // Forces re-render for 24h window timer
   const [currentTicket, setCurrentTicket] = useState<any | null>(null)
-  const [showConvertModal, setShowConvertModal] = useState<any | null>(null)
-  const [pipelineStages, setPipelineStages] = useState<any[]>([])
+  // The chat's ticket: make a deal from it, or raise one (components/tickets)
+  const [makingDeal, setMakingDeal] = useState<any | null>(null)
+  const [raisingTicket, setRaisingTicket] = useState(false)
   const [teammates, setTeammates] = useState<any[]>([])
-  const [modalLoading, setModalLoading] = useState(false)
-  const [leadForm, setLeadForm] = useState({
-    title: '',
-    value: '',
-    stageId: '',
-    priority: 'medium' as 'low' | 'medium' | 'high',
-    assignedTo: '',
-    resolveTicket: true
-  })
   const fetchSuggestionsRef = useRef<any>(null)
 
   const [features, setFeatures] = useState({
@@ -1192,104 +1187,14 @@ function ConversationsPageContent({ channel }: { channel: InboxChannel }) {
         body: JSON.stringify({ ticketId, status: 'resolved' })
       })
       const data = await res.json()
-      if (!res.ok) throw new Error(data.error || 'Failed to resolve ticket')
+      if (!res.ok) throw new Error(data.error || 'The ticket could not be marked solved. Try again.')
       // The AI answers this chat again when it was paused for the ticket
       const convId = data.ticket?.conversation_id
       if (data.aiBackOn && convId) setConversations((prev) => prev.map((c) => c.id === convId ? { ...c, auto_reply_enabled: true } : c))
       setCurrentTicket(null)
     } catch (err) {
       console.error('[Ticket Resolve] Error:', err)
-      alert({ title: 'Error', message: err instanceof Error ? err.message : 'Failed to resolve ticket' })
-    }
-  }
-
-  const openConvertModal = async (ticket: any) => {
-    const orgId = user?.organization_id || ticket.organization_id
-    setLeadForm({
-      title: ticket.subject || 'New Lead',
-      value: '',
-      stageId: '',
-      priority: 'medium',
-      assignedTo: user?.id || '',
-      resolveTicket: true
-    })
-    setShowConvertModal(ticket)
-    
-    try {
-      if (orgId) {
-        // Fetch stages
-        const { data: stages } = await supabase
-          .from('pipeline_stages')
-          .select('*')
-          .eq('organization_id', orgId)
-          .order('order_index', { ascending: true })
-        if (stages) {
-          setPipelineStages(stages)
-          if (stages.length > 0) {
-            setLeadForm(prev => ({ ...prev, stageId: stages[0].id }))
-          }
-        }
-
-        // Fetch teammates
-        const res = await fetch(`/api/teammates?organizationId=${orgId}`)
-        const data = await res.json()
-        if (data.success) {
-          setTeammates(data.teammates || [])
-        }
-      }
-    } catch (err) {
-      console.error('Error preparing lead conversion:', err)
-    }
-  }
-
-  const handleConvertTicketToLead = async (e: React.FormEvent) => {
-    e.preventDefault()
-    if (!showConvertModal || !user) return
-    setModalLoading(true)
-    try {
-      // 1. Create lead record
-      const { data: lead, error: leadErr } = await supabase
-        .from('leads')
-        .insert([{
-          organization_id: user.organization_id,
-          contact_id: showConvertModal.contact_id,
-          title: leadForm.title,
-          description: `Converted from Ticket: ${showConvertModal.subject}`,
-          pipeline_stage_id: leadForm.stageId || null,
-          value: leadForm.value ? parseFloat(leadForm.value) : null,
-          priority: leadForm.priority,
-          status: 'active',
-          source: 'whatsapp',
-          assigned_to: canAssignWork ? (leadForm.assignedTo || null) : user.id,
-          created_by: user.id,
-          last_activity_at: new Date().toISOString()
-        }])
-        .select()
-        .single()
-
-      if (leadErr) throw leadErr
-
-      // 2. Link conversation to lead
-      if (lead) {
-        const { error: convErr } = await supabase
-          .from('conversations')
-          .update({ lead_id: lead.id })
-          .eq('id', showConvertModal.conversation_id)
-
-        if (convErr) console.error('Error linking lead to conversation:', convErr)
-      }
-
-      // 3. Resolve ticket
-      if (leadForm.resolveTicket) {
-        await handleResolveTicket(showConvertModal.id)
-      }
-
-      setShowConvertModal(null)
-    } catch (err: any) {
-      console.error('Failed to convert ticket to lead:', err)
-      alert({ title: 'Error', message: err.message || 'Failed to convert ticket to lead' })
-    } finally {
-      setModalLoading(false)
+      alert({ title: 'Ticket not solved', message: err instanceof Error ? err.message : 'The ticket could not be marked solved. Try again.' })
     }
   }
 
@@ -1963,35 +1868,52 @@ function ConversationsPageContent({ channel }: { channel: InboxChannel }) {
                 </button>
               )}
 
-              {/* Ticket Controls */}
+              {/* The chat's ticket: open it on the Tickets page, mark it solved, or make a deal. No ticket: raise one */}
               {selectedConversation && currentTicket && (
-                <div className="flex items-center gap-1 md:gap-2 border-l border-slate-200 dark:border-slate-800 pl-1.5 md:pl-4">
-                  <span
-                    className={`hidden sm:inline-flex items-center gap-1 text-[10px] font-bold px-2 py-0.5 rounded-full select-none ${currentTicket.priority === 'urgent' ? 'bg-[#fdf0f0] text-[#b91c1c]' : 'bg-[#eef1f6] text-[#4a5672] dark:bg-slate-800 dark:text-slate-300'}`}
-                    title={`Ticket: ${currentTicket.summary || currentTicket.subject}${currentTicket.ai_paused ? ' · The AI is paused in this chat and comes back on when you resolve it.' : ''}`}
+                <div className="flex items-center gap-1 md:gap-1.5 border-l border-slate-200 dark:border-slate-800 pl-1.5 md:pl-3">
+                  <a
+                    href={`/dashboard/tickets?ticket=${currentTicket.id}`}
+                    className={`inline-flex items-center gap-1 text-[11px] font-bold px-2 py-1 rounded-full select-none ${currentTicket.priority === 'urgent' ? 'bg-[#fdf0f0] text-[#b91c1c]' : 'bg-[#eef1f6] text-[#4a5672] dark:bg-slate-800 dark:text-slate-300'}`}
+                    title={`Ticket: ${currentTicket.summary || currentTicket.subject}${currentTicket.ai_paused ? ' · The AI is paused in this chat and comes back on when the ticket is solved.' : ''}`}
+                    aria-label="Open the ticket"
                   >
-                    <Ticket size={11} />
-                    {currentTicket.priority === 'urgent' ? 'Urgent · ' : ''}{(readReason(currentTicket.reason) && HANDOFF_REASON_LABELS[readReason(currentTicket.reason)!]) || 'Open ticket'}
-                  </span>
-                  <button
-                    onClick={() => handleResolveTicket(currentTicket.id)}
-                    className="px-1.5 sm:px-2 py-1 text-[10px] font-bold text-white bg-emerald-500 hover:bg-emerald-600 rounded transition-all cursor-pointer flex items-center gap-1"
-                    title="Mark ticket as resolved"
-                    aria-label="Resolve ticket"
-                  >
-                    <Check size={12} className="sm:hidden" />
-                    <span className="hidden sm:inline">Resolve</span>
-                  </button>
-                  <button
-                    onClick={() => openConvertModal(currentTicket)}
-                    className="px-1.5 sm:px-2 py-1 text-[10px] font-bold text-white bg-indigo-500 hover:bg-indigo-600 rounded transition-all cursor-pointer flex items-center gap-1"
-                    title="Convert ticket to a sales lead"
-                    aria-label="Make lead"
-                  >
-                    <Briefcase size={12} className="sm:hidden" />
-                    <span className="hidden sm:inline">Make Lead</span>
-                  </button>
+                    <Ticket size={12} />
+                    <span className="hidden 2xl:inline">{currentTicket.priority === 'urgent' ? 'Urgent · ' : ''}{(readReason(currentTicket.reason) && HANDOFF_REASON_LABELS[readReason(currentTicket.reason)!]) || 'Open ticket'}</span>
+                  </a>
+                  {!readOnly && (
+                    <>
+                      <button
+                        onClick={() => handleResolveTicket(currentTicket.id)}
+                        className="px-1.5 sm:px-2 py-1 text-[11px] font-bold text-white bg-[#008069] hover:bg-[#006d5b] rounded-lg transition-colors cursor-pointer flex items-center gap-1"
+                        title="Mark the ticket solved"
+                        aria-label="Mark the ticket solved"
+                      >
+                        <Check size={12} />
+                        <span className="hidden 2xl:inline">Solved</span>
+                      </button>
+                      <button
+                        onClick={() => setMakingDeal(currentTicket)}
+                        className="px-1.5 sm:px-2 py-1 text-[11px] font-bold text-[#0E1B3D] dark:text-slate-200 border border-[#d5ddeb] dark:border-slate-700 hover:border-[#8fcfbf] rounded-lg transition-colors cursor-pointer flex items-center gap-1"
+                        title="Make a deal in the Sales Pipeline"
+                        aria-label="Make a deal"
+                      >
+                        <Briefcase size={12} />
+                        <span className="hidden 2xl:inline">Make deal</span>
+                      </button>
+                    </>
+                  )}
                 </div>
+              )}
+              {selectedConversation && !currentTicket && !readOnly && (
+                <button
+                  onClick={() => setRaisingTicket(true)}
+                  className="shrink-0 h-8 px-2 rounded-lg text-[11px] font-bold text-[#4a5672] dark:text-slate-300 hover:bg-[#f4f6fa] dark:hover:bg-slate-800 transition-colors cursor-pointer flex items-center gap-1"
+                  title="Raise a ticket for this customer"
+                  aria-label="Raise a ticket"
+                >
+                  <TicketPlus size={15} />
+                  <span className="hidden 2xl:inline">Ticket</span>
+                </button>
               )}
 
               {/* Who handles this chat: managers pick a teammate; others see when it is theirs */}
@@ -2647,128 +2569,26 @@ function ConversationsPageContent({ channel }: { channel: InboxChannel }) {
         </div>
       )}
 
-      {/* Convert Ticket to Lead Modal */}
-      {showConvertModal && (
-        <div className="fixed inset-0 bg-slate-950/60 backdrop-blur-sm z-50 flex items-center justify-center p-4 animate-in fade-in duration-200">
-          <form onSubmit={handleConvertTicketToLead} className="bg-white dark:bg-[#1f2c34] rounded-2xl border border-[#e9edef] dark:border-[#2a3942] shadow-2xl w-full max-w-md overflow-hidden animate-in zoom-in-95 duration-200 text-[#111b21] dark:text-white">
-            <div className="p-6 border-b border-[#e9edef] dark:border-[#2a3942] flex items-center justify-between">
-              <h3 className="text-sm font-bold text-[#111b21] dark:text-white flex items-center gap-1.5 font-bold">
-                <Ticket size={16} className="text-[#00a884]" />
-                Convert Ticket to Lead
-              </h3>
-              <button
-                type="button"
-                onClick={() => setShowConvertModal(null)}
-                className="text-[#667781] dark:text-slate-400 hover:text-[#111b21] dark:hover:text-white transition-colors p-1 hover:bg-[#e9edef] dark:hover:bg-[#2a3942] rounded-lg"
-              >
-                <X size={16} />
-              </button>
-            </div>
-            <div className="p-6 space-y-4">
-              <div>
-                <label className="block text-[10px] font-bold text-[#667781] dark:text-[#8696a0] uppercase tracking-wider mb-1.5">Lead Title</label>
-                <input
-                  type="text"
-                  required
-                  value={leadForm.title}
-                  onChange={(e) => setLeadForm({ ...leadForm, title: e.target.value })}
-                  className="w-full px-3.5 py-2.5 bg-[#f0f2f5] dark:bg-[#2a3942] border border-[#e9edef] dark:border-[#2a3942] focus:border-[#00a884] rounded-xl outline-none text-xs font-semibold transition-all text-[#111b21] dark:text-white"
-                  placeholder="e.g. Website Query - Goku"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="block text-[10px] font-bold text-[#667781] dark:text-[#8696a0] uppercase tracking-wider mb-1.5">Lead Value ($)</label>
-                  <input
-                    type="number"
-                    step="0.01"
-                    value={leadForm.value}
-                    onChange={(e) => setLeadForm({ ...leadForm, value: e.target.value })}
-                    className="w-full px-3.5 py-2.5 bg-[#f0f2f5] dark:bg-[#2a3942] border border-[#e9edef] dark:border-[#2a3942] focus:border-[#00a884] rounded-xl outline-none text-xs font-semibold transition-all text-[#111b21] dark:text-white"
-                    placeholder="e.g. 500"
-                  />
-                </div>
-                <div>
-                  <label className="block text-[10px] font-bold text-[#667781] dark:text-[#8696a0] uppercase tracking-wider mb-1.5">Priority</label>
-                  <select
-                    value={leadForm.priority}
-                    onChange={(e) => setLeadForm({ ...leadForm, priority: e.target.value as any })}
-                    className="w-full px-3.5 py-2.5 bg-[#f0f2f5] dark:bg-[#2a3942] border border-[#e9edef] dark:border-[#2a3942] focus:border-[#00a884] rounded-xl outline-none text-xs font-semibold transition-all text-[#111b21] dark:text-white cursor-pointer"
-                  >
-                    <option value="low">Low</option>
-                    <option value="medium">Medium</option>
-                    <option value="high">High</option>
-                  </select>
-                </div>
-              </div>
-
-              <div>
-                <label className="block text-[10px] font-bold text-[#667781] dark:text-[#8696a0] uppercase tracking-wider mb-1.5">Pipeline Stage</label>
-                <select
-                  required
-                  value={leadForm.stageId}
-                  onChange={(e) => setLeadForm({ ...leadForm, stageId: e.target.value })}
-                  className="w-full px-3.5 py-2.5 bg-[#f0f2f5] dark:bg-[#2a3942] border border-[#e9edef] dark:border-[#2a3942] focus:border-[#00a884] rounded-xl outline-none text-xs font-semibold transition-all text-[#111b21] dark:text-white cursor-pointer"
-                >
-                  {pipelineStages.length === 0 ? (
-                    <option value="">No stages available</option>
-                  ) : (
-                    pipelineStages.map((s) => (
-                      <option key={s.id} value={s.id}>{s.name}</option>
-                    ))
-                  )}
-                </select>
-              </div>
-
-              <div>
-                <label className="block text-[10px] font-bold text-[#667781] dark:text-[#8696a0] uppercase tracking-wider mb-1.5">Assign To</label>
-                <select
-                  value={canAssignWork ? leadForm.assignedTo : (user?.id || '')}
-                  disabled={!canAssignWork}
-                  title={canAssignWork ? undefined : 'Leads you create are assigned to you. Admins and managers can reassign them.'}
-                  onChange={(e) => setLeadForm({ ...leadForm, assignedTo: e.target.value })}
-                  className="w-full px-3.5 py-2.5 bg-[#f0f2f5] dark:bg-[#2a3942] border border-[#e9edef] dark:border-[#2a3942] focus:border-[#00a884] rounded-xl outline-none text-xs font-semibold transition-all text-[#111b21] dark:text-white cursor-pointer"
-                >
-                  <option value="">Unassigned</option>
-                  {teammates.map((member) => (
-                    <option key={member.id} value={member.id}>{member.full_name || member.email}</option>
-                  ))}
-                </select>
-              </div>
-
-              <div className="flex items-center gap-2 pt-2 select-none">
-                <input
-                  type="checkbox"
-                  id="resolveTicket"
-                  checked={leadForm.resolveTicket}
-                  onChange={(e) => setLeadForm({ ...leadForm, resolveTicket: e.target.checked })}
-                  className="rounded border-[#e9edef] dark:border-[#2a3942] text-[#00a884] focus:ring-[#00a884] accent-[#00a884] cursor-pointer"
-                />
-                <label htmlFor="resolveTicket" className="text-xs font-bold text-slate-700 dark:text-slate-300 cursor-pointer">
-                  Mark this ticket as resolved automatically
-                </label>
-              </div>
-            </div>
-            <div className="p-6 bg-[#f0f2f5] dark:bg-[#1c282f] border-t border-[#e9edef] dark:border-[#2a3942] flex items-center justify-end gap-3">
-              <button
-                type="button"
-                onClick={() => setShowConvertModal(null)}
-                className="px-4 py-2 hover:bg-[#e9edef] dark:hover:bg-[#2a3942] text-[#667781] dark:text-slate-300 rounded-xl text-xs font-bold transition-all"
-              >
-                Cancel
-              </button>
-              <button
-                type="submit"
-                disabled={modalLoading}
-                className="bg-[#00a884] hover:bg-[#008069] disabled:opacity-50 text-white px-4 py-2 rounded-xl text-xs font-bold flex items-center gap-1.5 transition-all shadow-md shadow-emerald-600/10"
-              >
-                {modalLoading && <Loader2 size={13} className="animate-spin" />}
-                <span>Create Lead</span>
-              </button>
-            </div>
-          </form>
-        </div>
+      {/* Make a deal from the chat's ticket, or raise a ticket for this chat */}
+      {makingDeal && user?.organization_id && (
+        <MakeDeal orgId={user.organization_id} ticket={makingDeal} customer={ticketCustomer(selectedConvData?.contact)} me={user?.id || null} canAssign={canAssignWork}
+          onClose={() => setMakingDeal(null)}
+          onDone={({ resolved }) => {
+            setMakingDeal(null)
+            if (resolved) setCurrentTicket(null)
+            alert({ title: 'Deal made', message: resolved ? 'It is in the Sales Pipeline, and the ticket is solved.' : 'It is in the Sales Pipeline.' })
+          }} />
+      )}
+      {raisingTicket && selectedConversation && user?.organization_id && (
+        <RaiseTicket orgId={user.organization_id} conversationId={selectedConversation} customer={ticketCustomer(selectedConvData?.contact)}
+          suggestion={getMessagePreview([...messages].reverse().find((m: any) => m.sender_type === 'contact'))}
+          me={user?.id || null} canAssign={canAssignWork} chatOwner={selectedConvData?.assigned_to || null}
+          onClose={() => setRaisingTicket(false)}
+          onDone={(ticket, existing) => {
+            setRaisingTicket(false)
+            setCurrentTicket(ticket)
+            if (existing) alert({ title: 'This chat already has a ticket', message: `"${ticket.subject}" is still open. It is on the Tickets page.` })
+          }} />
       )}
       {/* Live Chat Template Selector Modal */}
       {showLiveChatTemplateModal && (

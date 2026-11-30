@@ -2,12 +2,15 @@ import 'package:flutter/material.dart';
 
 import '../../data/app_state.dart';
 import '../../data/format.dart';
+import '../../data/tickets_logic.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import 'chat_screen.dart';
 
-/// Support tickets, as on the web: the counts, Open and Resolved, search and dates, who has each
-/// ticket, and for each one: open the chat, assign it, move it to the Sales Pipeline, resolve it.
+/// Tickets, as on the web (owner, 30 Nov 2026: "improve the tickets flow"): tiles that open a list (Need a reply,
+/// Urgent, No one has it / Open, Solved today), Open | Solved, the lists as chips, search and dates, "do first" order
+/// (urgent, then the longest waiting), and for each ticket: open the chat, take it, give it to someone, urgent, make
+/// a deal, mark it solved with a note of what was done.
 class TicketsScreen extends StatefulWidget {
   const TicketsScreen({super.key});
   @override
@@ -16,6 +19,7 @@ class TicketsScreen extends StatefulWidget {
 
 class _TicketsScreenState extends State<TicketsScreen> {
   String _status = 'open';
+  String _view = 'all';
   String _query = '';
   String _range = 'all'; // all, today, 7, 30, custom
   DateTimeRange? _custom;
@@ -24,6 +28,7 @@ class _TicketsScreenState extends State<TicketsScreen> {
   List<Map<String, dynamic>> _team = const [];
   List<Map<String, dynamic>> _stages = const [];
   Map<String, dynamic> _can = const {};
+  String? _me;
   int _more = 0;
   bool _loading = false;
   String _error = '';
@@ -62,6 +67,8 @@ class _TicketsScreenState extends State<TicketsScreen> {
         'organizationId': app.orgId,
         'view': 'list',
         'status': _status,
+        if (_status == 'open') 'show': _view,
+        if (_status == 'open') 'sort': 'queue',
         if (_query.isNotEmpty) 'q': _query,
         'from': ?from,
         'to': ?to,
@@ -78,6 +85,7 @@ class _TicketsScreenState extends State<TicketsScreen> {
           _team = [for (final u in (data['team'] as List? ?? const [])) Map<String, dynamic>.from(u)];
           _stages = [for (final s in (data['stages'] as List? ?? const [])) Map<String, dynamic>.from(s)];
           _can = Map<String, dynamic>.from(data['can'] as Map? ?? const {});
+          _me = data['me']?.toString() ?? app.me?['user']?['id']?.toString();
         }
       });
     } catch (e) {
@@ -94,12 +102,21 @@ class _TicketsScreenState extends State<TicketsScreen> {
     app.load('tickets', '/api/tickets', force: true);
   }
 
-  String _who(Object? id) => id == null ? 'Unassigned' : '${_team.cast<Map?>().firstWhere((u) => u!['id'] == id, orElse: () => null)?['name'] ?? 'Someone'}';
+  void _pick(String status, [String view = 'all']) {
+    setState(() {
+      _status = status;
+      _view = view;
+    });
+    _load();
+  }
 
-  String _name(Map t) {
-    final c = (t['contacts'] as Map?) ?? const {};
-    final name = [c['first_name'], c['last_name']].where((x) => '${x ?? ''}'.trim().isNotEmpty).join(' ');
-    return name.isEmpty ? '${c['phone_number'] ?? 'Customer'}' : name;
+  bool get _seeAll => _can['seeAll'] != false;
+
+  /// "You", a teammate's name, or null when nobody has it.
+  String? _who(Object? id) {
+    if (id == null) return null;
+    if ('$id' == _me) return 'You';
+    return '${_team.cast<Map?>().firstWhere((u) => u!['id'] == id, orElse: () => null)?['name'] ?? 'A teammate'}';
   }
 
   Future<void> _change(Map t, Map<String, dynamic> body, String done) async {
@@ -122,6 +139,7 @@ class _TicketsScreenState extends State<TicketsScreen> {
         : {
             'id': t['conversation_id'],
             'contact': {'id': t['contact_id'], ...c},
+            if (t['channel'] == 'instagram') 'channel': 'instagram',
           };
     Navigator.push(context, MaterialPageRoute(builder: (_) => ChatScreen(conversation: conversation)));
   }
@@ -130,24 +148,25 @@ class _TicketsScreenState extends State<TicketsScreen> {
     final picked = await showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
+      isScrollControlled: true,
       builder: (sheet) => SafeArea(
         child: ListView(
           shrinkWrap: true,
           children: [
             const Padding(
               padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
-              child: Text('Assign to', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+              child: Text('Who has it', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
             ),
             ListTile(
               leading: const Icon(Icons.person_off_outlined),
-              title: const Text('Unassigned'),
+              title: const Text('No one yet'),
               trailing: t['assigned_to'] == null ? const Icon(Icons.check, color: Brand.blue) : null,
               onTap: () => Navigator.pop(sheet, ''),
             ),
-            for (final u in _team)
+            for (final u in _team.where((u) => u['canReply'] != false || u['id'] == t['assigned_to']))
               ListTile(
                 leading: Avatar('${u['name']}', size: 34),
-                title: Text('${u['name']}'),
+                title: Text(u['id'] == _me ? '${u['name']} (you)' : '${u['name']}'),
                 trailing: t['assigned_to'] == u['id'] ? const Icon(Icons.check, color: Brand.blue) : null,
                 onTap: () => Navigator.pop(sheet, '${u['id']}'),
               ),
@@ -156,7 +175,7 @@ class _TicketsScreenState extends State<TicketsScreen> {
       ),
     );
     if (picked == null) return;
-    await _change(t, {'assignedTo': picked.isEmpty ? null : picked}, picked.isEmpty ? 'Unassigned.' : 'Assigned to ${_who(picked)}.');
+    await _change(t, {'assignedTo': picked.isEmpty ? null : picked}, picked.isEmpty ? 'Nobody has it now.' : 'Given to ${_who(picked)}.');
   }
 
   Future<void> _toDeal(Map t) async {
@@ -169,13 +188,50 @@ class _TicketsScreenState extends State<TicketsScreen> {
     if (moved == true) await _refresh();
   }
 
+  /// Mark solved, with a note of what was done (not a must).
+  Future<void> _solve(Map t) async {
+    final note = TextEditingController();
+    final go = await showDialog<bool>(
+      context: context,
+      builder: (dialog) => AlertDialog(
+        title: const Text('Mark solved'),
+        content: TextField(
+          controller: note,
+          maxLength: 500,
+          minLines: 2,
+          maxLines: 4,
+          autofocus: true,
+          decoration: const InputDecoration(labelText: 'What did you do? (not a must)', hintText: 'Like: Sent a new bill, refund given'),
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('Back')),
+          FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('Mark solved')),
+        ],
+      ),
+    );
+    final text = note.text.trim();
+    note.dispose();
+    if (go != true) return;
+    await _change(t, {'status': 'resolved', 'note': text}, 'Ticket solved.');
+  }
+
   Future<void> _actions(Map t) async {
-    final open = t['status'] == 'open';
+    final open = ticketOpen(t);
     final write = _can['write'] != false;
+    final timing = ticketTiming(t, DateTime.now());
+    final owner = _who(t['assigned_to']);
+    final summary = '${t['summary'] ?? ''}'.trim();
+    final note = '${t['resolution_note'] ?? ''}'.trim();
+    final urgent = t['priority'] == 'urgent';
+    void go(BuildContext sheet, VoidCallback then) {
+      Navigator.pop(sheet);
+      then();
+    }
+
     await showModalBottomSheet<void>(
       context: context,
       showDragHandle: true,
-      // Taller than the usual sheet allows on small phones (managers see four buttons): it scrolls instead
+      // Taller than the usual sheet allows on small phones (managers see several buttons): it scrolls instead
       isScrollControlled: true,
       builder: (sheet) => SafeArea(
         child: SingleChildScrollView(
@@ -186,49 +242,73 @@ class _TicketsScreenState extends State<TicketsScreen> {
             children: [
               Text('${t['subject'] ?? t['title'] ?? 'Ticket'}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
               const SizedBox(height: 4),
-              Text('${_name(t)} · ${formatWhen(t['created_at'])}', style: const TextStyle(color: Brand.muted)),
-              Text('Assigned: ${_who(t['assigned_to'])}', style: const TextStyle(color: Brand.muted)),
+              Text(
+                '${ticketCustomer(t)} · ${timing.text}',
+                style: TextStyle(color: timing.late ? Brand.red : Brand.muted, fontWeight: timing.late ? FontWeight.w600 : null),
+              ),
+              if (summary.isNotEmpty && summary != '${t['subject']}') ...[
+                const SizedBox(height: 6),
+                Text('AI summary: $summary', style: const TextStyle(color: Brand.textSoft)),
+              ],
+              if (!open && note.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Container(
+                  padding: const EdgeInsets.all(10),
+                  decoration: BoxDecoration(color: Brand.blueSoft, borderRadius: BorderRadius.circular(10)),
+                  child: Text('How it was solved: $note', style: const TextStyle(color: Brand.text)),
+                ),
+              ],
+              const SizedBox(height: 6),
+              Text('Who has it: ${owner ?? 'No one yet'}', style: const TextStyle(color: Brand.muted)),
               const SizedBox(height: 14),
               FilledButton.icon(
-                onPressed: () {
-                  Navigator.pop(sheet);
-                  _openChat(t);
-                },
+                onPressed: () => go(sheet, () => _openChat(t)),
                 icon: const Icon(Icons.chat_outlined),
                 label: const Text('Open the chat'),
               ),
+              if (write && open && _can['assign'] != true && canTakeTicket(t)) ...[
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: () => go(sheet, () => _change(t, {'assignedTo': _me}, 'The ticket is yours.')),
+                  icon: const Icon(Icons.how_to_reg_outlined),
+                  label: const Text('Take it'),
+                ),
+              ],
+              if (_can['assign'] == true && open) ...[
+                const SizedBox(height: 8),
+                OutlinedButton.icon(
+                  onPressed: () => go(sheet, () => _assign(t)),
+                  icon: const Icon(Icons.person_add_alt),
+                  label: const Text('Give it to someone'),
+                ),
+              ],
               if (write && open) ...[
                 const SizedBox(height: 8),
                 OutlinedButton.icon(
-                  onPressed: () {
-                    Navigator.pop(sheet);
-                    _toDeal(t);
-                  },
-                  icon: const Icon(Icons.trending_up),
-                  label: const Text('Move to Sales Pipeline'),
+                  onPressed: () => go(sheet, () => _change(t, {'priority': urgent ? 'normal' : 'urgent'}, urgent ? 'Not urgent now.' : 'Marked urgent.')),
+                  icon: Icon(Icons.local_fire_department_outlined, color: urgent ? Brand.red : null),
+                  label: Text(urgent ? 'Not urgent' : 'Mark urgent'),
                 ),
-              ],
-              if (_can['assign'] == true) ...[
                 const SizedBox(height: 8),
                 OutlinedButton.icon(
-                  onPressed: () {
-                    Navigator.pop(sheet);
-                    _assign(t);
-                  },
-                  icon: const Icon(Icons.person_add_alt),
-                  label: const Text('Assign to someone'),
+                  onPressed: () => go(sheet, () => _toDeal(t)),
+                  icon: const Icon(Icons.trending_up),
+                  label: const Text('Make a deal'),
                 ),
               ],
               if (write) ...[
                 const SizedBox(height: 8),
-                OutlinedButton.icon(
-                  onPressed: () {
-                    Navigator.pop(sheet);
-                    _change(t, {'status': open ? 'resolved' : 'open'}, open ? 'Ticket resolved.' : 'Ticket opened again.');
-                  },
-                  icon: Icon(open ? Icons.check_circle_outline : Icons.replay),
-                  label: Text(open ? 'Resolve' : 'Open it again'),
-                ),
+                open
+                    ? FilledButton.icon(
+                        onPressed: () => go(sheet, () => _solve(t)),
+                        icon: const Icon(Icons.check_circle_outline),
+                        label: const Text('Mark solved'),
+                      )
+                    : OutlinedButton.icon(
+                        onPressed: () => go(sheet, () => _change(t, {'status': 'open'}, 'Ticket opened again.')),
+                        icon: const Icon(Icons.replay),
+                        label: const Text('Open it again'),
+                      ),
               ],
             ],
           ),
@@ -240,32 +320,42 @@ class _TicketsScreenState extends State<TicketsScreen> {
   @override
   Widget build(BuildContext context) {
     final tickets = _tickets;
-    Widget count(String label, Object? value, IconData icon) => Expanded(
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        decoration: BoxDecoration(color: Brand.page, borderRadius: BorderRadius.circular(14)),
-        child: Row(
-          children: [
-            Icon(icon, size: 18, color: Brand.blue),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text('${value ?? 0}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-                  Text(
-                    label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 12, color: Brand.muted),
-                  ),
-                ],
-              ),
+    final now = DateTime.now();
+    int n(String key) => (_counts[key] as num?)?.toInt() ?? 0;
+    Widget tile(String label, int value, IconData icon, String hint, {bool alert = false, bool picked = false, required VoidCallback onTap}) => Expanded(
+      child: Material(
+        color: Colors.white,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(14),
+          side: BorderSide(color: picked ? Brand.blue : (alert ? const Color(0xFFF3C7C7) : Brand.line), width: picked ? 1.5 : 1),
+        ),
+        child: InkWell(
+          borderRadius: BorderRadius.circular(14),
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Icon(icon, size: 15, color: Brand.muted),
+                    const SizedBox(width: 6),
+                    Expanded(
+                      child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, color: Brand.muted, fontWeight: FontWeight.w600)),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 2),
+                Text('$value', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: alert ? Brand.red : Brand.text)),
+                Text(hint, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11.5, color: Brand.faint)),
+              ],
             ),
-          ],
+          ),
         ),
       ),
     );
+    final openList = _status == 'open';
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(title: const Text('Tickets')),
@@ -276,18 +366,33 @@ class _TicketsScreenState extends State<TicketsScreen> {
           children: [
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-              child: Row(
+              child: Column(
                 children: [
-                  count('Total', _counts['total'], Icons.confirmation_number_outlined),
-                  const SizedBox(width: 8),
-                  count('Open', _counts['open'], Icons.schedule),
-                  const SizedBox(width: 8),
-                  count('Resolved', _counts['resolved'], Icons.check_circle_outline),
+                  Row(
+                    children: [
+                      tile('Need a reply', n('waiting'), Icons.mark_chat_unread_outlined, n('waiting') > 0 ? 'customers waiting' : 'nobody is waiting',
+                          alert: n('waiting') > 0, picked: openList && _view == 'waiting', onTap: () => _pick('open', 'waiting')),
+                      const SizedBox(width: 8),
+                      tile('Urgent', n('urgent'), Icons.local_fire_department_outlined, n('urgent') > 0 ? 'do these first' : 'none right now',
+                          alert: n('urgent') > 0, picked: openList && _view == 'urgent', onTap: () => _pick('open', 'urgent')),
+                    ],
+                  ),
+                  const SizedBox(height: 8),
+                  Row(
+                    children: [
+                      _seeAll
+                          ? tile('No one has it', n('unassigned'), Icons.person_add_alt, n('unassigned') > 0 ? 'give them out' : '${n('open')} open in all',
+                              picked: openList && _view == 'unassigned', onTap: () => _pick('open', 'unassigned'))
+                          : tile('Open', n('open'), Icons.inbox_outlined, 'given to you', picked: openList && _view == 'all', onTap: () => _pick('open')),
+                      const SizedBox(width: 8),
+                      tile('Solved today', n('solvedToday'), Icons.check_circle_outline, '${n('resolved')} solved in all', picked: !openList, onTap: () => _pick('resolved')),
+                    ],
+                  ),
                 ],
               ),
             ),
             SearchField(
-              hint: 'Search subject, name or number',
+              hint: 'Find a customer, number or words',
               onChanged: (v) {
                 _query = v.trim();
                 _load();
@@ -297,26 +402,33 @@ class _TicketsScreenState extends State<TicketsScreen> {
               children: [
                 ChoiceChip(
                   label: Text('Open ${_counts['open'] ?? ''}'.trim()),
-                  selected: _status == 'open',
-                  onSelected: (_) {
-                    setState(() => _status = 'open');
-                    _load();
-                  },
+                  selected: openList,
+                  onSelected: (_) => _pick('open', _view),
                 ),
                 ChoiceChip(
-                  label: Text('Resolved ${_counts['resolved'] ?? ''}'.trim()),
-                  selected: _status == 'resolved',
-                  onSelected: (_) {
-                    setState(() => _status = 'resolved');
-                    _load();
-                  },
+                  label: Text('Solved ${_counts['resolved'] ?? ''}'.trim()),
+                  selected: !openList,
+                  onSelected: (_) => _pick('resolved'),
                 ),
               ],
             ),
+            if (openList)
+              FilterChips(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+                children: [
+                  for (final (id, label) in ticketViews)
+                    if (id != 'unassigned' || _seeAll)
+                      ChoiceChip(
+                        label: Text(label),
+                        selected: _view == id,
+                        onSelected: (_) => _pick('open', id),
+                      ),
+                ],
+              ),
             FilterChips(
               padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
               children: [
-                for (final (id, label) in [('all', 'Any time'), ('today', 'Today'), ('7', 'Last 7 days'), ('30', 'Last 30 days')])
+                for (final (id, label) in [('all', 'Any day'), ('today', 'Today'), ('7', 'Last 7 days'), ('30', 'Last 30 days')])
                   ChoiceChip(
                     label: Text(label),
                     selected: _range == id,
@@ -356,79 +468,101 @@ class _TicketsScreenState extends State<TicketsScreen> {
               Padding(
                 padding: const EdgeInsets.all(16),
                 child: EmptyState(
-                  icon: Icons.confirmation_number_outlined,
-                  title: _status == 'open' ? 'No open tickets' : 'No resolved tickets',
-                  text: _query.isNotEmpty || _range != 'all' ? 'Try another search or dates.' : 'When the AI hands a chat to your team, a ticket shows up here.',
+                  icon: Icons.check_circle_outline,
+                  title: _query.isNotEmpty || _range != 'all' || (openList && _view != 'all')
+                      ? 'Nothing here'
+                      : openList
+                      ? 'All caught up'
+                      : 'No solved tickets yet',
+                  text: _query.isNotEmpty || _range != 'all' || (openList && _view != 'all')
+                      ? 'Try another list, search or dates.'
+                      : openList
+                      ? 'No customer is waiting for your team. A ticket comes here when the AI hands a chat over, or someone raises one.'
+                      : 'Tickets your team marks solved are kept here, with what they did.',
                 ),
               )
             else
               for (var i = 0; i < tickets.length; i++) ...[
                 if (i > 0) const Divider(indent: 72, height: 1),
-                FlatRow(
-                  onTap: () => _actions(tickets[i]),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Avatar(_name(tickets[i]), size: 44),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Expanded(
-                                  child: Text(
-                                    '${tickets[i]['subject'] ?? tickets[i]['title'] ?? 'Ticket'}',
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                    style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600),
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Text(formatAgo(DateTime.tryParse('${tickets[i]['created_at']}')), style: const TextStyle(fontSize: 12, color: Brand.muted)),
-                              ],
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              '${_name(tickets[i])} · ${showPhone((tickets[i]['contacts'] as Map?)?['phone_number'])}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(fontSize: 13.5, color: Brand.textSoft),
-                            ),
-                            const SizedBox(height: 6),
-                            Wrap(
-                              spacing: 6,
-                              runSpacing: 4,
-                              children: [
-                                Pill(
-                                  tickets[i]['status'] == 'open' ? 'Open' : 'Resolved',
-                                  tone: tickets[i]['status'] == 'open' ? PillTone.red : PillTone.grey,
-                                  icon: tickets[i]['status'] == 'open' ? Icons.schedule : Icons.check,
-                                ),
-                                Pill(_who(tickets[i]['assigned_to']), icon: Icons.person_outline),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
+                _row(tickets[i], now),
               ],
             if (_more > 0)
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                child: OutlinedButton(onPressed: _loading ? null : () => _load(more: true), child: Text('Load more ($_more)')),
+                child: OutlinedButton(onPressed: _loading ? null : () => _load(more: true), child: Text('Show more ($_more)')),
               ),
           ],
         ),
       ),
     );
   }
+
+  Widget _row(Map<String, dynamic> t, DateTime now) {
+    final open = ticketOpen(t);
+    final timing = ticketTiming(t, now);
+    final summary = '${t['summary'] ?? ''}'.trim();
+    final note = '${t['resolution_note'] ?? ''}'.trim();
+    final reason = ticketReasonLabels['${t['reason'] ?? ''}'];
+    final owner = _who(t['assigned_to']);
+    final solvedBy = _who(t['resolved_by']);
+    return FlatRow(
+      onTap: () => _actions(t),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Avatar(ticketCustomer(t), size: 44),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(ticketCustomer(t), maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w600)),
+                    ),
+                    const SizedBox(width: 8),
+                    Text(
+                      timing.text,
+                      style: TextStyle(
+                        fontSize: 12,
+                        color: !open ? Brand.blue : (timing.late ? Brand.red : Brand.muted),
+                        fontWeight: !open || timing.late ? FontWeight.w600 : null,
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 2),
+                Text('${t['subject'] ?? t['title'] ?? 'Ticket'}', maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 14.5, color: Brand.text)),
+                if (summary.isNotEmpty && summary != '${t['subject']}')
+                  Text('AI summary: $summary', maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, color: Brand.textSoft)),
+                if (!open && note.isNotEmpty)
+                  Text('✓ $note', maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, color: Brand.blue)),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 4,
+                  children: [
+                    if (open && t['priority'] == 'urgent') const Pill('Urgent', tone: PillTone.red, icon: Icons.local_fire_department_outlined),
+                    if (reason != null) Pill(reason),
+                    if (ticketOnInstagram(t)) const Pill('Instagram', icon: Icons.camera_alt_outlined),
+                    if (open && t['ai_paused'] == true) const Pill('AI paused', icon: Icons.smart_toy_outlined),
+                    if (open)
+                      Pill(owner == null ? 'No one has it' : (owner == 'You' ? 'You have it' : owner), icon: Icons.person_outline)
+                    else if ((solvedBy ?? owner) != null)
+                      Pill('By ${(solvedBy ?? owner) == 'You' ? 'you' : solvedBy ?? owner}', icon: Icons.person_outline),
+                  ],
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
-/// Move a ticket to the Sales Pipeline as a deal (like the web's Convert to Pipeline Lead).
+/// Make a Sales Pipeline deal from a ticket (like the web's Make a deal).
 class _ToDealScreen extends StatefulWidget {
   const _ToDealScreen({required this.ticket, required this.stages, required this.team, required this.canAssign});
   final Map<String, dynamic> ticket;
@@ -439,7 +573,7 @@ class _ToDealScreen extends StatefulWidget {
 }
 
 class _ToDealScreenState extends State<_ToDealScreen> {
-  late final _title = TextEditingController(text: 'Ticket: ${widget.ticket['subject'] ?? widget.ticket['title'] ?? ''}');
+  late final _title = TextEditingController(text: '${ticketCustomer(widget.ticket)}: ${widget.ticket['subject'] ?? widget.ticket['title'] ?? ''}');
   final _value = TextEditingController();
   String _priority = 'medium';
   late String? _stage = widget.stages.isEmpty ? null : '${widget.stages.first['id']}';
@@ -471,7 +605,7 @@ class _ToDealScreenState extends State<_ToDealScreen> {
         'resolve': _resolve,
       });
       if (!mounted) return;
-      toast(context, _resolve ? 'Deal created and the ticket resolved.' : 'Deal created.');
+      toast(context, _resolve ? 'Deal made and the ticket solved.' : 'Deal made. It is in the Sales Pipeline.');
       Navigator.pop(context, true);
     } catch (e) {
       if (mounted) setState(() => _error = '$e'.replaceFirst('Exception: ', ''));
@@ -482,7 +616,7 @@ class _ToDealScreenState extends State<_ToDealScreen> {
 
   @override
   Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Move to Sales Pipeline')),
+    appBar: AppBar(title: const Text('Make a deal')),
     body: ListView(
       padding: const EdgeInsets.all(16),
       children: [
@@ -494,7 +628,7 @@ class _ToDealScreenState extends State<_ToDealScreen> {
         TextField(
           controller: _value,
           keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: const InputDecoration(labelText: 'Value (₹, optional)', hintText: 'e.g. 5000'),
+          decoration: InputDecoration(labelText: 'Value (${currencySymbol()}, if you know it)', hintText: 'e.g. 5000'),
         ),
         const SizedBox(height: 16),
         const Text('How hot is it?', style: TextStyle(fontWeight: FontWeight.w700)),
@@ -534,15 +668,15 @@ class _ToDealScreenState extends State<_ToDealScreen> {
           activeThumbColor: Colors.white,
           activeTrackColor: Brand.blue,
           onChanged: (v) => setState(() => _resolve = v),
-          title: const Text('Resolve the ticket', style: TextStyle(fontWeight: FontWeight.w700)),
-          subtitle: const Text('The chat stays linked to the new deal'),
+          title: const Text('Mark the ticket solved', style: TextStyle(fontWeight: FontWeight.w700)),
+          subtitle: const Text('The deal carries on in the Sales Pipeline'),
         ),
         if (_error.isNotEmpty) Text(_error, style: const TextStyle(color: Brand.red)),
         const SizedBox(height: 12),
         FilledButton.icon(
           onPressed: _busy ? null : _save,
           icon: _busy ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Icon(Icons.trending_up),
-          label: const Text('Create deal'),
+          label: const Text('Make the deal'),
         ),
       ],
     ),

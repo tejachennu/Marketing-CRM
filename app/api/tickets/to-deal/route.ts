@@ -5,6 +5,7 @@ import { isUuid } from '@/lib/record-visibility'
 import { pipelineAccess } from '@/lib/pipeline/server'
 import { parseLeadInput } from '@/lib/pipeline/rules'
 import { createLead } from '@/lib/pipeline/store'
+import { updateTicket } from '@/lib/tickets/store'
 
 export const runtime = 'nodejs'
 
@@ -17,17 +18,19 @@ export async function POST(request: NextRequest) {
   if (!access.ok) return access.response
   const { db, organizationId, actor, user } = access.ctx
   if (!isUuid(body?.ticketId)) return NextResponse.json({ error: 'Choose a ticket.' }, { status: 400 })
-  const { data: ticket } = await db.from('tickets').select('id, subject, contact_id, conversation_id, assigned_to, status').eq('id', body.ticketId).eq('organization_id', organizationId).maybeSingle()
+  const { data: ticket } = await db.from('tickets').select('*').eq('id', body.ticketId).eq('organization_id', organizationId).maybeSingle()
   if (!ticket || (!canSeeAllChats(user) && ticket.assigned_to !== user?.id)) return NextResponse.json({ error: 'That ticket is not there any more.' }, { status: 404 })
   if (!ticket.contact_id) return NextResponse.json({ error: 'This ticket has no customer to make a deal for.' }, { status: 400 })
-  const parsed = parseLeadInput({ title: body?.title, value: body?.value, priority: body?.priority || 'medium', pipeline_stage_id: body?.pipeline_stage_id || null, assigned_to: body?.assigned_to, source: 'whatsapp' })
+  const source = ticket.channel === 'instagram' ? 'instagram' : 'whatsapp'
+  const parsed = parseLeadInput({ title: body?.title, value: body?.value, priority: body?.priority || 'medium', pipeline_stage_id: body?.pipeline_stage_id || null, assigned_to: body?.assigned_to, source })
   if ('error' in parsed) return NextResponse.json({ error: parsed.error, field: parsed.field }, { status: 400 })
   try {
-    const result = await createLead(actor, { ...parsed.value, description: `Moved from the ticket: ${ticket.subject}`, contactId: ticket.contact_id }, 'whatsapp')
+    const result = await createLead(actor, { ...parsed.value, description: `Moved from the ticket: ${ticket.subject}`, contactId: ticket.contact_id }, source)
     if (result.error) return NextResponse.json({ error: result.error, field: result.field }, { status: 400 })
     if (ticket.conversation_id) await db.from('conversations').update({ lead_id: result.lead.id }).eq('id', ticket.conversation_id).eq('organization_id', organizationId)
     if (body?.resolve !== false && ticket.status !== 'resolved') {
-      const { data: done } = await db.from('tickets').update({ status: 'resolved', updated_at: new Date().toISOString() }).eq('id', ticket.id).select().maybeSingle()
+      const now = new Date().toISOString()
+      const { data: done } = await updateTicket(db, ticket.id, { status: 'resolved', updated_at: now, resolved_at: now, resolved_by: user?.id || null, resolution_note: `Made a deal: ${result.lead.title || parsed.value.title}`.slice(0, 500) })
       if (done) await afterTicketResolved(db, done).catch(() => false)
     }
     return NextResponse.json({ success: true, lead: result.lead, resolved: body?.resolve !== false })

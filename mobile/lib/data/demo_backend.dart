@@ -570,7 +570,8 @@ class DemoBackend implements Backend {
         'created_at': now.subtract(const Duration(days: 1)).toIso8601String(),
       },
     ];
-    Map<String, dynamic> ticket(String id, int person, String subject, int hoursAgo, {String status = 'open', String? assigned}) {
+    Map<String, dynamic> ticket(String id, int person, String subject, int hoursAgo,
+        {String status = 'open', String? assigned, String? reason, String? summary, bool urgent = false, int? repliedHoursAgo, String? note}) {
       final c = _contacts[person];
       return {
         'id': id,
@@ -580,17 +581,25 @@ class DemoBackend implements Backend {
         'subject': subject,
         'title': subject,
         'assigned_to': assigned,
+        'reason': reason,
+        'summary': summary,
+        'priority': urgent ? 'urgent' : 'normal',
+        'ai_paused': reason == 'complaint' || reason == 'asked_person',
+        'first_reply_at': repliedHoursAgo == null ? null : now.subtract(Duration(hours: repliedHoursAgo)).toIso8601String(),
+        'resolved_at': status == 'resolved' ? now.subtract(Duration(hours: hoursAgo ~/ 2)).toIso8601String() : null,
+        'resolved_by': status == 'resolved' ? assigned : null,
+        'resolution_note': note,
         'created_at': now.subtract(Duration(hours: hoursAgo)).toIso8601String(),
         'contacts': {'first_name': c['first_name'], 'last_name': c['last_name'], 'phone_number': c['phone_number'], 'email': c['email']},
       };
     }
 
     _tickets = [
-      ticket('tk1', 6, 'Bill not received', 30, assigned: 'u1'),
-      ticket('tk2', 3, 'Wants to move her colour appointment', 5, assigned: 'u2'),
-      ticket('tk3', 2, 'Asking for a bridal package price', 52),
-      ticket('tk4', 0, 'Refund for a cancelled booking', 75, status: 'resolved', assigned: 'u1'),
-      ticket('tk5', 4, 'Complaint about waiting time', 120, status: 'resolved', assigned: 'u2'),
+      ticket('tk1', 6, 'Bill not received', 30, assigned: 'u1', reason: 'complaint', urgent: true, summary: 'Paid by UPI but did not get the bill on WhatsApp.'),
+      ticket('tk2', 3, 'Wants to move her colour appointment', 5, assigned: 'u2', reason: 'asked_person', repliedHoursAgo: 4),
+      ticket('tk3', 2, 'Asking for a bridal package price', 52, reason: 'not_answered'),
+      ticket('tk4', 0, 'Refund for a cancelled booking', 75, status: 'resolved', assigned: 'u1', reason: 'complaint', note: 'Refund sent by UPI.'),
+      ticket('tk5', 4, 'Complaint about waiting time', 120, status: 'resolved', assigned: 'u2', reason: 'complaint'),
     ];
   }
 
@@ -774,8 +783,19 @@ class DemoBackend implements Backend {
           final q = (query?['q'] ?? '').toLowerCase();
           final from = query?['from'];
           final to = query?['to'];
+          final show = query?['show'] ?? 'all';
+          bool inView(Map t) => switch (show) {
+            'waiting' => t['first_reply_at'] == null,
+            'urgent' => t['priority'] == 'urgent',
+            'mine' => t['assigned_to'] == 'u1',
+            'unassigned' => t['assigned_to'] == null,
+            'not_answered' => t['reason'] == 'not_answered',
+            _ => true,
+          };
+          final open = _tickets.where((t) => t['status'] == 'open');
           final list = _tickets.where((t) {
             if (t['status'] != status) return false;
+            if (status == 'open' && !inView(t)) return false;
             final day = '${t['created_at']}'.substring(0, 10);
             if (from != null && day.compareTo(from) < 0) return false;
             if (to != null && day.compareTo(to) > 0) return false;
@@ -787,19 +807,29 @@ class DemoBackend implements Backend {
             'success': true,
             'tickets': list,
             'more': 0,
-            'counts': {'total': _tickets.length, 'open': _tickets.where((t) => t['status'] == 'open').length, 'resolved': _tickets.where((t) => t['status'] == 'resolved').length},
+            'counts': {
+              'total': _tickets.length,
+              'open': open.length,
+              'resolved': _tickets.where((t) => t['status'] == 'resolved').length,
+              'waiting': open.where((t) => t['first_reply_at'] == null).length,
+              'urgent': open.where((t) => t['priority'] == 'urgent').length,
+              'mine': open.where((t) => t['assigned_to'] == 'u1').length,
+              'unassigned': open.where((t) => t['assigned_to'] == null).length,
+              'solvedToday': _tickets.where((t) => t['status'] == 'resolved' && '${t['resolved_at']}'.startsWith(DateTime.now().toIso8601String().substring(0, 10))).length,
+            },
             if (query?['meta'] == '1') ...{
               'team': [
-                {'id': 'u1', 'name': 'Teja'},
-                {'id': 'u2', 'name': 'Anitha'},
-                {'id': 'u3', 'name': 'Ravi'},
+                {'id': 'u1', 'name': 'Teja', 'canReply': true},
+                {'id': 'u2', 'name': 'Anitha', 'canReply': true},
+                {'id': 'u3', 'name': 'Ravi', 'canReply': true},
               ],
+              'me': 'u1',
               'stages': [
                 {'id': 'st1', 'name': 'New', 'position': 1},
                 {'id': 'st2', 'name': 'Talking', 'position': 2},
                 {'id': 'st3', 'name': 'Quote sent', 'position': 3},
               ],
-              'can': {'assign': true, 'write': true},
+              'can': {'assign': true, 'write': true, 'seeAll': true},
             },
           };
         }
@@ -911,8 +941,15 @@ class DemoBackend implements Backend {
         };
       case '/api/tickets':
         final ticket = _tickets.firstWhere((t) => t['id'] == body['ticketId'], orElse: () => throw ApiException(404, 'That ticket is not there any more.'));
-        if (body['status'] != null) ticket['status'] = body['status'];
+        if (body['status'] != null) {
+          ticket['status'] = body['status'];
+          final solved = body['status'] == 'resolved';
+          ticket['resolved_at'] = solved ? DateTime.now().toIso8601String() : null;
+          ticket['resolved_by'] = solved ? 'u1' : null;
+          ticket['resolution_note'] = solved && '${body['note'] ?? ''}'.trim().isNotEmpty ? '${body['note']}'.trim() : null;
+        }
         if (body.containsKey('assignedTo')) ticket['assigned_to'] = body['assignedTo'];
+        if (body['priority'] != null) ticket['priority'] = body['priority'];
         return {'success': true, 'ticket': ticket};
       case '/api/tickets/to-deal':
         final moved = _tickets.firstWhere((t) => t['id'] == body['ticketId'], orElse: () => throw ApiException(404, 'That ticket is not there any more.'));

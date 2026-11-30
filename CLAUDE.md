@@ -124,6 +124,40 @@ Email: `HOSTINGER_SMTP_*`, `SENDGRID_*`. Other: `NEXT_PUBLIC_APP_URL`, `CRON_SEC
 
 ## What has been built (recent history, newest first)
 
+- **Tickets flow rebuilt: queue, ticket panel with reply, solve with a note, bugs fixed** (owner, 30 Nov 2026, screenshot of
+  the old page: "improve the tickets flow").
+  - The flow: a ticket comes in (AI hand-off, a flow, the AI assistant, or a teammate's **Raise ticket** in the chat header,
+    `components/tickets/raise-ticket.tsx`, `POST /api/tickets`) → it goes to **whoever has the chat** (hand-off, flow and AI
+    assistant tickets now set `assigned_to` = the chat's owner, `chatOwner` in `lib/tickets/store.ts`; before, someone who only
+    sees their own chats never saw them) → someone replies → **Mark solved** with an optional note → the AI comes back on.
+    Giving the chat to someone moves its open ticket too (`ticketsFollowChat`, unless a manager gave the ticket to someone else).
+  - Page `components/tickets/tickets-app.tsx` (`app/dashboard/tickets/page.tsx` just renders it): tiles that open a list
+    (Need a reply, Urgent: red only when > 0; No one has it for see-all people, else Open; Solved today), Open | Solved,
+    view chips (All open, Need a reply, Urgent, Yours, No one has it, AI could not answer; one sideways row on phones), search
+    (names, numbers, subject, AI summary), dates (shared `DateRangeFilter`, "Any day" by default), "Do first" order (urgent,
+    then still waiting for a reply, oldest first) or newest. Rows: customer, "Waiting 3 h" (red after an hour), the customer's
+    words, AI summary, chips, who has it; wide screens add Open chat / Mark solved. Live via Supabase realtime; `?ticket=`,
+    `?status=resolved`, `?show=waiting` in the address.
+  - **Ticket panel** `components/tickets/ticket-panel.tsx` (right side on desktop, full screen on phones): what they need,
+    the last 40 messages, a reply box inside the 24-hour window (else a note to open the chat for a template), Call / Open chat,
+    who has it (managers pick, others **Take it** when nobody has it), Mark urgent, **Make a deal**
+    (`components/tickets/make-deal.tsx` → `/api/tickets/to-deal`, currency symbol, also used by the inbox; the old pop-ups
+    wrote "$ USD" and inserted deals from the browser), Mark solved + note, then **Next ticket**; solved ones show the note
+    and Open it again.
+  - API (`app/api/tickets/route.ts`): `view=list` takes `show` (views), `sort=queue`, `limit`; counts now include waiting,
+    urgent, mine, unassigned, solvedToday; `meta=1` gives team with `canReply`, `can.seeAll`, `me`. `view=one&id=`. PATCH takes
+    `note` (when solving: `resolved_by`, `resolution_note`), `priority`, and a self-take of an unassigned ticket without
+    `records.assign`; nobody gets a ticket they can only view. Rules `lib/tickets/rules.ts` (pure), columns
+    `lib/tickets/store.ts` (lock **724519046**, migration `20261219_tickets_flow.sql`: `resolved_by`, `resolution_note`, the
+    hand-off columns again, and `active` → `open`, `closed` → `resolved`).
+  - **Bugs fixed**: the AI assistant made tickets with status `active` (never shown anywhere) and columns that may not exist;
+    its counts, the AI insights cards and lead scoring asked for `active` / `closed` / `closed_at`; the layout's tickets drawer
+    was never opened (removed); new-ticket pop-ups now open the ticket (`OPEN_TICKET_EVENT` when already on the page), and a
+    ticket given to you pops up too (not on the Tickets page). Inbox ticket buttons are icons below 2xl (the header was crowded).
+  - App: `tickets_screen.dart` has the same tiles, views, "Do first" order, waiting times, chips, Take it, Give it to someone,
+    urgent, Make a deal, Mark solved with a note; rules in `data/tickets_logic.dart` (test `test/tickets_logic_test.dart`),
+    demo answers updated. Tests `tests/tickets-flow.test.cjs`. **Next free lock: 724519047.**
+
 - **Sales Pipeline rebuilt: bugs fixed, new design, phones, new features** (owner, 29 Nov 2026: "sales pipeline aslu
   baledu"; picked design, phone, missing features and bugs).
   - **Design** (`components/pipeline/*`): header with three tiles (Open → List, Due → Follow-ups, Hot → filters the

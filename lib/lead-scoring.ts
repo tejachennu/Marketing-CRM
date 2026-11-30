@@ -92,7 +92,7 @@ export async function scoreLeadWithAI(leadId: string, orgId: string) {
         .from('tickets')
         .select('id')
         .eq('conversation_id', conversationId)
-        .neq('status', 'closed');
+        .eq('status', 'open');
         
       if (tickets && tickets.length > 0) {
         has_open_tickets = true;

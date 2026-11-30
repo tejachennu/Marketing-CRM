@@ -1,4 +1,6 @@
 import { notifyTicketRaised } from '@/lib/push-events'
+import { cleanTicketSubject, readTicketStatus } from '@/lib/tickets/rules'
+import { chatOwner, isMissingTicketsSchema, withTicketsSchema } from '@/lib/tickets/store'
 import { createClient } from '@supabase/supabase-js'
 import { NextRequest, NextResponse } from 'next/server'
 import { getAuthenticatedUser, workspaceRules } from '@/lib/api-auth-helper'
@@ -138,10 +140,11 @@ async function executeQueryConversations(params: any, orgId: string, supabase: a
 async function executeQueryTickets(params: any, orgId: string, supabase: any) {
   let query = supabase
     .from('tickets')
-    .select('id, subject, status, contact_id, conversation_id, created_at, closed_at, assigned_to, contact:contacts(first_name, last_name)', { count: 'exact' })
+    .select('id, subject, status, contact_id, conversation_id, created_at, updated_at, assigned_to, contact:contacts(first_name, last_name)', { count: 'exact' })
     .eq('organization_id', orgId)
 
-  if (params.status) query = query.eq('status', params.status)
+  // Tickets are "open" or "resolved" (older words "active" / "closed" read as the same)
+  if (params.status) query = query.eq('status', readTicketStatus(params.status))
   if (params.assigned_to) query = query.eq('assigned_to', params.assigned_to)
 
   if (params.action === 'count') {
@@ -152,7 +155,7 @@ async function executeQueryTickets(params: any, orgId: string, supabase: any) {
 
   if (params.action === 'overdue') {
     const threeDaysAgo = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString()
-    query = query.eq('status', 'active').lt('created_at', threeDaysAgo)
+    query = query.eq('status', 'open').lt('created_at', threeDaysAgo)
   }
 
   query = query.order('created_at', { ascending: false }).limit(params.limit || 10)
@@ -318,28 +321,39 @@ async function executeCreateContact(params: any, orgId: string, supabase: any) {
 }
 
 async function executeCreateTicket(params: any, orgId: string, supabase: any, userId: string) {
-  if (params.contact_id) {
-    const { data: contact } = await supabase.from('contacts').select('id').eq('id', params.contact_id).eq('organization_id', orgId).maybeSingle()
+  const subject = cleanTicketSubject(params.subject)
+  if ('error' in subject) return { error: subject.error }
+  let contactId: string | null = params.contact_id || null
+  let conversationId: string | null = params.conversation_id || null
+  if (contactId) {
+    const { data: contact } = await supabase.from('contacts').select('id').eq('id', contactId).eq('organization_id', orgId).maybeSingle()
     if (!contact) return { error: 'Contact not found or access denied' }
   }
-  if (params.conversation_id) {
-    const { data: conv } = await supabase.from('conversations').select('id').eq('id', params.conversation_id).eq('organization_id', orgId).maybeSingle()
+  if (conversationId) {
+    const { data: conv } = await supabase.from('conversations').select('id, contact_id').eq('id', conversationId).eq('organization_id', orgId).maybeSingle()
     if (!conv) return { error: 'Conversation not found or access denied' }
+    contactId = contactId || conv.contact_id || null
+  } else if (contactId) {
+    // The customer's latest chat, so the ticket opens it
+    const { data: latest } = await supabase.from('conversations').select('id').eq('organization_id', orgId).eq('contact_id', contactId).order('last_message_at', { ascending: false }).limit(1)
+    conversationId = latest?.[0]?.id || null
+  }
+  // One open ticket per chat
+  if (conversationId) {
+    const { data: open } = await supabase.from('tickets').select('id, subject').eq('conversation_id', conversationId).eq('status', 'open').limit(1)
+    if (open?.length) return { success: true, ticket_id: open[0].id, message: `This chat already has an open ticket: "${open[0].subject}"` }
   }
 
-  const { data, error } = await supabase.from('tickets').insert({
-    organization_id: orgId,
-    subject: params.subject,
-    description: params.description || '',
-    contact_id: params.contact_id || null,
-    conversation_id: params.conversation_id || null,
-    status: 'active',
-    created_by: userId
-  }).select().single()
+  const owner = await chatOwner(supabase, conversationId)
+  const base = { organization_id: orgId, subject: subject.subject, contact_id: contactId, conversation_id: conversationId, status: 'open', assigned_to: owner }
+  const summary = String(params.description || '').trim().slice(0, 200) || null
+  let result = await withTicketsSchema(() => supabase.from('tickets').insert({ ...base, reason: 'ai_agent', summary, priority: 'normal' }).select().single())
+  if (isMissingTicketsSchema(result.error)) result = await supabase.from('tickets').insert(base).select().single()
+  const { data, error } = result
 
   if (error) return { error: error.message }
-  await notifyTicketRaised(supabase, { organizationId: orgId, ticketId: data.id, subject: params.subject, conversationId: params.conversation_id || null, exceptUserId: userId })
-  return { success: true, ticket_id: data.id, message: `Ticket "${params.subject}" created successfully` }
+  await notifyTicketRaised(supabase, { organizationId: orgId, ticketId: data.id, subject: subject.subject, conversationId, exceptUserId: userId })
+  return { success: true, ticket_id: data.id, message: `Ticket "${subject.subject}" created successfully` }
 }
 
 async function executeDraftMessage(params: any, orgId: string, supabase: any, ai: AiAccess) {
@@ -412,10 +426,10 @@ async function executeGetDailyBriefing(orgId: string, supabase: any) {
     supabase.from('leads').select('id', { count: 'exact', head: true }).eq('organization_id', orgId).gte('created_at', todayISO),
     supabase.from('leads').select('id', { count: 'exact', head: true }).eq('organization_id', orgId).eq('status', 'won').gte('won_at', todayISO),
     supabase.from('leads').select('value').eq('organization_id', orgId).eq('status', 'won').gte('won_at', todayISO),
-    supabase.from('tickets').select('id', { count: 'exact', head: true }).eq('organization_id', orgId).eq('status', 'active'),
+    supabase.from('tickets').select('id', { count: 'exact', head: true }).eq('organization_id', orgId).eq('status', 'open'),
     supabase.from('conversations').select('id', { count: 'exact', head: true }).eq('organization_id', orgId).gt('unread_count', 0),
-    supabase.from('tickets').select('id', { count: 'exact', head: true }).eq('organization_id', orgId).eq('status', 'active').lt('created_at', new Date(Date.now() - 3*24*60*60*1000).toISOString()),
-    supabase.from('tickets').select('id', { count: 'exact', head: true }).eq('organization_id', orgId).eq('status', 'closed').gte('closed_at', todayISO),
+    supabase.from('tickets').select('id', { count: 'exact', head: true }).eq('organization_id', orgId).eq('status', 'open').lt('created_at', new Date(Date.now() - 3*24*60*60*1000).toISOString()),
+    supabase.from('tickets').select('id', { count: 'exact', head: true }).eq('organization_id', orgId).eq('status', 'resolved').gte('updated_at', todayISO),
     supabase.from('campaigns').select('id, name, status, sent_count, failed_count').eq('organization_id', orgId).gte('created_at', todayISO),
     supabase.from('conversations').select('id', { count: 'exact', head: true }).eq('organization_id', orgId).gte('last_message_at', todayISO),
     supabase.from('messages').select('conversation_id, sender_type').eq('organization_id', orgId).gte('created_at', todayISO)
@@ -565,12 +579,12 @@ export async function POST(request: NextRequest) {
         type: 'function',
         function: {
           name: 'query_tickets',
-          description: 'Query support tickets. Find active, closed, or overdue unresolved tickets.',
+          description: 'Query support tickets. Find open, resolved, or overdue (open for more than 3 days) tickets.',
           parameters: {
             type: 'object',
             properties: {
               action: { type: 'string', enum: ['list', 'count', 'overdue', 'search'] },
-              status: { type: 'string', enum: ['active', 'closed'] },
+              status: { type: 'string', enum: ['open', 'resolved'] },
               assigned_to: { type: 'string' },
               limit: { type: 'number' }
             },

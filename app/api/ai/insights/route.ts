@@ -119,7 +119,7 @@ export async function GET(request: NextRequest) {
       .from('tickets')
       .select('id', { count: 'exact', head: true })
       .eq('organization_id', orgId)
-      .eq('status', 'active')
+      .eq('status', 'open')
       .lt('created_at', threeDaysAgo)
 
     if (!overdueErr && overdueCount && overdueCount > 0) {
@@ -142,7 +142,7 @@ export async function GET(request: NextRequest) {
     const [msgCount, leadsWon, resolvedTickets, newLeads] = await Promise.all([
       supabase.from('messages').select('id', { count: 'exact', head: true }).eq('organization_id', orgId).eq('sender_type', 'user').gte('created_at', todayISO),
       supabase.from('leads').select('id', { count: 'exact', head: true }).eq('organization_id', orgId).eq('status', 'won').gte('won_at', todayISO),
-      supabase.from('tickets').select('id', { count: 'exact', head: true }).eq('organization_id', orgId).eq('status', 'closed').gte('closed_at', todayISO),
+      supabase.from('tickets').select('id', { count: 'exact', head: true }).eq('organization_id', orgId).eq('status', 'resolved').gte('updated_at', todayISO),
       supabase.from('leads').select('id', { count: 'exact', head: true }).eq('organization_id', orgId).gte('created_at', todayISO)
     ])
 
