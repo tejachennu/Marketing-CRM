@@ -666,11 +666,15 @@ test('Plans: Starter (₹300, no own WhatsApp) has no inbox or campaigns, Front 
   assert.equal(P.planAllows(growth, 'campaigns'), true)
   // Never a refusal: switching swaps (connectorSwitch switches the other off)
   assert.equal(P.connectorBlockReason(growth, ['salon'], 'pipeline'), null)
-  // E-commerce and Sales Pipeline start switched on: on Growth only the first one counts
-  assert.deepEqual(P.activeConnectors(growth, ['ecommerce', 'pipeline']), ['ecommerce'])
-  assert.deepEqual(P.activeConnectors(starter, ['salon', 'ecommerce', 'pipeline']), ['salon'])
-  // One connector at a time on every plan (Pro too): the first that is on, until the owner picks
-  assert.deepEqual(P.activeConnectors(P.limitsOf('pro_1'), ['salon', 'ecommerce', 'pipeline']), ['salon'])
+  // Sales Pipeline is an add-on (30 Nov 2026): it works next to the one main connector
+  assert.deepEqual(P.activeConnectors(growth, ['ecommerce', 'pipeline']), ['ecommerce', 'pipeline'])
+  assert.deepEqual(P.activeConnectors(starter, ['salon', 'ecommerce', 'pipeline']), ['salon'], 'Starter has no pipeline')
+  // One main connector at a time on every plan (Pro too): the first that is on, until the owner picks
+  assert.deepEqual(P.activeConnectors(P.limitsOf('pro_1'), ['salon', 'ecommerce', 'pipeline']), ['salon', 'pipeline'])
+  assert.deepEqual(P.activeConnectors(growth, ['pipeline']), ['pipeline'])
+  assert.equal(P.mainConnector(['salon', 'pipeline']), 'salon')
+  assert.equal(P.mainConnector(['pipeline']), 'pipeline')
+  assert.equal(P.mainConnector([]), null)
   assert.equal(P.MAX_CONNECTORS, 1)
 })
 
@@ -913,13 +917,13 @@ test('Console: what needs attention on a workspace, most pressing first', () => 
   assert.deepEqual(kinds(org, row({ billing_exempt: true })), [])
 })
 
-test('Connectors: one at a time; switching one on switches the others off; Starter keeps Front Desk or E-commerce', () => {
+test('Connectors: one main connector at a time, the Sales Pipeline add-on beside it; Starter keeps Front Desk or E-commerce', () => {
   const growth = P.limitsOf('growth')
-  // E-commerce and Sales Pipeline start switched on: turning on Front Desk switches both off
-  assert.deepEqual(P.connectorSwitch(growth, ['ecommerce', 'pipeline'], 'salon'), { ok: true, switchOff: ['ecommerce', 'pipeline'] })
-  assert.deepEqual(P.connectorSwitch(growth, ['ecommerce', 'pipeline'], 'pipeline'), { ok: true, switchOff: ['ecommerce'] })
-  // Pro and older workspaces too: never two at once
-  assert.deepEqual(P.connectorSwitch(P.limitsOf('pro_1'), ['ecommerce', 'pipeline'], 'salon'), { ok: true, switchOff: ['ecommerce', 'pipeline'] })
+  // Turning on Front Desk switches E-commerce off; the Sales Pipeline add-on stays
+  assert.deepEqual(P.connectorSwitch(growth, ['ecommerce', 'pipeline'], 'salon'), { ok: true, switchOff: ['ecommerce'] })
+  assert.deepEqual(P.connectorSwitch(growth, ['ecommerce'], 'pipeline'), { ok: true, switchOff: [] }, 'the add-on switches nothing off')
+  // Pro and older workspaces too: never two main connectors at once
+  assert.deepEqual(P.connectorSwitch(P.limitsOf('pro_1'), ['ecommerce', 'pipeline'], 'salon'), { ok: true, switchOff: ['ecommerce'] })
   assert.deepEqual(P.connectorSwitch(P.limitsOf('growth', { connectors: 3 }), ['ecommerce'], 'salon'), { ok: true, switchOff: ['ecommerce'] })
   assert.deepEqual(P.connectorSwitch(growth, [], 'salon'), { ok: true, switchOff: [] })
   assert.deepEqual(P.connectorSwitch(P.limitsOf('starter'), ['salon'], 'ecommerce'), { ok: true, switchOff: ['salon'] })

@@ -29,6 +29,8 @@ class _TicketsScreenState extends State<TicketsScreen> {
   List<Map<String, dynamic>> _stages = const [];
   Map<String, dynamic> _can = const {};
   String? _me;
+  // The Sales Pipeline add-on is on: "Make a deal" shows (an older server sends nothing: shown as before)
+  bool _pipeline = true;
   int _more = 0;
   bool _loading = false;
   String _error = '';
@@ -86,6 +88,7 @@ class _TicketsScreenState extends State<TicketsScreen> {
           _stages = [for (final s in (data['stages'] as List? ?? const [])) Map<String, dynamic>.from(s)];
           _can = Map<String, dynamic>.from(data['can'] as Map? ?? const {});
           _me = data['me']?.toString() ?? app.me?['user']?['id']?.toString();
+          _pipeline = data['pipeline'] != false;
         }
       });
     } catch (e) {
@@ -289,12 +292,14 @@ class _TicketsScreenState extends State<TicketsScreen> {
                   icon: Icon(Icons.local_fire_department_outlined, color: urgent ? Brand.red : null),
                   label: Text(urgent ? 'Not urgent' : 'Mark urgent'),
                 ),
-                const SizedBox(height: 8),
-                OutlinedButton.icon(
-                  onPressed: () => go(sheet, () => _toDeal(t)),
-                  icon: const Icon(Icons.trending_up),
-                  label: const Text('Make a deal'),
-                ),
+                if (_pipeline) ...[
+                  const SizedBox(height: 8),
+                  OutlinedButton.icon(
+                    onPressed: () => go(sheet, () => _toDeal(t)),
+                    icon: const Icon(Icons.trending_up),
+                    label: const Text('Make a deal'),
+                  ),
+                ],
               ],
               if (write) ...[
                 const SizedBox(height: 8),

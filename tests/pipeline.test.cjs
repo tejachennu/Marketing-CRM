@@ -126,11 +126,20 @@ test('Reports: open pipeline now; created, won and lost in the range; by source,
 
 // ── Connector ───────────────────────────────────────────────────────────────
 
-test('Connector: Sales Pipeline is on unless switched off, and its columns set themselves up', async () => {
-  assert.equal(C.isConnectorOn({}, 'pipeline'), true)
-  assert.equal(C.isConnectorOn({ enable_pipeline: false }, 'pipeline'), false)
+test('Connector: Sales Pipeline is an add-on, off until switched on, and its columns set themselves up', async () => {
+  // Owner, 30 Nov 2026: "it need to be under plugin if enable only need to show"
+  assert.equal(C.isConnectorOn({}, 'pipeline'), false, 'a new workspace (E-commerce on by default) does not get it')
+  assert.equal(C.isConnectorOn({ enabled_connectors: ['salon'] }, 'pipeline'), false)
+  assert.equal(C.isConnectorOn({ enabled_connectors: ['salon', 'pipeline'], enable_pipeline: true }, 'pipeline'), true)
+  assert.equal(C.isConnectorOn({ enabled_connectors: ['pipeline'], enable_pipeline: false }, 'pipeline'), false)
+  // Before the add-on: the pipeline was the one in use when Front Desk and E-commerce were both off: kept
+  assert.equal(C.isConnectorOn({ enable_commerce: false, enabled_connectors: [] }, 'pipeline'), true)
+  assert.equal(C.isConnectorOn({ name: 'Consular Helpdesk' }, 'pipeline'), true, 'Consular Helpdesk keeps its pipeline')
+  assert.equal(C.isAddOn('pipeline'), true)
+  assert.equal(C.isAddOn('salon'), false)
   assert.ok(C.CONNECTORS.some((c) => c.key === 'pipeline' && c.href === '/dashboard/leads'))
-  assert.deepEqual(C.withConnector(['salon'], 'pipeline', true), ['salon']) // its switch is a column, not the list
+  assert.deepEqual(C.withConnector(['salon'], 'pipeline', true), ['pipeline', 'salon'])
+  assert.deepEqual(C.withConnector(['pipeline', 'salon'], 'pipeline', false), ['salon'])
   assert.match(PIPELINE_SQL, /enable_pipeline BOOLEAN NOT NULL DEFAULT TRUE/)
   assert.match(PIPELINE_SQL, /next_follow_up_at TIMESTAMPTZ/)
   assert.equal(isMissingPipelineSchema({ code: '42703', message: 'column leads.next_follow_up_at does not exist' }), true)
@@ -280,7 +289,7 @@ test('Public API deals: the shape sent back, and a clear refusal when the pipeli
   const out = L.toApiLead(row, [{ id: STAGE(1), name: 'New lead' }], [{ id: RAVI, full_name: 'Ravi Kumar' }], 'INR')
   assert.deepEqual([out.value, out.currency, out.status, out.priority, out.stage, out.owner, out.contact.company], [85000, 'INR', 'open', 'hot', { id: STAGE(1), name: 'New lead' }, { id: RAVI, name: 'Ravi Kumar' }, 'Mehta Exports'])
   assert.equal(L.toApiLead({ ...row, value: null, assigned_to: null, status: 'lost' }, [], [], 'INR').stage, null)
-  assert.equal(L.pipelineOff({}), null)
+  assert.equal(L.pipelineOff({ enabled_connectors: ['pipeline'] }), null)
   const off = L.pipelineOff({ enable_pipeline: false })
   assert.equal(off.status, 403)
   assert.equal((await off.json()).error.code, 'pipeline_off')

@@ -7,6 +7,7 @@ import { useRouter, useSearchParams } from 'next/navigation'
 import { supabase, restoreSupabaseSession, ensureUserProfile } from '@/lib/supabase'
 import { ConversationWithContact, User, Contact, Message } from '@/lib/types'
 import { canAssign, canSeeAllChats, describeDenied, isReadOnly } from '@/lib/rbac'
+import { isConnectorOn } from '@/lib/connectors'
 import { ticketCustomer } from '@/lib/tickets/rules'
 import { MakeDeal } from '@/components/tickets/make-deal'
 import { RaiseTicket } from '@/components/tickets/raise-ticket'
@@ -167,6 +168,8 @@ function ConversationsPageContent({ channel }: { channel: InboxChannel }) {
   const [teammates, setTeammates] = useState<any[]>([])
   const fetchSuggestionsRef = useRef<any>(null)
 
+  // The Sales Pipeline add-on: "Make deal" only when it is switched on (lib/connectors.ts)
+  const [pipelineOn, setPipelineOn] = useState(false)
   const [features, setFeatures] = useState({
     enable_ai: true,
     enable_email: true,
@@ -869,6 +872,9 @@ function ConversationsPageContent({ channel }: { channel: InboxChannel }) {
           .select('enable_ai, enable_email, enable_messages, enable_phone_calls, enable_sms')
           .eq('id', userData.organization_id)
           .maybeSingle()
+        // Read apart, so a missing column here never stops the features above
+        supabase.from('organizations').select('name, slug, enable_commerce, enable_pipeline, enabled_connectors').eq('id', userData.organization_id).maybeSingle()
+          .then(({ data }) => setPipelineOn(Boolean(data) && isConnectorOn(data, 'pipeline')), () => setPipelineOn(false))
         if (orgData) {
           setFeatures({
             enable_ai: orgData.enable_ai !== false,
@@ -1895,7 +1901,7 @@ function ConversationsPageContent({ channel }: { channel: InboxChannel }) {
                         <Check size={12} />
                         <span className="hidden 2xl:inline">Solved</span>
                       </button>
-                      <button
+                      {pipelineOn && <button
                         onClick={() => setMakingDeal(currentTicket)}
                         className="px-1.5 sm:px-2 py-1 text-[11px] font-bold text-[#0E1B3D] dark:text-slate-200 border border-[#d5ddeb] dark:border-slate-700 hover:border-[#8fcfbf] rounded-lg transition-colors cursor-pointer flex items-center gap-1"
                         title="Make a deal in the Sales Pipeline"
@@ -1903,7 +1909,7 @@ function ConversationsPageContent({ channel }: { channel: InboxChannel }) {
                       >
                         <Briefcase size={12} />
                         <span className="hidden 2xl:inline">Make deal</span>
-                      </button>
+                      </button>}
                     </>
                   )}
                 </div>

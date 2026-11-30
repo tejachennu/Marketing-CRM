@@ -325,17 +325,27 @@ export function planPrice(plan: Plan): string {
   return `₹${(plan.amountPaise / 100).toLocaleString('en-IN')}`
 }
 
-/** The order connectors keep their place in when a plan allows fewer than are switched on. */
-const CONNECTOR_PRIORITY: ConnectorKey[] = ['salon', 'ecommerce', 'pipeline']
+/** The order the main connectors keep their place in when a plan allows fewer than are switched on. */
+const CONNECTOR_PRIORITY: ConnectorKey[] = ['salon', 'ecommerce']
+
+/** The plan includes this connector (Starter: Front Desk and E-commerce only). */
+const planHasConnector = (limits: PlanLimits, key: ConnectorKey) => !limits.connectorKeys.length || limits.connectorKeys.includes(key)
 
 /**
- * The connectors a workspace can use now: the ones switched on that its plan allows, up to the plan's
- * number (E-commerce and Sales Pipeline start switched on, so a one-connector plan keeps the first by
- * Front Desk, E-commerce, Sales Pipeline until the business picks).
+ * The connectors a workspace can use now: the one main connector switched on that its plan allows (E-commerce starts
+ * switched on, so a one-connector plan keeps the first of Front Desk, E-commerce until the business picks), then the
+ * Sales Pipeline add-on when it is on and the plan includes it (owner, 30 Nov 2026: it works next to either).
  */
 export function activeConnectors(limits: PlanLimits, on: ConnectorKey[]): ConnectorKey[] {
-  const allowed = CONNECTOR_PRIORITY.filter((key) => on.includes(key) && (!limits.connectorKeys.length || limits.connectorKeys.includes(key)))
-  return allowed.slice(0, Math.max(0, Math.min(MAX_CONNECTORS, limits.connectors)))
+  const main = CONNECTOR_PRIORITY.filter((key) => on.includes(key) && planHasConnector(limits, key))
+    .slice(0, Math.max(0, Math.min(MAX_CONNECTORS, limits.connectors)))
+  const addOns: ConnectorKey[] = on.includes('pipeline') && planHasConnector(limits, 'pipeline') && limits.connectors > 0 ? ['pipeline'] : []
+  return [...main, ...addOns]
+}
+
+/** The main connector in use (Front Desk or E-commerce), else the pipeline when it is the only one. */
+export function mainConnector(active: ConnectorKey[]): ConnectorKey | null {
+  return active.find((key) => key !== 'pipeline') || (active.includes('pipeline') ? 'pipeline' : null)
 }
 
 /**
@@ -346,6 +356,7 @@ export function connectorSwitch(limits: PlanLimits, alreadyOn: ConnectorKey[], k
   void swap // kept for older callers: switching is always a swap now
   const blocked = connectorBlockReason(limits, alreadyOn, key)
   if (blocked) return { ok: false, reason: blocked, canSwap: false }
-  // One connector at a time: every other one that is on is switched off
-  return { ok: true, switchOff: alreadyOn.filter((on) => on !== key) }
+  // The Sales Pipeline add-on switches nothing off; a main connector switches the other main one off (one at a time)
+  if (key === 'pipeline') return { ok: true, switchOff: [] }
+  return { ok: true, switchOff: alreadyOn.filter((on) => on !== key && on !== 'pipeline') }
 }

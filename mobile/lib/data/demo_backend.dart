@@ -665,8 +665,9 @@ class DemoBackend implements Backend {
   @override
   Future<void> signInWithGoogle() async => _signedIn = true;
 
-  /// One connector at a time (Front Desk in the demo until switched)
+  /// One business app at a time (Front Desk in the demo until switched), and the Sales Pipeline add-on next to it
   String? _connectorOn = 'salon';
+  bool _pipelineOn = true;
   /// The business's currency (More → Currency)
   String _currency = 'INR';
 
@@ -678,7 +679,10 @@ class DemoBackend implements Backend {
     return null;
   }
   Map<String, dynamic> _connectorsAnswer() => {
-    'connectors': [for (final k in ['salon', 'ecommerce', 'pipeline']) {'key': k, 'enabled': _connectorOn == k, 'active': _connectorOn == k}],
+    'connectors': [
+      for (final k in ['salon', 'ecommerce']) {'key': k, 'enabled': _connectorOn == k, 'active': _connectorOn == k, 'addOn': false},
+      {'key': 'pipeline', 'enabled': _pipelineOn, 'active': _pipelineOn, 'addOn': true},
+    ],
     'plan': {'connectors': 1, 'only': <String>[]},
   };
 
@@ -721,7 +725,7 @@ class DemoBackend implements Backend {
           'user': {'id': 'u1', 'name': 'Teja', 'email': 'owner@glowsalon.in', 'role': 'Admin'},
           'organization': {'id': 'org-demo', 'name': 'Glow Salon', 'currency': _currency},
           'can': {'write': true, 'manage': !staff, 'campaigns': !staff, 'seeAll': !staff, 'seeAllChats': !staff, 'seeAllLeads': !staff, 'assign': !staff, 'billing': !staff, 'settings': !staff},
-          'connectors': {'frontDesk': _connectorOn == 'salon', 'ecommerce': _connectorOn == 'ecommerce', 'pipeline': _connectorOn == 'pipeline'},
+          'connectors': {'frontDesk': _connectorOn == 'salon', 'ecommerce': _connectorOn == 'ecommerce', 'pipeline': _pipelineOn},
           'frontDesk': {'appointments': (_setup['settings'] as Map)['takes_appointments'] != false},
           'instagram': {'connected': true, 'username': 'glowstore', 'replyHours': 24},
           'billing': _billingAnswer(),
@@ -845,6 +849,7 @@ class DemoBackend implements Backend {
                 {'id': 'st3', 'name': 'Quote sent', 'position': 3},
               ],
               'can': {'assign': true, 'write': true, 'seeAll': true},
+              'pipeline': _pipelineOn,
             },
           };
         }
@@ -879,6 +884,11 @@ class DemoBackend implements Backend {
     }
     if (path == '/api/connectors') {
       final key = '${body['key']}';
+      if (key == 'pipeline') {
+        // The add-on switches nothing off
+        _pipelineOn = body['enabled'] == true;
+        return {'success': true, 'switchedOff': const [], ..._connectorsAnswer()};
+      }
       final off = body['enabled'] == true && _connectorOn != null && _connectorOn != key ? [_connectorOn] : const [];
       _connectorOn = body['enabled'] == true ? key : (_connectorOn == key ? null : _connectorOn);
       return {'success': true, 'switchedOff': off, ..._connectorsAnswer()};

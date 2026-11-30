@@ -15,7 +15,7 @@ import { DialogProvider } from '@/lib/dialog-context'
 import { BADGES_EVENT, CONNECTOR_APPS, connectorAppAt, connectorTabFromSearch, HIDDEN_TABS_EVENT, onConnectorEvent, openConnectorTab, rememberedHiddenTabs, TAB_SHOWN_EVENT } from '@/lib/connector-nav'
 import { CONSULAR_HIDDEN_PAGES, isConsularHelpdesk } from '@/lib/workspace-modules'
 import { activeConnectors, FEATURE_NAMES, type PlanFeature, type PlanLimits } from '@/lib/plans'
-import type { ConnectorKey } from '@/lib/connectors'
+import { isConnectorOn, type ConnectorKey } from '@/lib/connectors'
 import { SUPERADMIN_TAB_EVENT, superAdminTab } from '@/lib/superadmin-nav'
 import { businessCurrency, CURRENCY_EVENT, readCurrency, setScreenCurrency } from '@/lib/money'
 
@@ -72,7 +72,7 @@ export default function DashboardLayout({
     enable_phone_calls: true,
     // Use-case connectors (lib/connectors.ts)
     enable_commerce: true,
-    enable_pipeline: true,
+    enable_pipeline: false,
     enabled_connectors: [] as string[],
   })
   const [credentialsStatus, setCredentialsStatus] = useState({
@@ -460,7 +460,8 @@ export default function DashboardLayout({
             enable_messages: org.enable_messages !== false,
             enable_phone_calls: org.enable_phone_calls !== false,
             enable_commerce: org.enable_commerce !== false,
-            enable_pipeline: org.enable_pipeline !== false,
+            // The Sales Pipeline add-on: only when switched on (lib/connectors.ts)
+            enable_pipeline: isConnectorOn(org, 'pipeline'),
             enabled_connectors: Array.isArray(org.enabled_connectors) ? org.enabled_connectors : [],
           })
 
@@ -935,16 +936,17 @@ export default function DashboardLayout({
     return null
   }
 
-  // One connector at a time (lib/plans.ts): the menu lists only the one in use; the others are switched on in Connectors
+  // One business app at a time (lib/plans.ts), plus the Sales Pipeline add-on when it is switched on: the menu lists
+  // only those; the others are switched on in Connectors
   const connectorMenu: [string, ConnectorKey][] = [['/dashboard/front-desk', 'salon'], ['/dashboard/salon', 'salon'], ['/dashboard/commerce', 'ecommerce'], ['/dashboard/leads', 'pipeline']]
   const connectorsOn = ([['salon', features.enabled_connectors.includes('salon')], ['ecommerce', features.enable_commerce], ['pipeline', features.enable_pipeline]] as [ConnectorKey, boolean][]).filter(([, enabled]) => enabled).map(([key]) => key)
-  const connectorInUse: ConnectorKey | undefined = billing?.limits
-    ? activeConnectors(billing.limits, connectorsOn)[0]
-    : (['salon', 'ecommerce', 'pipeline'] as ConnectorKey[]).find((key) => connectorsOn.includes(key))
+  const connectorsInUse: ConnectorKey[] = billing?.limits
+    ? activeConnectors(billing.limits, connectorsOn)
+    : [...(['salon', 'ecommerce'] as ConnectorKey[]).filter((key) => connectorsOn.includes(key)).slice(0, 1), ...(connectorsOn.includes('pipeline') ? ['pipeline' as ConnectorKey] : [])]
   const connectorHidden = (href: string) => {
     if (isPlatformAdmin || workspaceModules.consular) return false
     const match = connectorMenu.find(([base]) => href === base || href.startsWith(`${base}/`))
-    return Boolean(match && match[1] !== connectorInUse)
+    return Boolean(match && !connectorsInUse.includes(match[1]))
   }
 
   // The menu is ready once the person and their workspace's settings are known; until then the last menu is shown

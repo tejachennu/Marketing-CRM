@@ -3,7 +3,7 @@ import { getSuperAdminEmails, getSupabaseAdminClient, verifyOrgAccess } from '@/
 import { can, isSuperAdmin } from '@/lib/rbac'
 import { isUuid } from '@/lib/record-visibility'
 import { billingLimits, getBilling } from '@/lib/billing'
-import { activeConnectors, getPlan } from '@/lib/plans'
+import { activeConnectors, getPlan, mainConnector } from '@/lib/plans'
 import { CONNECTORS, isConnectorOn } from '@/lib/connectors'
 import { demoRequestsOrgId } from '@/lib/demo-requests'
 import { sendPush } from '@/lib/push'
@@ -23,8 +23,8 @@ async function context(db: any, orgId: string) {
   const limits = billingLimits(billing)
   const plan = getPlan(billing?.plan)
   const on = CONNECTORS.map((c) => c.key).filter((key) => org && isConnectorOn(org, key))
-  const connector = activeConnectors(limits, on)[0] || null
-  return { org, billing, limits, plan, connector }
+  const active = activeConnectors(limits, on)
+  return { org, billing, limits, plan, connector: mainConnector(active), pipeline: active.includes('pipeline') }
 }
 
 export async function GET(request: NextRequest) {
@@ -32,7 +32,7 @@ export async function GET(request: NextRequest) {
   const auth = await verifyOrgAccess(request, orgId)
   if (!auth.authorized) return NextResponse.json({ error: auth.error }, { status: auth.status })
   const db = getSupabaseAdminClient()
-  const { org, billing, limits, plan, connector } = await context(db, orgId!)
+  const { org, billing, limits, plan, connector, pipeline } = await context(db, orgId!)
   if (!org) return NextResponse.json({ error: 'Workspace not found.' }, { status: 404 })
   const state = readOnboarding(org.onboarding)
   const { data: me } = await db.from('users').select('*').eq('id', auth.user.id).maybeSingle()
@@ -51,6 +51,7 @@ export async function GET(request: NextRequest) {
     setupCallSkipped: Boolean(state.setupCallSkipped),
     plan: { id: plan.id, name: plan.name, ownWhatsApp: limits.messaging !== false, website: limits.website !== false, instagram: limits.instagram !== false },
     connector,
+    pipeline,
     whatsappConnected: Boolean(org.whatsapp_phone_number_id || org.twilio_account_sid),
   })
 }

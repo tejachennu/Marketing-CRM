@@ -32,6 +32,7 @@ interface WelcomeData {
   setupCallSkipped: boolean
   plan: { id: string; name: string; ownWhatsApp: boolean; website: boolean; instagram: boolean }
   connector: 'salon' | 'ecommerce' | 'pipeline' | null
+  pipeline?: boolean
   whatsappConnected: boolean
 }
 
@@ -94,7 +95,7 @@ export function Welcome({ orgId }: { orgId: string }) {
     return () => window.removeEventListener(WELCOME_EVENT, open)
   }, [data, load])
 
-  const tour = useMemo(() => (data ? tourSlides({ connector: data.connector, ownWhatsApp: data.plan.ownWhatsApp, website: data.plan.website, canManage: data.canManage }) : []), [data])
+  const tour = useMemo(() => (data ? tourSlides({ connector: data.connector, pipeline: data.pipeline === true, ownWhatsApp: data.plan.ownWhatsApp, website: data.plan.website, canManage: data.canManage }) : []), [data])
   const steps = useMemo(() => (data ? firstSteps({ connector: data.connector, ownWhatsApp: data.plan.ownWhatsApp, website: data.plan.website, canManage: data.canManage, whatsappConnected: data.whatsappConnected }) : []), [data])
   const lastSlide = tour.length // the "first steps" page comes after the slides
 

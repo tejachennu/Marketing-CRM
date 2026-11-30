@@ -301,13 +301,13 @@ class MoreScreen extends StatelessWidget {
   }
 }
 
-/// The connector in use, by name (one at a time).
+/// The business app in use, by name (one at a time), with the Sales Pipeline add-on when it is on.
 String? connectorName(AppState app) {
   final c = app.me?['connectors'] as Map?;
-  if (c?['frontDesk'] == true) return 'Front Desk';
-  if (c?['ecommerce'] == true) return 'E-commerce';
-  if (c?['pipeline'] == true) return 'Sales Pipeline';
-  return null;
+  final main = c?['frontDesk'] == true ? 'Front Desk' : c?['ecommerce'] == true ? 'E-commerce' : null;
+  final pipeline = c?['pipeline'] == true;
+  if (main == null) return pipeline ? 'Sales Pipeline' : null;
+  return pipeline ? '$main + Sales Pipeline' : main;
 }
 
 class _Chip extends StatelessWidget {

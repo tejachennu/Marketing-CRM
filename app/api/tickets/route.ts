@@ -4,6 +4,7 @@ import { createClient } from '@supabase/supabase-js'
 import { verifyOrgAccess, verifyRecordAccess } from '@/lib/api-auth-helper'
 import { can, canSeeAllChats, describeDenied } from '@/lib/rbac'
 import { isUuid } from '@/lib/record-visibility'
+import { isConnectorOn } from '@/lib/connectors'
 import { afterTicketResolved } from '@/lib/ai/knowledge-store'
 import { istDate } from '@/lib/salon/spoken'
 import { canTake, cleanTicketNote, cleanTicketSubject, readPriority, readTicketStatus, readTicketView } from '@/lib/tickets/rules'
@@ -159,10 +160,13 @@ async function listTickets(supabase: any, orgId: string, user: any, params: URLS
     has: { handoff: hasHandoff, notes: hasFlow },
   }
   if (params.get('meta') === '1') {
-    const [team, stages] = await Promise.all([
+    const [team, stages, org] = await Promise.all([
       supabase.from('users').select('*').eq('organization_id', orgId),
       supabase.from('pipeline_stages').select('id, name, position').eq('organization_id', orgId).order('position'),
+      supabase.from('organizations').select('*').eq('id', orgId).maybeSingle(),
     ])
+    // "Make a deal" only while the Sales Pipeline add-on is switched on
+    result.pipeline = isConnectorOn(org.data, 'pipeline')
     // View-only people cannot reply, so tickets are not given to them
     result.team = (team.data || []).map((u: any) => ({ id: u.id, name: u.full_name || u.email, canReply: !(String(u.role || '').toLowerCase() === 'viewer' || u.read_only === true) }))
     result.stages = stages.data || []
