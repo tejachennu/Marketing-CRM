@@ -15,7 +15,7 @@ export async function GET(request: NextRequest) {
     const db = getSupabaseAdminClient()
     const { data: organizations, error } = await db
       .from('organizations')
-      .select('id, name, slug, created_at, contact_email, whatsapp_provider, whatsapp_phone_number_id, twilio_account_sid, max_teammates, enable_ai')
+      .select('*') // every column, so newer ones (like the welcome's setup call) never break the list
       .order('created_at', { ascending: false })
     if (error) throw error
 

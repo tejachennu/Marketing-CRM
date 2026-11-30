@@ -612,6 +612,8 @@ export default function SettingsPage() {
     if (wanted === 'teammates' && isConsularHelpdesk(organization)) setActiveTab('teammates')
     if (wanted === 'api' && canManageSettings) setActiveTab('api')
     if (wanted === 'instagram' && canManageKnowledge) setActiveTab('instagram')
+    // The welcome tour's "Teach the AI" opens the knowledge base
+    if (wanted === 'knowledge' && canManageKnowledge) setActiveTab('knowledge')
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [organization?.id])
 

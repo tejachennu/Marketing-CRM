@@ -4,6 +4,7 @@
  * credit, change the seat limit or end access. Pure apart from the database client passed in.
  */
 
+import { readOnboarding } from './onboarding-rules'
 import { billingState, getBilling, type BillingRow } from './billing'
 import { getPlan, isPlanId, limitsOf, PLANS, type PlanId } from './plans'
 import { LOW_MESSAGE_BALANCE } from './message-wallet'
@@ -163,17 +164,25 @@ export interface WorkspaceSummary {
   last_active_at: string | null
   /** What this workspace needs from WAMA CRM staff, most pressing first */
   attention: Attention[]
+  /** The owner asked our team to call and set it up (the welcome after signing up) */
+  setup_call?: { at: string; phone: string; time: string } | null
   billing: ReturnType<typeof billingState> & { configured: boolean; aiBalance: number | null; hasSubscription: boolean; plan: string; planName: string; price: number; pendingPlan: string | null; whatsappMode: 'own' | 'shared'; messageBalance: number; overrides: Record<string, unknown> }
 }
 
-export type AttentionKind = 'payment_failed' | 'ended' | 'trial_ending' | 'ai_paused' | 'wallet_low' | 'no_whatsapp'
+export type AttentionKind = 'payment_failed' | 'ended' | 'trial_ending' | 'ai_paused' | 'wallet_low' | 'no_whatsapp' | 'setup_call'
+
+/** A setup call asked for in the last week shows under "Needs attention". */
+const SETUP_CALL_DAYS = 7
 export interface Attention { kind: AttentionKind; text: string; urgent: boolean }
 
 /** What a workspace needs looking at, most pressing first. Exempt workspaces and ones without billing need nothing. */
-export function attentionFor(w: Pick<WorkspaceSummary, 'whatsapp' | 'billing'>): Attention[] {
+export function attentionFor(w: Pick<WorkspaceSummary, 'whatsapp' | 'billing'> & { setup_call?: WorkspaceSummary['setup_call'] }, now = Date.now()): Attention[] {
   const b = w.billing
-  if (!b.configured || b.exempt) return []
-  const list: Attention[] = []
+  const call = w.setup_call && now - Date.parse(w.setup_call.at) <= SETUP_CALL_DAYS * 86_400_000
+    ? [{ kind: 'setup_call' as const, text: `Wants a setup call${w.setup_call.time && w.setup_call.time !== 'any' ? ` (${w.setup_call.time})` : ''}`, urgent: false }]
+    : []
+  if (!b.configured || b.exempt) return call
+  const list: Attention[] = [...call]
   if (b.status === 'past_due') list.push({ kind: 'payment_failed', text: 'Payment failed', urgent: true })
   if (!b.hasAccess) list.push({ kind: 'ended', text: b.onTrial ? 'Trial ended' : 'Plan ended', urgent: true })
   if (!b.hasAccess) return list
@@ -214,8 +223,9 @@ export function summarizeWorkspace(organization: any, billing: BillingRow | null
     },
     last_active_at: lastActiveAt,
     attention: [],
+    setup_call: (() => { const call = readOnboarding(organization.onboarding).setupCall; return call ? { at: call.at, phone: call.phone, time: call.time } : null })(),
   }
-  summary.attention = attentionFor(summary)
+  summary.attention = attentionFor(summary, now)
   return summary
 }
 

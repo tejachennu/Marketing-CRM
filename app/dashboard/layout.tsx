@@ -1,12 +1,13 @@
 'use client'
 
 import { OPEN_TICKET_EVENT } from '@/components/tickets/shared'
+import { Welcome, WELCOME_EVENT } from '@/components/onboarding/welcome'
 import { useRouter, usePathname } from 'next/navigation'
 import { supabase, restoreSupabaseSession, ensureUserProfile } from '@/lib/supabase'
 import { authSessionManager, startSessionWatcher } from '@/lib/auth-context'
 import { can, canSeeAll, canSeeAllChats, canSeeAllLeads, canAccessPage, isSuperAdmin } from '@/lib/rbac'
 import Link from 'next/link'
-import { MessageCircle, Users, TrendingUp, Settings, LogOut, Megaphone, Phone, X, ChevronUp, Key, Sun, Moon, Shield, Sparkles, Ticket, Menu, User, Briefcase, ChevronLeft, ChevronRight, PanelLeftClose, PanelLeftOpen, Workflow, ShoppingBag, LayoutTemplate, CreditCard, AlertTriangle, UserCog, Blocks, ReceiptText, Star, IdCard, CalendarDays, KanbanSquare, List, AlarmClock, BarChart3, Package, Rocket, Lock, Camera, Wallet } from 'lucide-react'
+import { MessageCircle, Users, TrendingUp, Settings, LogOut, Megaphone, Phone, X, ChevronUp, Key, Sun, Moon, Shield, Sparkles, Ticket, Menu, User, Briefcase, ChevronLeft, ChevronRight, PanelLeftClose, PanelLeftOpen, Workflow, ShoppingBag, LayoutTemplate, CreditCard, AlertTriangle, UserCog, Blocks, ReceiptText, Star, IdCard, CalendarDays, KanbanSquare, List, AlarmClock, BarChart3, Package, Rocket, Lock, Camera, Wallet, LifeBuoy } from 'lucide-react'
 import { FrontDeskIcon } from '@/components/salon/front-desk-icon'
 import { useCallback, useEffect, useRef, useState, Suspense } from 'react'
 import { AssistantDrawer } from '@/components/assistant-drawer'
@@ -1251,6 +1252,17 @@ export default function DashboardLayout({
           {/* User profile, Assistant & Actions (Desktop) */}
           {!isSidebarCollapsed ? (
             <div className="pt-2 px-2.5 border-t border-slate-100 dark:border-slate-800/70 space-y-2">
+              {/* The welcome tour again, and (for owners) asking our team to set it up */}
+              {!isPlatformAdmin && (
+                <button
+                  type="button"
+                  onClick={() => window.dispatchEvent(new CustomEvent(WELCOME_EVENT, { detail: 'tour' }))}
+                  className="flex items-center gap-2.5 w-full px-3 py-2 rounded-xl text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-slate-100 hover:bg-slate-100 dark:hover:bg-slate-800/60 font-medium cursor-pointer"
+                >
+                  <LifeBuoy size={16} className="text-[#008069] dark:text-[#00a884] shrink-0" />
+                  <span className="text-xs truncate">Tour and setup help</span>
+                </button>
+              )}
               {/* Marketing Assistant */}
               {seeAll && aiOnPlan && (
                 <button
@@ -1589,6 +1601,22 @@ export default function DashboardLayout({
                 )}
               </nav>
 
+              {/* The welcome tour again, and (for owners) asking our team to set it up */}
+              {!isPlatformAdmin && (
+                <div className="border-t border-slate-100 dark:border-slate-800 px-5 py-3">
+                  <button
+                    onClick={() => {
+                      setShowSideDrawer(false)
+                      window.dispatchEvent(new CustomEvent(WELCOME_EVENT, { detail: 'tour' }))
+                    }}
+                    className="flex items-center gap-3 text-xs font-semibold text-slate-600 dark:text-slate-400 hover:text-slate-900 dark:hover:text-white transition-colors w-full bg-transparent cursor-pointer"
+                  >
+                    <LifeBuoy size={18} className="text-[#008069]" />
+                    Tour and setup help
+                  </button>
+                </div>
+              )}
+
               {/* Theme Toggle */}
               <div className="border-t border-slate-100 dark:border-slate-800 px-5 py-3">
                 <button
@@ -1843,6 +1871,9 @@ export default function DashboardLayout({
               )}
             </div>
           )}
+
+          {/* The welcome for new sign-ups: our team sets it up, and a tour (components/onboarding/welcome.tsx) */}
+          {orgId && profileLoaded && !isPlatformAdmin && !pathname.startsWith('/dashboard/superadmin') && <Welcome orgId={orgId} />}
 
            {/* Global AI Assistant Drawer */}
           {seeAll && aiOnPlan && (

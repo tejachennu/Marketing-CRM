@@ -1,5 +1,6 @@
 import 'billing_screen.dart';
 import 'grow_screen.dart';
+import '../onboarding/setup_call_screen.dart';
 
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -131,6 +132,15 @@ class MoreScreen extends StatelessWidget {
                   subtitle: 'Google and Meta ads, photos, videos, Instagram',
                   onTap: () => open(const GrowScreen()),
                 ),
+                // Our team sets everything up on a call (also asked once right after signing up)
+                if (app.can('settings'))
+                  _Row(
+                    icon: Icons.headset_mic_outlined,
+                    iconColor: Brand.blue,
+                    title: 'Setup help',
+                    subtitle: 'Our team calls you and sets it up, free',
+                    onTap: () => open(const SetupCallScreen()),
+                  ),
                 _Row(
                   icon: Icons.play_circle_outline,
                   iconColor: Brand.blue,

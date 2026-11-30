@@ -57,6 +57,7 @@ import 'ui/notice_host.dart';
 import 'ui/splash.dart';
 import 'ui/theme.dart';
 import 'screens/onboarding/onboarding_screen.dart';
+import 'screens/onboarding/setup_call_screen.dart';
 import 'screens/explainers/explainer_player.dart';
 import 'ui/plan_lock.dart';
 import 'ui/whatsapp_lock.dart';
@@ -209,6 +210,7 @@ class WamaApp extends StatelessWidget {
       'connectors' => const ConnectorsScreen(),
       'whatsapp_locked' => const WhatsAppLockedScreen(feature: 'Chats'),
       'onboarding' => const OnboardingScreen(),
+      'setup_call' => const SetupCallScreen(firstRun: true),
       'onboarding_desk' => const OnboardingScreen(startPage: 1),
       'onboarding_store' => const OnboardingScreen(startPage: 2),
       'onboarding_nowa' => const OnboardingScreen(startPage: 3),
@@ -326,6 +328,8 @@ class _Root extends StatelessWidget {
     if (app.paused) return const PlanEndedScreen();
     // Just signed up: what the connectors give, then pick one (owners and admins; staff join a set-up workspace)
     if (app.needsOnboarding && app.can('settings')) return const OnboardingScreen();
+    // Then, once: "Our team will set it up for you" (a call from our sales team) or "I'll set it up myself"
+    if (app.needsSetupAsk && app.can('settings')) return const SetupCallScreen(firstRun: true);
     return const HomeShell();
   }
 }

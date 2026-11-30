@@ -160,6 +160,14 @@ class AppState extends ChangeNotifier {
   /// A workspace made on this phone that has not picked its connector and plan yet.
   bool get needsOnboarding => store.read('onboarding')?['pending'] == true;
 
+  /// Just finished the welcome pages: "Our team will set it up for you" comes next, once (owners and admins).
+  bool get needsSetupAsk => store.read('onboarding')?['setupAsk'] == true;
+
+  Future<void> finishSetupAsk() async {
+    await store.write('onboarding', {'pending': false, 'setupAsk': false});
+    notifyListeners();
+  }
+
   /// Picked on the last welcome page: the connector ('salon' or 'ecommerce') and with or without their own WhatsApp
   /// (Business at ₹999, or Starter at ₹300 where WAMA CRM's number sends confirmations). The free trial carries on either way.
   Future<void> finishOnboarding({required String connector, required bool ownWhatsApp}) async {
@@ -169,7 +177,7 @@ class AppState extends ChangeNotifier {
       // No billing on this server (or exempt): the plan stays as it is
     }
     await ask('/api/connectors', {'key': connector, 'enabled': true});
-    await store.write('onboarding', {'pending': false});
+    await store.write('onboarding', {'pending': false, 'setupAsk': true});
     await load('me', '/api/mobile/me', force: true);
     notifyListeners();
     unawaited(refreshAll());

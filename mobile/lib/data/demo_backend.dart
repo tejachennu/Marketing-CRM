@@ -84,6 +84,7 @@ class DemoBackend implements Backend {
   late List<Map<String, dynamic>> _campaigns;
   late List<Map<String, dynamic>> _articles;
   late List<Map<String, dynamic>> _tickets;
+  Map<String, dynamic>? _setupCall;
   final List<Map<String, dynamic>> _playground = [];
   final Map<String, String> _codes = {};
 
@@ -777,6 +778,20 @@ class DemoBackend implements Backend {
         return {'success': true, 'campaigns': _campaigns};
       case '/api/knowledge':
         return {'articles': _articles};
+      case '/api/onboarding':
+        return {
+          'success': true,
+          'show': {'setupCall': _setupCall == null, 'tour': false},
+          'business': 'Glow Salon',
+          'person': 'Teja',
+          'phone': '+919876543210',
+          'canManage': true,
+          'setupCall': _setupCall,
+          'setupCallSkipped': false,
+          'plan': {'id': 'business', 'name': 'Business', 'ownWhatsApp': true, 'website': false, 'instagram': false},
+          'connector': 'salon',
+          'whatsappConnected': false,
+        };
       case '/api/tickets':
         if (query?['view'] == 'list') {
           final status = query?['status'] == 'resolved' ? 'resolved' : 'open';
@@ -939,6 +954,15 @@ class DemoBackend implements Backend {
           },
           'tone': body['tone'],
         };
+      case '/api/onboarding':
+        if (body['action'] == 'setup_call') {
+          final phone = '${body['phone'] ?? ''}'.replaceAll(RegExp(r'\D'), '');
+          if (phone.length < 10) throw ApiException(400, 'Enter the mobile number our team should call, like 98765 43210.');
+          final when = body['time'] == 'any' ? 'soon' : 'in the ${body['time']}';
+          _setupCall = {'sentence': 'Our team will call you on +$phone $when.'};
+          return {'success': true, 'setupCall': _setupCall};
+        }
+        return {'success': true};
       case '/api/tickets':
         final ticket = _tickets.firstWhere((t) => t['id'] == body['ticketId'], orElse: () => throw ApiException(404, 'That ticket is not there any more.'));
         if (body['status'] != null) {

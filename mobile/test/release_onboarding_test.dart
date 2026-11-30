@@ -38,6 +38,15 @@ void main() {
       await tapText(tester, 'Start using the app');
       expect(r.app.needsOnboarding, isFalse);
       expect(r.app.storeOn, isTrue, reason: 'E-commerce is the connector in use');
+      // Then, once: our team offers to set it up on a call
+      expect(find.text('Our team will set it up for you'), findsOneWidget);
+      expect(r.app.needsSetupAsk, isTrue);
+      await tapText(tester, 'Evening');
+      await tapText(tester, 'Yes, call me');
+      expect(find.text('Thank you!'), findsOneWidget);
+      expect(find.textContaining('Our team will call you on +919876543210 in the evening'), findsOneWidget);
+      await tapText(tester, 'Start using the app');
+      expect(r.app.needsSetupAsk, isFalse);
     });
   });
 }

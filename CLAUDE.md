@@ -124,6 +124,31 @@ Email: `HOSTINGER_SMTP_*`, `SENDGRID_*`. Other: `NEXT_PUBLIC_APP_URL`, `CRON_SEC
 
 ## What has been built (recent history, newest first)
 
+- **Welcome for new sign-ups: "Our team will set it up for you" + a feature tour** (owner, 30 Nov 2026: "for new users
+  who signup ask them for connect sales they will contact you for the setup and for them explain about our project
+  features after login").
+  - Web `components/onboarding/welcome.tsx` (in the dashboard layout, not for super admins or on Super Admin pages):
+    owners / admins of a workspace made in the last 14 days first see **Our team will set it up for you** (number to call
+    with `PhoneField`, prefilled from `organizations.contact_phone`; best time Morning / Afternoon / Evening / Any time;
+    language English / తెలుగు / हिंदी; what to help with; a note) → **Yes, call me**, "I'll set it up myself" or WhatsApp us.
+    Then everyone who joined in the last 14 days gets the **tour** (`lib/onboarding-tour.ts`: slides picked for the plan
+    and the connector: inbox, AI, Front Desk / E-commerce / Sales Pipeline, campaigns, tickets, website, team; Starter
+    gets bills instead of the WhatsApp parts) ending with **Your first steps** (links) and the setup call offer. Opened
+    again from **Tour and setup help** (sidebar and phone drawer; window event `WELCOME_EVENT`). New people no longer see
+    the old technical "Configure Your Workspace" card. Settings now opens `?tab=knowledge` (the tour's "Teach the AI").
+  - Server `GET/POST /api/onboarding` (`setup_call` admins only, `skip_call`, `tour_seen`): rules in
+    `lib/onboarding-rules.ts` (browser-safe: choices, `readOnboarding`, `welcomeFor`, `setupCallSentence`, `setupCallNotes`),
+    saving in `lib/onboarding.ts` (`organizations.onboarding` JSONB {setupCall, setupCallSkipped, tourSeen}, lock
+    **724519047**, migration `20261220_onboarding.sql`). **A setup call becomes a contact + a "Setup call: <business>" deal
+    (hot, source Sign-up, notes with time / language / topics / workspace id) in our own sales workspace**
+    (`demoRequestsOrgId()`, the same place as the website's demo requests), a phone pop-up for that workspace's team and an
+    email to the super admins (`after()`); asking again within a day only adds a note to the same deal. Super Admin shows
+    **Wants a setup call (evening)** under Needs attention for 7 days (the workspace list now reads organizations with `*`).
+  - App: after the welcome pages (owners / admins) `SetupCallScreen(firstRun: true)` once (`store['onboarding'].setupAsk`,
+    `AppState.needsSetupAsk` / `finishSetupAsk`), and More → **Setup help**; the app's videos already explain the features.
+    Demo answers; `release_onboarding_test.dart` follows the new step. Tests `tests/onboarding.test.cjs`.
+  - **Not tried against the real database yet.** Next free lock: **724519048**.
+
 - **Tickets flow rebuilt: queue, ticket panel with reply, solve with a note, bugs fixed** (owner, 30 Nov 2026, screenshot of
   the old page: "improve the tickets flow").
   - The flow: a ticket comes in (AI hand-off, a flow, the AI assistant, or a teammate's **Raise ticket** in the chat header,
