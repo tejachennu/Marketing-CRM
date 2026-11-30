@@ -66,11 +66,12 @@ test('Phones, amounts, dates and sources the way people type them', () => {
   assert.equal(I.findPerson(team, 'Priya'), null)
 })
 
-test('The sample sheet reads back as three deals; problems are said row by row', () => {
+test('The sample sheet reads back as four deals (two from before, with dates); problems are said row by row', () => {
   const sample = I.checkDealImport(csvRows(I.sampleDealsCsv()), { stages, team, now })
   assert.deepEqual(sample.errors, [])
-  assert.equal(sample.deals.length, 3)
-  const [a, b, c] = sample.deals
+  assert.deepEqual(sample.warnings, [])
+  assert.equal(sample.deals.length, 4)
+  const [a, b, c, d] = sample.deals
   assert.equal(a.title, '500 shirts order')
   assert.equal(a.contact.phone, '+919876543210')
   assert.equal(a.priority, 'high')
@@ -83,6 +84,11 @@ test('The sample sheet reads back as three deals; problems are said row by row',
   assert.equal(b.stageId, S2)
   assert.equal(c.status, 'won')
   assert.equal(c.next_follow_up_at, null)
+  assert.equal(c.createdAt, '2026-09-02T06:30:00.000Z', 'noon India time on the day it came in')
+  assert.equal(c.closedAt, '2026-09-15T06:30:00.000Z')
+  assert.equal(d.status, 'lost')
+  assert.equal(d.reason, 'Price too high')
+  assert.equal(a.createdAt, null, 'no date: today')
 
   const bad = I.checkDealImport([
     ['Name', 'Phone', 'Stage', 'Owner', 'Value', 'Priority'],
@@ -120,7 +126,7 @@ test('Saving: customers found by phone, the same deal twice skipped, owners as c
   ]
   const check = I.checkDealImport(rows, { stages, team, now })
   const first = await IS.importDeals(actor, check.deals, { defaultStageId: S2, owner: 'none', fileName: 'leads.xlsx' })
-  assert.deepEqual(first, { added: 3, skipped: 1, problems: [] }, 'the second Asha row is the same deal')
+  assert.deepEqual(first, { added: 3, skipped: 1, problems: [], closed: 1 }, 'the second Asha row is the same deal')
   const [shirts, website, logo] = db.tables.leads
   assert.equal(shirts.contact_id, 'eeeeeeee-0000-4000-8000-000000000001', 'the saved customer, found by phone')
   assert.equal(shirts.assigned_to, RAVI)
@@ -130,8 +136,9 @@ test('Saving: customers found by phone, the same deal twice skipped, owners as c
   assert.equal(logo.status, 'won')
   assert.ok(logo.won_at)
   assert.equal(db.tables.contacts.length, 3, 'Asha and Kavya added once each')
-  assert.equal(db.tables.lead_activities.length, 3)
+  assert.equal(db.tables.lead_activities.length, 4, 'three "imported" lines and the won deal\'s "Won"')
   assert.equal(db.tables.lead_activities[0].content, 'Deal imported from a spreadsheet (leads.xlsx)')
+  assert.equal(logo.won_lost_reason, undefined)
 
   // The same sheet again adds nothing twice, closed deals included
   const again = await IS.importDeals(actor, check.deals, { defaultStageId: S1 })
@@ -142,4 +149,50 @@ test('Saving: customers found by phone, the same deal twice skipped, owners as c
   const staff = { ...actor, userId: RAVI, canAssign: false }
   await IS.importDeals(staff, I.checkDealImport([['Name', 'Owner'], ['Gopal', 'Teja Chennu']], { stages, team, now }).deals, { owner: 'none' })
   assert.equal(db.tables.leads.at(-1).assigned_to, RAVI)
+})
+
+test('Past deals: real dates, the right history, one deal a month for the same customer', async () => {
+  const db = seed()
+  const actor = { db, organizationId: ORG, userId: ME, seeAll: true, canAssign: true }
+  const rows = [
+    ['Deal', 'Name', 'Phone', 'Status', 'Came in on', 'Closed on', 'Lost reason', 'Value', 'Stage'],
+    ['Monthly posts', 'Kavya', '9000012345', 'Won', '02/09/2026', '15/09/2026', '', '18000', ''],
+    ['Monthly posts', 'Kavya', '9000012345', 'Won', '02/10/2026', '12/10/2026', '', '18000', ''],
+    ['Diwali ads', 'Gopal', '9440012345', 'Lost', '10/10/2026', '', 'Price too high', '40000', ''],
+    ['Brochure', 'Ravi', '9440099999', 'Open', '05/11/2026', '', '', '5000', 'Proposal sent'],
+    ['Odd', 'Hari', '9440088888', 'Won', '20/10/2026', '01/10/2026', '', '', ''],
+    ['Future', 'Mani', '9440077777', 'Maybe', '01/01/2031', '01/12/2026', '', '', ''],
+  ]
+  const check = I.checkDealImport(rows, { stages, team, now })
+  assert.deepEqual(check.errors, [])
+  assert.deepEqual(check.warnings.map((w) => w.slice(0, 6)), ['Row 6:', 'Row 7:', 'Row 7:', 'Row 7:'])
+  assert.match(check.warnings[0], /closed before it came in/)
+  assert.match(check.warnings[1], /read as still open/)
+  assert.match(check.warnings[2], /in the future/)
+  assert.match(check.warnings[3], /not Won or Lost, so it stays open/)
+  const [sep, oct, lost, open, odd, future] = check.deals
+  assert.equal(lost.closedAt, lost.createdAt, 'no Closed on: the day it came in')
+  assert.equal(open.stageId, S2)
+  assert.equal(odd.closedAt, odd.createdAt)
+  assert.equal(future.createdAt, null)
+  assert.equal(future.status, 'active')
+
+  const result = await IS.importDeals(actor, check.deals, { defaultStageId: S1 })
+  assert.equal(result.added, 6, 'the same deal name a month later is a new deal')
+  assert.equal(result.closed, 4)
+  const saved = db.tables.leads
+  assert.equal(saved[0].created_at, '2026-09-02T06:30:00.000Z')
+  assert.equal(saved[0].won_at, '2026-09-15T06:30:00.000Z')
+  assert.equal(saved[2].lost_at, '2026-10-10T06:30:00.000Z')
+  assert.equal(saved[2].won_lost_reason, 'Price too high')
+  assert.equal(saved[3].status, 'active')
+  assert.equal(saved[3].created_at, '2026-11-05T06:30:00.000Z')
+  const first = db.tables.lead_activities.filter((a) => a.lead_id === saved[0].id)
+  assert.deepEqual(first.map((a) => [a.activity_type, a.content, a.created_at]), [
+    ['creation', 'Deal imported from a spreadsheet, came in on 2 Sept 2026', '2026-09-02T06:30:00.000Z'],
+    ['status_change', 'Won', '2026-09-15T06:30:00.000Z'],
+  ].map(([t, c, at]) => [t, c.replace('Sept', new Date('2026-09-02T12:00:00+05:30').toLocaleDateString('en-IN', { month: 'short', timeZone: 'Asia/Kolkata' })), at]))
+
+  // Uploading it again adds nothing
+  assert.equal((await IS.importDeals(actor, check.deals, { defaultStageId: S1 })).added, 0)
 })

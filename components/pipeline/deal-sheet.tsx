@@ -14,6 +14,7 @@ import { SendTemplate } from './send-template'
 import { DealProducts } from './deal-products'
 import { DealTasks } from './deal-tasks'
 import { currencySymbol } from '@/lib/money'
+import { istDate } from '@/lib/salon/spoken'
 
 type Flash = (tone: 'success' | 'error', text: string) => void
 
@@ -58,6 +59,8 @@ export function DealSheet({ data, dealId, startClosing = null, onClose, onChange
   const [sendingTemplate, setSendingTemplate] = useState(false)
   const [reason, setReason] = useState('')
   const [reasonNote, setReasonNote] = useState('')
+  // The day it closed (blank = today): a deal won or lost before it was written down here
+  const [closedOn, setClosedOn] = useState('')
   const [activityType, setActivityType] = useState<ActivityType>('note')
   const [activityText, setActivityText] = useState('')
   const [showDetails, setShowDetails] = useState(false)
@@ -68,6 +71,7 @@ export function DealSheet({ data, dealId, startClosing = null, onClose, onChange
   const fillForm = (lead: Deal) => setForm({
     title: lead.title || '', value: lead.value == null ? '' : String(lead.value), priority: lead.priority || 'medium', source: lead.source || 'other',
     assigned_to: lead.assigned_to || '', expected_close_date: lead.expected_close_date || '', product_service: lead.product_service || '', description: lead.description || '',
+    came_in_on: lead.created_at ? istDate(lead.created_at) : '',
   })
 
   const load = useCallback(async () => {
@@ -152,8 +156,8 @@ export function DealSheet({ data, dealId, startClosing = null, onClose, onChange
     if (!closing) return
     const full = closing === 'lost' ? [reason, reasonNote.trim()].filter(Boolean).join(': ') : reasonNote.trim()
     if (closing === 'lost' && !reason) { flash('error', 'Choose why the deal was lost.'); return }
-    if (await change({ status: closing, reason: full }, closing === 'won' ? 'Marked as won. Well done!' : 'Marked as lost.', 'status')) {
-      setClosing(null); setReason(''); setReasonNote('')
+    if (await change({ status: closing, reason: full, ...(closedOn ? { closed_on: closedOn } : {}) }, closing === 'won' ? 'Marked as won. Well done!' : 'Marked as lost.', 'status')) {
+      setClosing(null); setReason(''); setReasonNote(''); setClosedOn('')
     }
   }
 
@@ -163,6 +167,7 @@ export function DealSheet({ data, dealId, startClosing = null, onClose, onChange
       expected_close_date: form.expected_close_date || null, product_service: form.product_service, description: form.description,
     }
     if (me.canAssign) body.assigned_to = form.assigned_to || null
+    if (deal && form.came_in_on && form.came_in_on !== istDate(deal.created_at)) body.came_in_on = form.came_in_on
     if (await change(body, 'Details saved.')) setShowDetails(false)
   }
 
@@ -261,6 +266,12 @@ export function DealSheet({ data, dealId, startClosing = null, onClose, onChange
                   <p className="text-[15px] font-bold text-[#0E1B3D] dark:text-white">{closing === 'won' ? 'Mark as won' : 'Why was it lost?'}</p>
                   {closing === 'lost' && <div className="flex flex-wrap gap-1.5">{LOST_REASONS.map((r) => <Chip key={r} selected={reason === r} onClick={() => setReason(r)}>{r}</Chip>)}</div>}
                   <input value={reasonNote} onChange={(e) => setReasonNote(e.target.value)} maxLength={200} placeholder={closing === 'won' ? 'A note, like "Paid advance" (optional)' : 'Anything to add (optional)'} className={input} />
+                  <label className="flex flex-wrap items-center gap-2">
+                    <span className="text-[14px] font-semibold text-[#0E1B3D] dark:text-white">{closing === 'won' ? 'Won on' : 'Lost on'}</span>
+                    <input type="date" value={closedOn} max={istDate()} min={istDate(deal.created_at)} onChange={(e) => setClosedOn(e.target.value)} aria-label={closing === 'won' ? 'Won on' : 'Lost on'}
+                      className="h-10 px-2.5 rounded-lg border border-[#d5ddeb] dark:border-slate-700 bg-white dark:bg-[#0b141a] text-[15px] text-[#0E1B3D] dark:text-white dark:[color-scheme:dark]" />
+                    <span className="text-[13px] text-[#6B7894]">{closedOn ? '' : 'Empty = today'}</span>
+                  </label>
                   <div className="flex flex-col-reverse sm:flex-row sm:justify-end gap-2">
                     <button type="button" onClick={() => setClosing(null)} className={secondaryButton}>Cancel</button>
                     <button type="button" onClick={close} disabled={busy === 'status' || (closing === 'lost' && !reason)} className={primaryButton}>{busy === 'status' && <Loader2 size={16} className="animate-spin" />}{closing === 'won' ? 'Mark as won' : 'Mark as lost'}</button>
@@ -340,6 +351,7 @@ export function DealSheet({ data, dealId, startClosing = null, onClose, onChange
                       {team.map((m) => <option key={m.id} value={m.id}>{m.full_name || m.email}</option>)}
                     </select>
                   </Field>
+                  <Field label="Came in on" hint="For deals from before"><input type="date" value={form.came_in_on} max={istDate()} min="2000-01-01" onChange={(e) => setForm({ ...form, came_in_on: e.target.value })} disabled={!canWrite} className={`${input} dark:[color-scheme:dark]`} /></Field>
                   <Field label="Expected close"><input type="date" value={form.expected_close_date} onChange={(e) => setForm({ ...form, expected_close_date: e.target.value })} disabled={!canWrite} className={`${input} dark:[color-scheme:dark]`} /></Field>
                   <Field label="Product or service"><input value={form.product_service} onChange={(e) => setForm({ ...form, product_service: e.target.value })} maxLength={120} disabled={!canWrite} className={input} /></Field>
                 </div>

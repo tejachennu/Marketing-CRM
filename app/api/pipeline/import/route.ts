@@ -22,7 +22,7 @@ export async function POST(request: NextRequest) {
     if (!check.deals.length) return NextResponse.json({ error: check.errors[0] || 'No deals could be read from the sheet.', errors: check.errors }, { status: 400 })
     const owner: OwnerChoice = body.owner === 'none' || body.owner === 'turn' ? body.owner : 'me'
     const result = await importDeals(actor, check.deals, { defaultStageId: typeof body.defaultStageId === 'string' ? body.defaultStageId : null, owner, fileName: typeof body.fileName === 'string' ? body.fileName : null })
-    return NextResponse.json({ success: true, added: result.added, skipped: result.skipped, errors: [...check.errors, ...result.problems], warnings: check.warnings.length })
+    return NextResponse.json({ success: true, added: result.added, closed: result.closed, skipped: result.skipped, errors: [...check.errors, ...result.problems], warnings: check.warnings.length })
   } catch (error) {
     return serverError('import', error)
   }

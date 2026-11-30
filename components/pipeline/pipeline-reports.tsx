@@ -7,6 +7,8 @@ import { AlarmClock, CalendarClock, IndianRupee, Loader2, Percent, Trophy, Walle
 import type { PipelineReport } from '@/lib/pipeline/rules'
 import type { DateRange } from '@/lib/salon/ranges'
 import { DateRangeFilter } from '../salon/date-range'
+import { MonthHistory } from './month-history'
+import type { MonthRow } from '@/lib/pipeline/history'
 import { api, card, StatTile } from '../salon/ui'
 import { money, selectInput, type PipelineData } from './shared'
 
@@ -36,6 +38,7 @@ export function PipelineReports({ data, range, onRangeChange }: { data: Pipeline
   const { orgId, team, currency, me } = data
   const [owner, setOwner] = useState('')
   const [report, setReport] = useState<PipelineReport | null>(null)
+  const [history, setHistory] = useState<MonthRow[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
 
@@ -45,7 +48,7 @@ export function PipelineReports({ data, range, onRangeChange }: { data: Pipeline
     const params = new URLSearchParams({ organizationId: orgId, preset: range.preset, from: range.from, to: range.to })
     if (owner) params.set('owner', owner)
     api(`/api/pipeline/report?${params}`)
-      .then((result) => { if (live) { setReport(result.report); setError('') } })
+      .then((result) => { if (live) { setReport(result.report); setHistory(result.history || []); setError('') } })
       .catch((err) => { if (live) setError(err.message) })
       .finally(() => { if (live) setLoading(false) })
     return () => { live = false }
@@ -80,6 +83,8 @@ export function PipelineReports({ data, range, onRangeChange }: { data: Pipeline
             <StatTile label="Days to close" value={report.averageDaysToClose == null ? '—' : report.averageDaysToClose} hint="Average, won deals" icon={<CalendarClock />} />
             <StatTile label="Follow-ups due" value={<span className={report.followUps.overdue ? 'text-[#b91c1c]' : ''}>{report.followUps.overdue + report.followUps.today}</span>} hint={`${report.followUps.overdue} overdue · ${report.followUps.today} today`} icon={<AlarmClock />} />
           </div>
+
+          <MonthHistory rows={history} currency={currency} />
 
           <div className="grid grid-cols-1 @4xl:grid-cols-2 gap-4">
             <section className={`${card} p-4 @xl:p-5`}>

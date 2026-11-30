@@ -3,8 +3,9 @@
 /** A new deal: find the customer by number or name (or add them), name the deal, and it is on the board. */
 
 import { useEffect, useRef, useState } from 'react'
-import { Loader2, Plus, Search, UserRound, X } from 'lucide-react'
-import { followUpPreset, PRIORITIES, PRIORITY_LABEL, SOURCES } from '@/lib/pipeline/rules'
+import { ChevronDown, History, Loader2, Plus, Search, UserRound, X } from 'lucide-react'
+import { followUpPreset, LOST_REASONS, PRIORITIES, PRIORITY_LABEL, SOURCES } from '@/lib/pipeline/rules'
+import { istDate } from '@/lib/salon/spoken'
 import { api, Chip, Field, input, Modal, primaryButton, secondaryButton } from '../salon/ui'
 import { PhoneField } from '../phone-field'
 import { currencySymbol } from '@/lib/money'
@@ -29,6 +30,10 @@ export function NewDeal({ data, stageId, onClose, onCreated, flash }: {
   const [newContact, setNewContact] = useState({ name: '', phone: '', company: '' })
   const [edited, setEdited] = useState({ name: false, phone: false })
   const [form, setForm] = useState({ title: '', value: '', stage: stageId || ordered[0]?.id || '', priority: 'medium', source: 'whatsapp', owner: me.id || '', follow: 'tomorrow' as string, product: '' })
+  // An old deal (from before): the day it came in, and where it is now (still open, won or lost on a day)
+  const [past, setPast] = useState({ open: false, cameIn: '', outcome: 'active' as 'active' | 'won' | 'lost', closedOn: '', reason: '' })
+  const today = istDate()
+  const closedNow = past.open && past.outcome !== 'active'
   const [error, setError] = useState<{ text: string; field?: string } | null>(null)
   const [saving, setSaving] = useState(false)
   const seq = useRef(0)
@@ -59,6 +64,8 @@ export function NewDeal({ data, stageId, onClose, onCreated, flash }: {
     const contact = picked ? null : { name: contactName, phone: contactPhone, company: newContact.company }
     if (!picked && !contact?.name && !contact?.phone) { setError({ text: 'Who is the deal with? Type their number or name.', field: 'contact' }); return }
     if (!form.title.trim()) { setError({ text: 'Give the deal a name, like "500 shirts for Mehta Exports".', field: 'title' }); return }
+    if (closedNow && past.outcome === 'lost' && !past.reason) { setError({ text: 'Choose why the deal was lost.', field: 'reason' }); return }
+    if (closedNow && past.cameIn && past.closedOn && past.closedOn < past.cameIn) { setError({ text: 'It cannot close before it came in.', field: 'closed_on' }); return }
     setSaving(true)
     try {
       const result = await api('/api/pipeline/leads', {
@@ -69,10 +76,11 @@ export function NewDeal({ data, stageId, onClose, onCreated, flash }: {
           title: form.title, value: form.value === '' ? null : form.value, pipeline_stage_id: form.stage || null, priority: form.priority, source: form.source,
           product_service: form.product || null,
           ...(me.canAssign ? { assigned_to: form.owner || null } : {}),
-          next_follow_up_at: form.follow === 'none' ? null : followUpPreset(form.follow as any),
+          next_follow_up_at: form.follow === 'none' || closedNow ? null : followUpPreset(form.follow as any),
+          ...(past.open && (past.cameIn || closedNow) ? { past: { came_in_on: past.cameIn || null, outcome: past.outcome, closed_on: closedNow ? past.closedOn || null : null, reason: past.outcome === 'lost' ? past.reason : null } } : {}),
         }),
       })
-      flash('success', 'Deal added.')
+      flash('success', closedNow ? `Old deal added as ${past.outcome === 'won' ? 'won' : 'lost'}. It shows in Reports and the List.` : 'Deal added.')
       onCreated(result.lead)
     } catch (err: any) {
       setError({ text: err.message })
@@ -159,12 +167,47 @@ export function NewDeal({ data, stageId, onClose, onCreated, flash }: {
         <Field label="Priority" group>
           <div className="flex flex-wrap gap-1.5">{PRIORITIES.map((p) => <Chip key={p} selected={form.priority === p} onClick={() => setForm({ ...form, priority: p })}>{PRIORITY_LABEL[p]}</Chip>)}</div>
         </Field>
-        <Field label="Follow up" group>
-          <div className="flex flex-wrap gap-1.5">
-            {FOLLOW_PRESETS.map((p) => <Chip key={p.id} selected={form.follow === p.id} onClick={() => setForm({ ...form, follow: p.id })}>{p.label}</Chip>)}
-            <Chip selected={form.follow === 'none'} onClick={() => setForm({ ...form, follow: 'none' })}>Not now</Chip>
-          </div>
-        </Field>
+        {/* A deal from before: its real dates, so the reports count it in the right month */}
+        <div className="rounded-2xl border border-[#e3e8f2] dark:border-slate-700">
+          <button type="button" onClick={() => setPast({ ...past, open: !past.open })} aria-expanded={past.open} className="w-full flex items-center gap-3 px-3.5 py-3 text-left cursor-pointer">
+            <History size={18} className="shrink-0 text-[#008069]" />
+            <span className="min-w-0 flex-1">
+              <span className="block text-[15px] font-bold text-[#0E1B3D] dark:text-white">An old deal?</span>
+              <span className="block text-[13px] text-[#6B7894]">Add the day it came in, and if it was already won or lost</span>
+            </span>
+            <ChevronDown size={18} className={`shrink-0 text-[#6B7894] transition-transform ${past.open ? 'rotate-180' : ''}`} />
+          </button>
+          {past.open && (
+            <div className="px-3.5 pb-3.5 pt-1 space-y-3 border-t border-[#eef1f6] dark:border-slate-800">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-2">
+                <Field label="Came in on"><input type="date" value={past.cameIn} max={today} min="2000-01-01" onChange={(e) => setPast({ ...past, cameIn: e.target.value })} className={`${input} dark:[color-scheme:dark] ${error?.field === 'came_in_on' ? 'border-[#b91c1c]' : ''}`} /></Field>
+                {closedNow && (
+                  <Field label={past.outcome === 'won' ? 'Won on' : 'Lost on'} hint="Empty = today">
+                    <input type="date" value={past.closedOn} max={today} min={past.cameIn || '2000-01-01'} onChange={(e) => setPast({ ...past, closedOn: e.target.value })} className={`${input} dark:[color-scheme:dark] ${error?.field === 'closed_on' ? 'border-[#b91c1c]' : ''}`} />
+                  </Field>
+                )}
+              </div>
+              <Field label="Where is it now?" group>
+                <div className="flex flex-wrap gap-1.5">
+                  {([['active', 'Still open'], ['won', 'Won'], ['lost', 'Lost']] as const).map(([id, label]) => <Chip key={id} selected={past.outcome === id} onClick={() => setPast({ ...past, outcome: id })}>{label}</Chip>)}
+                </div>
+              </Field>
+              {past.outcome === 'lost' && (
+                <Field label="Why was it lost?" group>
+                  <div className="flex flex-wrap gap-1.5">{LOST_REASONS.map((r) => <Chip key={r} selected={past.reason === r} onClick={() => setPast({ ...past, reason: r })}>{r}</Chip>)}</div>
+                </Field>
+              )}
+            </div>
+          )}
+        </div>
+        {!closedNow && (
+          <Field label="Follow up" group>
+            <div className="flex flex-wrap gap-1.5">
+              {FOLLOW_PRESETS.map((p) => <Chip key={p.id} selected={form.follow === p.id} onClick={() => setForm({ ...form, follow: p.id })}>{p.label}</Chip>)}
+              <Chip selected={form.follow === 'none'} onClick={() => setForm({ ...form, follow: 'none' })}>Not now</Chip>
+            </div>
+          </Field>
+        )}
         {error && <p role="alert" className="text-[14.5px] font-semibold text-[#b91c1c]">{error.text}</p>}
       </div>
     </Modal>

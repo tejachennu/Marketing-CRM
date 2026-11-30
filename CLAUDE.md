@@ -127,6 +127,29 @@ Email: `HOSTINGER_SMTP_*`, `SENDGRID_*`. Other: `NEXT_PUBLIC_APP_URL`, `CRON_SEC
 
 ## What has been built (recent history, newest first)
 
+- **Sales Pipeline: past deals with their real dates, and Month by month in Reports** (owner, 30 Nov 2026: "Add
+  historical data to the sales pipeline"; read as: bring in the business's old deals, won / lost, with the days they
+  came in and closed, so the reports count them in the right month; no made-up sample data).
+  - Rules `lib/pipeline/history.ts` (pure): `pastMoment` (a day → noon India time that day; today = now; nothing
+    after today or before 2000), `closedMoment` (blank = now; never before the day it came in), `cleanPastDeal`,
+    `niceDay`, `monthlyHistory` (every month back to the first deal, ≤60, quiet months kept; won / lost by the day they
+    closed, deals in by the day they came in; win rate).
+  - **Import** (`lib/pipeline/import.ts`, ≤2,000 rows now): new columns **Won or lost** (also "Status", "Result"; Won /
+    Lost / Open words, or a stage name), **Came in on**, **Closed on**, **Lost reason**; "status" no longer means Stage.
+    No Closed on = the day it came in; closed before it came in, future dates, a Closed on for an open deal = warnings.
+    Saving (`import-store.ts`) writes `created_at`, `won_at` / `lost_at`, the reason, and history lines on those days
+    ("…came in on 2 Sep", then "Won" / "Lost: reason"); the same customer and deal name on another day is another deal
+    (one a month for repeat buyers); old won / lost deals send no pop-up. The dialog shows "N from before, since …".
+    **CSV dates are read as typed** (`XLSX.read(..., { raw: true })`): before, the reader turned 02/09/2026 into 9 Feb.
+  - **By hand**: New deal → **An old deal?** (Came in on; Still open / Won / Lost; Won on / Lost on; why lost) →
+    `POST /api/pipeline/leads { past }` → `createLead(..., past)`. Deal sheet: **Won on / Lost on** date when closing
+    (`closed_on`), **Came in on** in Details (`came_in_on`); `updateLead` checks both (history "Won on 1 Nov", "Came in on
+    15 Oct (changed)"). `logActivity` takes an optional `at`.
+  - **Reports → Month by month** (`components/pipeline/month-history.tsx`, `/api/pipeline/report` returns `history`):
+    columns of won value or deals in, one series at a time, 12 / 24 months / All, the highest and the latest month
+    labelled, hover / focus readout, and a Table view. Tests `tests/pipeline-history.test.cjs`, more in
+    `tests/pipeline-import.test.cjs`. No new columns or lock.
+
 - **Sales Pipeline as an add-on, with products and quotes, tasks and reminders, and import** (owner, 30 Nov 2026: "sales
   pipeline ni improve chyiu and it need to be under plugin if enable only need to show"; picked "Add-on with any",
   "Keep Connectors", and Products and quotes, Tasks and reminders, Import deals).

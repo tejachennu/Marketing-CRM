@@ -31,7 +31,7 @@ export async function GET(request: NextRequest, { params }: Params) {
   }
 }
 
-// PATCH { organizationId, ...fields, status?, reason? }: change a deal, move it, give it to someone,
+// PATCH { organizationId, ...fields, status?, reason?, closed_on?, came_in_on? }: change a deal, move it, give it to someone,
 // set the follow-up, or mark it won / lost / on hold / reopened
 export async function PATCH(request: NextRequest, { params }: Params) {
   const { id } = await params
@@ -46,7 +46,12 @@ export async function PATCH(request: NextRequest, { params }: Params) {
     const current = await findLead(actor, id)
     if (!current) return NextResponse.json({ error: NOT_FOUND }, { status: 404 })
     const [stages, team] = await Promise.all([loadStages(db, organizationId, false), teamOf(db, organizationId)])
-    const result = await updateLead(actor, current, { ...parsed.value, status: body?.status as LeadStatus | undefined, reason: body?.reason ?? null },
+    const result = await updateLead(actor, current, {
+      ...parsed.value, status: body?.status as LeadStatus | undefined, reason: body?.reason ?? null,
+      // Real dates for deals from before: the day it closed (with Won / Lost) and the day it came in
+      closedOn: typeof body?.closed_on === 'string' ? body.closed_on : null,
+      cameInOn: typeof body?.came_in_on === 'string' ? body.came_in_on : undefined,
+    },
       new Map(stages.map((s: any) => [s.id, s.name])), new Map(team.map((u: any) => [u.id, u.full_name || u.email || 'Teammate'])))
     if (result.error) return NextResponse.json({ error: result.error, field: result.field }, { status: 400 })
     return NextResponse.json({ success: true, lead: result.lead })

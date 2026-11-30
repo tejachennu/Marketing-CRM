@@ -6,12 +6,16 @@
  *   and case. Each row needs a customer: a name or a phone number.
  * - Amounts can be written like "₹1,50,000", "1.5 lakh", "2 cr" or "75k". Dates like 05/12/2026 (day first), 2026-12-05,
  *   "5 Dec 2026", or an Excel date cell.
- * - Stage and owner are matched by name to the workspace's stages and team; Won / Lost in the stage column close the deal.
+ * - Stage and owner are matched by name to the workspace's stages and team; Won / Lost (in "Won or lost" or the stage
+ *   column) close the deal.
+ * - Past deals keep their real dates (owner, 30 Nov 2026: "add historical data"): "Came in on" and "Closed on", so the
+ *   reports count them in the right month. The same customer and deal name on two different days are two deals.
  */
 
 import { followUpMoment, PRIORITIES, realDate, SOURCES, type Priority } from './rules'
+import { pastMoment } from './history'
 
-export const MAX_DEAL_ROWS = 500
+export const MAX_DEAL_ROWS = 2000
 
 export const DEAL_COLUMNS = [
   { key: 'title', heading: 'Deal name', names: ['deal', 'deal name', 'title', 'lead', 'lead name', 'opportunity', 'requirement', 'subject', 'enquiry', 'inquiry'] },
@@ -20,7 +24,11 @@ export const DEAL_COLUMNS = [
   { key: 'email', heading: 'Email', names: ['email', 'email id', 'e-mail', 'mail'] },
   { key: 'company', heading: 'Company', names: ['company', 'company name', 'business', 'business name', 'firm', 'organisation', 'organization', 'shop'] },
   { key: 'value', heading: 'Value', names: ['value', 'amount', 'deal value', 'budget', 'price', 'expected value', 'deal amount', 'value (₹)', 'amount (₹)'] },
-  { key: 'stage', heading: 'Stage', names: ['stage', 'status', 'pipeline stage', 'deal stage'] },
+  { key: 'stage', heading: 'Stage', names: ['stage', 'pipeline stage', 'deal stage'] },
+  { key: 'outcome', heading: 'Won or lost', names: ['won or lost', 'won/lost', 'status', 'result', 'outcome', 'deal status'] },
+  { key: 'created', heading: 'Came in on', names: ['came in on', 'created', 'created on', 'created at', 'created date', 'date', 'lead date', 'enquiry date', 'inquiry date', 'added on', 'date added', 'received on'] },
+  { key: 'closed', heading: 'Closed on', names: ['closed on', 'closed date', 'date closed', 'closed', 'won on', 'lost on', 'won date', 'lost date', 'converted on'] },
+  { key: 'lost_reason', heading: 'Lost reason', names: ['lost reason', 'reason lost', 'why lost', 'loss reason', 'reason'] },
   { key: 'source', heading: 'Source', names: ['source', 'lead source', 'channel', 'came from'] },
   { key: 'priority', heading: 'Priority', names: ['priority', 'temperature', 'rating', 'hot/warm/cold', 'lead type'] },
   { key: 'owner', heading: 'Owner', names: ['owner', 'assigned to', 'salesperson', 'sales person', 'agent', 'assignee', 'handled by', 'executive'] },
@@ -49,6 +57,12 @@ export interface ImportedDeal {
   expected_close_date: string | null
   product_service: string | null
   notes: string | null
+  /** The day it came in (a past deal); null = now */
+  createdAt: string | null
+  /** The day it was won or lost; null = the day it came in, else now */
+  closedAt: string | null
+  /** Why it was lost (lost deals) */
+  reason: string | null
 }
 
 export interface DealImportCheck {
@@ -138,6 +152,10 @@ export function sheetDate(value: unknown): string | null {
   return m >= 1 && realDate(day) ? `${day}${clock}` : ''
 }
 
+const WON_WORDS = /^(closed[ -])?won$|^converted$|^success(ful)?$|^done$|^sold$|^yes$/
+const LOST_WORDS = /^(closed[ -])?lost$|^dropped$|^not interested$|^rejected$|^cancel+ed$|^no$|^dead$/
+const OPEN_WORDS = /^(open|active|in progress|pending|ongoing|new|follow ?up)$/
+
 const PRIORITY_WORDS: Record<string, Priority> = { hot: 'high', high: 'high', urgent: 'high', warm: 'medium', medium: 'medium', normal: 'medium', cold: 'low', low: 'low' }
 
 /** "Instagram" → social_media, "Walk in" → walk_in, "Facebook ad" → social_media; unknown words are kept as typed. */
@@ -209,13 +227,42 @@ export function checkDealImport(rows: unknown[][], context: ImportContext): Deal
 
     let stageId: string | null = null
     let status: ImportedDeal['status'] = 'active'
-    const stageText = squash(cell('stage'))
-    if (stageText) {
-      if (/^(closed )?won$|^converted$/.test(stageText)) status = 'won'
-      else if (/^(closed )?lost$|^dropped$|^not interested$/.test(stageText)) status = 'lost'
-      else if (stageByName.has(stageText)) stageId = stageByName.get(stageText)!
-      else warnings.push(`${where}: stage "${String(cell('stage')).trim()}" is not one of yours, so it goes to the stage you pick below.`)
+    for (const key of ['outcome', 'stage'] as const) {
+      const said = squash(cell(key))
+      if (!said) continue
+      if (WON_WORDS.test(said)) { if (status === 'active') status = 'won' }
+      else if (LOST_WORDS.test(said)) { if (status === 'active') status = 'lost' }
+      else if (stageByName.has(said)) { if (!stageId) stageId = stageByName.get(said)! }
+      else if (key === 'outcome' && OPEN_WORDS.test(said)) continue
+      else warnings.push(key === 'outcome'
+        ? `${where}: "${String(cell(key)).trim()}" was read as still open (use Won, Lost or Open).`
+        : `${where}: stage "${String(cell(key)).trim()}" is not one of yours, so it goes to the stage you pick below.`)
     }
+
+    // Past deals: the day it came in and the day it closed
+    let createdAt: string | null = null
+    const createdRaw = cell('created')
+    const createdDay = sheetDate(createdRaw)
+    if (createdDay === '') warnings.push(`${where}: the date "${String(createdRaw).trim()}" in Came in on could not be read, so today is used.`)
+    else if (createdDay) {
+      createdAt = pastMoment(createdDay, now)
+      if (!createdAt) warnings.push(`${where}: Came in on ${createdDay.slice(0, 10)} is in the future or before 2000, so today is used.`)
+    }
+    let closedAt: string | null = null
+    const closedRaw = cell('closed')
+    const closedDay = sheetDate(closedRaw)
+    if (closedDay === '') warnings.push(`${where}: the date "${String(closedRaw).trim()}" in Closed on could not be read.`)
+    else if (closedDay && status === 'active') warnings.push(`${where}: it has a Closed on date but is not Won or Lost, so it stays open.`)
+    else if (closedDay) {
+      closedAt = pastMoment(closedDay, now)
+      if (!closedAt) warnings.push(`${where}: Closed on ${closedDay.slice(0, 10)} is in the future or before 2000, so today is used.`)
+    }
+    if (status !== 'active' && !closedAt && createdAt) closedAt = createdAt
+    if (closedAt && createdAt && Date.parse(closedAt) < Date.parse(createdAt)) {
+      warnings.push(`${where}: it closed before it came in, so both are set to the day it came in.`)
+      closedAt = createdAt
+    }
+    const reason = status === 'lost' ? text(cell('lost_reason'), 200) || 'Not given' : null
 
     const priorityText = squash(cell('priority'))
     const priority = PRIORITY_WORDS[priorityText] || (PRIORITIES as readonly string[]).find((p) => p === priorityText) as Priority | undefined
@@ -250,19 +297,22 @@ export function checkDealImport(rows: unknown[][], context: ImportContext): Deal
       expected_close_date: closeDate ? closeDate.slice(0, 10) : null,
       product_service: product,
       notes: text(cell('notes'), 2000) || null,
+      createdAt, closedAt, reason,
     })
   }
   return { deals, errors, warnings, ignored }
 }
 
-/** The sample sheet (CSV) with every heading and three example rows. */
+/** The sample sheet (CSV) with every heading: two open deals, and a won and a lost one from before with their dates. */
 export function sampleDealsCsv(): string {
-  const head = DEAL_COLUMNS.map((c) => c.heading)
-  const rows = [
-    ['500 shirts order', 'Rahul Mehta', '9876543210', 'rahul@mehtaexports.in', 'Mehta Exports', '85000', 'New lead', 'Referral', 'Hot', '', '05/12/2026 11:00', '31/12/2026', 'Printed T-shirts', 'Wants a sample first'],
-    ['', 'Asha Rao', '+91 98123 45678', '', '', '1.5 lakh', 'Proposal sent', 'Instagram', 'Warm', '', '08/12/2026', '', 'Website + ads', ''],
-    ['Monthly social media', 'Kavya', '9000012345', '', 'Kavya Boutique', '18k', 'Won', 'WhatsApp', '', '', '', '', '', 'Paid advance'],
+  const examples: Partial<Record<DealColumn, string>>[] = [
+    { title: '500 shirts order', name: 'Rahul Mehta', phone: '9876543210', email: 'rahul@mehtaexports.in', company: 'Mehta Exports', value: '85000', stage: 'New lead', source: 'Referral', priority: 'Hot', follow_up: '05/12/2026 11:00', close_date: '31/12/2026', product: 'Printed T-shirts', notes: 'Wants a sample first' },
+    { name: 'Asha Rao', phone: '+91 98123 45678', value: '1.5 lakh', stage: 'Proposal sent', source: 'Instagram', priority: 'Warm', follow_up: '08/12/2026', product: 'Website + ads' },
+    { title: 'Monthly social media', name: 'Kavya', phone: '9000012345', company: 'Kavya Boutique', value: '18k', outcome: 'Won', created: '02/09/2026', closed: '15/09/2026', source: 'WhatsApp', notes: 'Paid advance' },
+    { title: 'Diwali ads', name: 'Gopal Rao', phone: '9440012345', value: '40000', outcome: 'Lost', created: '10/10/2026', closed: '20/10/2026', lost_reason: 'Price too high', source: 'Walk-in' },
   ]
   const esc = (v: string) => (/[",\n]/.test(v) ? `"${v.replace(/"/g, '""')}"` : v)
+  const head = DEAL_COLUMNS.map((c) => c.heading)
+  const rows = examples.map((row) => DEAL_COLUMNS.map((c) => row[c.key] || ''))
   return [head, ...rows].map((r) => r.map(esc).join(',')).join('\n') + '\n'
 }
