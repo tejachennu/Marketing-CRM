@@ -18,6 +18,7 @@ import { NewDeal } from './new-deal'
 import { PipelineBoard } from './pipeline-board'
 import { PipelineFollowUps } from './pipeline-followups'
 import { PipelineList } from './pipeline-list'
+import { ImportDeals } from './import-deals'
 import { PipelineReports } from './pipeline-reports'
 import { PipelineSetup } from './pipeline-setup'
 import { money, selectInput, type Deal, type PipelineData, type Stage } from './shared'
@@ -45,6 +46,7 @@ export function PipelineApp() {
   const [boardFilter, setBoardFilter] = useState({ q: '', owner: '', priority: '' })
   // Open tasks (mine, or everyone's for people who see every deal): the Follow-ups tab and its count
   const [tasks, setTasks] = useState<Task[]>([])
+  const [importing, setImporting] = useState(false)
 
   const orgId = workspace?.orgId
 
@@ -278,13 +280,14 @@ export function PipelineApp() {
             <PipelineBoard data={data} deals={boardDeals} truncated={truncated} onOpen={(id) => showDeal(id)} onMove={move} onClose={closeFromBoard} onNew={(stageId) => setCreating({ stageId })} />
           </>
         )}
-        {tab === 'list' && <PipelineList data={data} onOpen={(id) => showDeal(id)} refreshKey={refreshKey} />}
+        {tab === 'list' && <PipelineList data={data} onOpen={(id) => showDeal(id)} refreshKey={refreshKey} onImport={() => setImporting(true)} />}
         {tab === 'follow-ups' && <PipelineFollowUps data={data} deals={deals} tasks={tasks} onOpen={(id) => showDeal(id)} onUpdated={updated} onTaskChanged={taskChanged} flash={flash} />}
         {tab === 'reports' && <PipelineReports key={refreshKey} data={data} range={range} onRangeChange={setRange} />}
         {tab === 'setup' && me.canManage && <PipelineSetup orgId={data.orgId} flash={flash} onStagesChange={(stages: Stage[]) => setData({ ...data, stages })} />}
       </div>
 
       {openDeal && <DealSheet key={openDeal} data={data} dealId={openDeal} startClosing={closingAs} onClose={() => showDeal(null)} onChanged={updated} onDeleted={removed} onTasksChanged={() => orgId && loadTasks(orgId)} flash={flash} />}
+      {importing && <ImportDeals data={data} flash={flash} onClose={() => setImporting(false)} onDone={() => { if (orgId) { loadDeals(orgId).catch(() => {}); loadTasks(orgId) } setRefreshKey((k) => k + 1) }} />}
       {creating && (
         <NewDeal data={data} stageId={creating.stageId} onClose={() => setCreating(null)} flash={flash}
           onCreated={(deal) => { setCreating(null); updated(deal); showDeal(deal.id) }} />

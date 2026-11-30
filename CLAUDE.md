@@ -98,9 +98,12 @@ Email: `HOSTINGER_SMTP_*`, `SENDGRID_*`. Other: `NEXT_PUBLIC_APP_URL`, `CRON_SEC
   `createAutoSetup` + `runMigrationSql` (advisory lock per feature) with a `withXSchema(step)` wrapper
   that retries after a missing-column error. Locks used: salon 724519002, api_keys 724519010,
   pipeline 724519011, sign-up codes 724519012. When adding columns, follow this pattern and also add a `supabase/migrations/` file.
-- **Connectors**: E-commerce (`organizations.enable_commerce`) and Sales Pipeline (`organizations.enable_pipeline`)
-  are on unless switched off; Front Desk is in the `organizations.enabled_connectors` array. Admins switch
-  them in `/dashboard/connectors`.
+- **Connectors**: one **business app** at a time (Front Desk in `organizations.enabled_connectors`, or E-commerce,
+  `organizations.enable_commerce`, on unless switched off) plus the **Sales Pipeline add-on** (`ADD_ON_CONNECTORS` in
+  `lib/connectors.ts`): off until switched on (`'pipeline'` in `enabled_connectors`), works next to either business app,
+  and when off every pipeline menu, tab, "Make a deal" button, new-chat deal and reminder is hidden or stopped. Older
+  workspaces that used only the pipeline keep it. `activeConnectors` returns [business app, 'pipeline'?],
+  `mainConnector(active)` the business app. Admins switch them in `/dashboard/connectors`.
 - **Consular Helpdesk** (a special tenant: by name, or WhatsApp via Twilio) keeps its original setup:
   no Flow Builder, Commerce, Team, Billing, Connectors, Front Desk (`lib/workspace-modules.ts`). It keeps
   the Sales Pipeline.
@@ -123,6 +126,42 @@ Email: `HOSTINGER_SMTP_*`, `SENDGRID_*`. Other: `NEXT_PUBLIC_APP_URL`, `CRON_SEC
   front_desk read/write, leads read/write.
 
 ## What has been built (recent history, newest first)
+
+- **Sales Pipeline as an add-on, with products and quotes, tasks and reminders, and import** (owner, 30 Nov 2026: "sales
+  pipeline ni improve chyiu and it need to be under plugin if enable only need to show"; picked "Add-on with any",
+  "Keep Connectors", and Products and quotes, Tasks and reminders, Import deals).
+  - **Add-on**: see "Connectors" above. Connectors page has "Your business app" and "Add-ons" sections; the app's
+    More → Connectors the same. `pipelineAccess` refuses when it is off; the inbox / tickets hide Make a deal
+    (`/api/tickets` meta `pipeline`), `dealForNewChat` makes nothing, the welcome tour shows the pipeline slide only when
+    it is on (`/api/onboarding` `pipeline`).
+  - **Products on a deal** (`components/pipeline/deal-products.tsx`, `GET/PUT /api/pipeline/leads/[id]/products`): lines
+    with count, price, discount %, GST (`LINE_GST_RATES`), picked from shop products and Front Desk services
+    (`GET /api/pipeline/catalog`) or typed; "Prices include GST" (default, `leads.prices_include_gst`) or GST on top;
+    "Deal value = this total". Rules `lib/pipeline/extras-rules.ts` (pure: `cleanItems`, `lineAmounts`, `itemTotals`).
+  - **Quotes**: `POST …/products {action: 'quote'|'cancel_quote'}` → `lead_quotes` (Q-0001 per workspace, a snapshot of
+    business / customer / lines / totals, valid till, note, random link `token`). Public page **`/q/<token>`** (the bill
+    layout, `InvoiceDocument` now takes children and quote stamps) with Accept / Decline + message
+    (`components/quotes/quote-answer.tsx`, `POST /api/public/quote/[token]`, 20 answers an hour per address; `{seen:true}`
+    from the page notes "The customer opened quote …" once, link previews do not count). An answer goes in the deal's
+    history and a phone pop-up to the owner. Share: send in the WhatsApp chat (24-hour window), from my WhatsApp
+    (wa.me), copy link; withdraw.
+  - **Tasks** (`components/pipeline/deal-tasks.tsx`, `GET/POST/PATCH/DELETE /api/pipeline/tasks`): title, kind (Call,
+    WhatsApp, Meeting, Email, To do), due time (India time) and person (managers give to anyone, others to themselves);
+    tick done (history "Done · …"). On the deal sheet, and mixed into the **Follow-ups** tab by time ("Tasks with no
+    time" group); the Due count includes them. Staff see their own tasks, see-all people everyone's. The layout's
+    minute check also pops up "Task due now" (`?due=1`), only while the add-on is on. No phone push for tasks (no
+    scheduler).
+  - Tables `lead_items`, `lead_quotes`, `lead_tasks` (RLS on, server only) + `leads.prices_include_gst`: lock
+    **724519048**, migration `20261221_pipeline_products_tasks.sql`, `lib/pipeline/extras-store.ts`.
+  - **Import deals** (List tab → Import, `components/pipeline/import-deals.tsx`, `POST /api/pipeline/import`, ≤500 rows):
+    headings in plain words (`DEAL_COLUMNS` in `lib/pipeline/import.ts`: Customer name or Phone needed), amounts like
+    "1.5 lakh" / "75k", dates day-first or Excel date cells, stage / owner matched by name (Won / Lost close the deal),
+    unknown stage / owner = warnings (the screen's "no stage goes to" / "no owner goes to: Me, in turn, no one").
+    Saving (`lib/pipeline/import-store.ts`): customers by phone (or the same full name when there is no phone), a deal
+    already there (same customer and name, any status) skipped, saved 100 at a time, one pop-up per owner. Sample sheet.
+  - Tests `tests/pipeline-extras.test.cjs`, `tests/pipeline-import.test.cjs`; billing / pipeline tests follow the add-on.
+    App: connectors and tickets screens only (the app has no pipeline screens). **Not tried against the real database
+    yet. Next free lock: 724519049.**
 
 - **Welcome for new sign-ups: "Our team will set it up for you" + a feature tour** (owner, 30 Nov 2026: "for new users
   who signup ask them for connect sales they will contact you for the setup and for them explain about our project
@@ -1543,6 +1582,12 @@ Email: `HOSTINGER_SMTP_*`, `SENDGRID_*`. Other: `NEXT_PUBLIC_APP_URL`, `CRON_SEC
   redesign, WhatsApp commerce (catalog sync, cart, payments, AI shopping assistant), templates manager,
   flow builder, campaigns, landing page.
 
+**Deploy of 30 Nov 2026**: the owner said "Everything now"; `v4` was moved to `d930240` (tickets rebuild + design, the
+welcome). Vercel built it, but as a **Preview**, not Production (the production branch in Vercel may no longer be `v4`,
+or production deploys are promoted by hand): the owner has to press **Promote to Production** on that deployment in
+Vercel (or set Settings → Git → Production Branch to `v4`). The add-on, products / quotes, tasks and import are on the
+session branch only, not on `v4`.
+
 **Deployed**: production was updated on 25 Nov 2026 (owner: "deploy it to production") by moving `v4` from `40e522f`
 to the handoff branch `ccr-7a545d5a-4kbhlw` (fast-forward, 49 commits: ₹300 Starter and plan checks on the server, trial
 lock, account deletion, the security lock-down screen, sign-up with mobile number, Expenses and the monthly AI review,
@@ -1560,9 +1605,9 @@ Before that: 14 Nov 2026 (plans and billing, WAMA's number for Starter, the book
 
 - The inbox keeps WhatsApp's green look and the landing page still has green and gradients (to be redone with the
   new brand name).
-- Ideas not yet done: WhatsApp message to a deal straight from the pipeline with a template; a deal
-  created automatically from a new WhatsApp chat; the AI summary uses its older endpoint
-  (`/api/ai/summarize`) and could be moved into the pipeline API.
+- Ideas not yet done: the AI summary uses its older endpoint (`/api/ai/summarize`) and could be moved into the
+  pipeline API; a WhatsApp template that carries the quote link (for when the 24-hour window is closed); phone
+  pushes for due tasks (needs a scheduler); public API for products, quotes and tasks.
 
 ## Testing the UI locally without the real database
 
