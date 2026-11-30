@@ -21,7 +21,9 @@ import 'format.dart';
 /// Sample data that answers like the real server, so every screen can be tried and shown
 /// without an account. Changes made in the demo stay until the app is closed.
 class DemoBackend implements Backend {
-  DemoBackend({this.offline = false, this.billing = 'trial', this.staff = false, this.whatsapp = true, this.appointments = true}) {
+  DemoBackend({this.offline = false, this.billing = 'trial', this.staff = false, this.whatsapp = true, this.appointments = true, String? connector}) {
+    // Demo pictures of a shop (`?shop=1`): E-commerce is the business app instead of Front Desk
+    if (connector != null) _connectorOn = connector;
     _seed();
     _seedMore();
     // Settings take any value (a saved switch, a cleared field), as the server's row does
