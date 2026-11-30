@@ -64,7 +64,7 @@ Direct DB for auto-migrations: `POSTGRES_URL_NON_POOLING` / `POSTGRES_URL` / `DA
 WhatsApp/Meta: `WHATSAPP_*`, `META_APP_SECRET`, `META_SYSTEM_USER_TOKEN`, `NEXT_PUBLIC_META_*`.
 Twilio: `TWILIO_*`. AI: `OPENAI_API_KEY` (optional: without it the global key is the one the Super Admin saves on
 WAMA CRM's own workspace in Super Admin → Advanced, read by `platformAiKey` in `lib/ai-access.ts`), `AI_PRICE_MARKUP`, `AI_USD_INR_RATE`.
-Billing: `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, optional `RAZORPAY_PLAN_<STARTER|GROWTH|PRO_1|PRO_2|PRO_3>`, `META_PRICE_<UTILITY|…>_INR`.
+Billing: `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, optional `RAZORPAY_PLAN_<BUSINESS|GROWTH|CONTENT|PRO_1|PRO_2|PRO_3>`.
 Email: `HOSTINGER_SMTP_*`, `SENDGRID_*`. Other: `NEXT_PUBLIC_APP_URL`, `CRON_SECRET`, `SUPERADMIN_EMAILS`.
 
 ## Map of the code
@@ -126,6 +126,30 @@ Email: `HOSTINGER_SMTP_*`, `SENDGRID_*`. Other: `NEXT_PUBLIC_APP_URL`, `CRON_SEC
   front_desk read/write, leads read/write.
 
 ## What has been built (recent history, newest first)
+
+- **The ₹300 Starter plan is gone: every plan connects the business's own WhatsApp** (owner, 30 Nov 2026: "remove the
+  300 plan totally we only support the whatsapp connect").
+  - `lib/plans.ts`: no `starter` in `PlanId` / `PLANS`, no `Plan.whatsapp` field; `planIdOf('starter')` = **Business**
+    (`RETIRED_PLANS`), so a workspace still stored on Starter gets Business's limits and is asked to connect its WhatsApp
+    ("WhatsApp not connected" in Super Admin). Offered: Business, Growth, Growth + Content (+ Ads). Nothing in the
+    database was changed (no migration); `whatsapp_mode` is written as `own` on every plan change and read nowhere.
+  - **Deleted**: WAMA's shared number (`lib/shared-whatsapp.ts`, `/api/webhooks/wama-shared`, the platform webhook's
+    shared-number hand-off, `sendToCustomer`'s shared branch, `usesSharedNumber`, the store order confirmation from
+    WAMA's number, `/api/superadmin/shared-number` + its Setup panel) and the **message wallet** (`lib/message-wallet.ts`,
+    Billing card, top-ups `wallet: 'messages'` / `message_topup`, Super Admin "add message credit" and "use WAMA's
+    number", the `wallet_low` attention, and `RAZORPAY_PLAN_STARTER`, `META_PRICE_*` and `WAMA_SHARED_*` in `.env.example`). The tables
+    and columns (`shared_messages`, `message_balance`…) stay in the database, unused. Old message top-ups still show as
+    "Message wallet" in payment history.
+  - Pricing (no Starter card or wallet box; questions now say every plan uses your own number), home page line, Billing
+    FAQ, dashboard layout (no Starter home redirect or wallet banner), plan-gate / comments. Tests: billing and plan-gate
+    tests rewritten (a Starter row reads as Business; Super Admin can still switch `messaging` off); the shared-number
+    tests removed.
+  - App: welcome pages lose the "₹300 without WhatsApp" slide and Step 2 (the connector pick is the last page, with
+    "Both run on your own WhatsApp Business number…"); `finishOnboarding(connector)` no longer changes the plan; the
+    WhatsApp lock always says "Connect your WhatsApp"; More, Billing (no wallet card, new FAQ), plan cards, Front Desk
+    setup and demo data follow; plan-ended screen says "Plans from ₹999"; `release_starter_test.dart`, the demo
+    `?starter=1` mode and the `nowa` picture are gone.
+  - Owner to do in Vercel: `RAZORPAY_PLAN_STARTER` and any `WAMA_SHARED_*` / `META_PRICE_*` variables can be deleted.
 
 - **App: Team screen (people, roles, what they see, new work in turn) and a lighter Deals design** (owner, 30 Nov 2026:
   "improve the design and admin how assign leads to team and team management and improve design its heavy need simple

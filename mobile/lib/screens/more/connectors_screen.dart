@@ -85,7 +85,7 @@ class _ConnectorsScreenState extends State<ConnectorsScreen> {
 
   String _name(String key) => _connectors.firstWhere((c) => c.key == key, orElse: () => _Connector(key, key, '', const [], '')).name;
 
-  /// What the plan includes, in words: "Front Desk and E-commerce" (Starter has both, one at a time)
+  /// What the plan includes, in words: "Front Desk and E-commerce" (one at a time)
   String get _included {
     final names = [for (final c in _connectors) if (_only.contains(c.key)) c.name];
     if (names.length < 2) return names.isEmpty ? 'other connectors' : names.first;

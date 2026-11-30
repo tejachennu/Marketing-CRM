@@ -267,36 +267,6 @@ def shop():
 
 
 # ───────────────────────── Without WhatsApp (₹300) ─────────────────────────
-def nowa():
-    w, h = 360, 232
-    b = circle(180, 118, 108, L2) + circle(28, 200, 9, L) + circle(334, 24, 7, L)
-    b += sparkle(208, 18, 6) + sparkle(330, 120, 4, G2)
-    msg = rect(10, 10, 22, 22, 6, G) + shop_glyph(13, 13.5, 16, body=W, awning=B, window=G)
-    msg += text(38, 19, 'Booking confirmed', 7.6, 700) + text(38, 29, 'sent for you', 6.2, 400, M)
-    msg += rect(10, 38, 156, 30, 8, L) + text(16, 50, 'Hi Ravi, see you on Sat at 11 am.', 6.6, 400, N) + text(16, 61, 'Show this message at the counter.', 6.6, 400, T2)
-    msg += ticks(152, 58)
-    b += card(24, 18, 176, 78, 14, W, msg)
-    inv = text(12, 18, 'Invoice', 8, 700) + text(12, 28, 'INV/26-27/0042', 6, 400, M)
-    yy = 40
-    for wdt in (60, 48, 66):
-        inv += line(12, yy, wdt, 3.6) + line(86, yy, 22, 3.6)
-        yy += 10
-    inv += text(12, yy + 8, 'Total', 7.4, 700) + text(108, yy + 8, '₹2,360', 8.6, 700, N, 'end')
-    inv += rect(12, yy + 15, 96, 16, 8, L2) + text(60, yy + 26, 'Open bill link', 6.6, 700, G, 'middle')
-    b += receipt(48, 106, 120, 116, inv)
-    rep = text(12, 18, 'Sales this week', 7.4, 700) + text(12, 34, '₹48,200', 12, 700)
-    rep += rect(78, 24, 34, 13, 6.5, L) + text(95, 33, '+18%', 6.6, 700, G, 'middle')
-    bars = [22, 30, 18, 36, 28, 44, 52]
-    for i, bh in enumerate(bars):
-        rep += rect(14 + i * 14, 104 - bh, 9, bh, 3, G if i >= 5 else L)
-    rep += f'<line x1="10" y1="105" x2="114" y2="105" stroke="{LN}" stroke-width="1.5"/>'
-    b += card(212, 40, 124, 112, 14, W, rep)
-    b += circle(286, 190, 33, W, 'filter="url(#sh)"') + circle(286, 190, 28, G)
-    b += text(286, 192, '₹300', 13, 700, W, 'middle') + text(286, 202, 'a month', 6.2, 500, '#CFEDE6', 'middle')
-    return w, h, b
-
-
-# ───────────────────────── Our team: ads and social media ─────────────────────────
 def team():
     w, h = 120, 88
     b = circle(60, 46, 40, L2) + sparkle(104, 14, 5) + sparkle(14, 70, 3.5, G2)
@@ -432,7 +402,7 @@ def glyph(kind, cx, cy, s, c=W):
 
 
 
-ART = {'welcome': welcome, 'desk': desk, 'shop': shop, 'nowa': nowa, 'team': team, 'signup': signup, 'code': code, 'offline': offline}
+ART = {'welcome': welcome, 'desk': desk, 'shop': shop, 'team': team, 'signup': signup, 'code': code, 'offline': offline}
 
 if __name__ == '__main__':
     out = sys.argv[1]

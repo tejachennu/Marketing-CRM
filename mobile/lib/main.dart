@@ -84,7 +84,7 @@ Future<void> main() async {
 
   final Backend backend;
   if (AppConfig.demo) {
-    backend = DemoBackend(billing: preview['billing'] ?? 'trial', staff: preview['staff'] == '1', whatsapp: preview['nowa'] != '1', starter: preview['starter'] == '1', appointments: preview['walkin'] != '1');
+    backend = DemoBackend(billing: preview['billing'] ?? 'trial', staff: preview['staff'] == '1', whatsapp: preview['nowa'] != '1', appointments: preview['walkin'] != '1');
   } else {
     final config = await loadSignInConfig(store);
     if (config == null) {
@@ -227,9 +227,7 @@ class WamaApp extends StatelessWidget {
       'setup_call' => const SetupCallScreen(firstRun: true),
       'onboarding_desk' => const OnboardingScreen(startPage: 1),
       'onboarding_store' => const OnboardingScreen(startPage: 2),
-      'onboarding_nowa' => const OnboardingScreen(startPage: 3),
-      'onboarding_pick' => const OnboardingScreen(startPage: 4),
-      'onboarding_whatsapp' => const OnboardingScreen(startPage: 5),
+      'onboarding_pick' => const OnboardingScreen(startPage: 3),
       'video' => const ExplainerScreen(startId: 'grow', autoplay: false),
       'video_ads' => const ExplainerScreen(startId: 'ads', autoplay: false),
       'video_website' => const ExplainerScreen(startId: 'website', autoplay: false),

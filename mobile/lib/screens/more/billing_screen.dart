@@ -33,8 +33,8 @@ const _faq = [
     'On the free trial you can switch plans as often as you like, for free. While paying, an upgrade starts straight away and you pay only the difference for the days left in the month. A downgrade starts on your next bill date.',
   ),
   (
-    'What is the message wallet?',
-    "On Starter, WAMA's own WhatsApp number sends your booking confirmations and reminders. Each message is paid from the wallet at exactly Meta's price, with nothing added. A message that does not reach the customer is not charged.",
+    'Do I need my own WhatsApp number?',
+    'Yes. Every plan connects your own WhatsApp Business number, so customers see your business name and your team replies from one inbox. Meta charges its own small fee for template messages; we add nothing to it.',
   ),
   ('What happens when the trial ends?', 'If no plan is set up, the workspace pauses until you subscribe. Nothing is deleted: your chats, contacts, campaigns and settings are all kept.'),
   (
@@ -482,28 +482,6 @@ class _BillingScreenState extends State<BillingScreen> {
     }
   }
 
-  Future<void> _topupMessages(num value) async {
-    final app = AppScope.read(context);
-    setState(() {
-      _busy = 'messages';
-      _error = '';
-      _notice = '';
-    });
-    try {
-      final data = await app.ask('/api/billing/topup', {'amount': value, 'wallet': 'messages'});
-      final paid = await _checkout({'key': data['keyId'], 'order_id': data['orderId'], 'amount': data['amount'], 'currency': data['currency'], 'description': 'Message wallet'});
-      if (paid == null) return;
-      final confirmed = await _confirm(app, '/api/billing/topup', {...paid, 'wallet': 'messages'});
-      if (!mounted) return;
-      if (confirmed != null) setState(() => _notice = '${formatInr(value)} added to your message wallet.');
-      await _load();
-    } catch (e) {
-      if (mounted) setState(() => _error = '$e'.replaceFirst('Exception: ', ''));
-    } finally {
-      if (mounted) setState(() => _busy = null);
-    }
-  }
-
   Future<void> _topup(num value) async {
     final app = AppScope.read(context);
     setState(() {
@@ -584,7 +562,6 @@ class _BillingScreenState extends State<BillingScreen> {
     final plan = (b['plan'] as Map?) ?? const {};
     final plans = ((b['plans'] as List?) ?? const []).cast<Map>();
     final aiOn = ((b['allows'] as Map?) ?? const {})['ai_replies'] != false;
-    final showWallet = b['whatsappMode'] == 'shared' || (((b['messageBalance'] as num?) ?? 0) > 0);
     final pendingPlan = b['pendingPlan'] as Map?;
     final approveId = _awaitingApproval(b) ? pendingPlan!['id'] : null;
 
@@ -734,25 +711,6 @@ class _BillingScreenState extends State<BillingScreen> {
                   busy: _busy == '${p['id']}',
                   onChoose: AppConfig.store || !canPay || !paymentsOn || _busy != null ? null : () => _changePlan(p),
                 ),
-            ],
-            // Message wallet (WAMA's number sends the booking messages)
-            if (showWallet) ...[
-              const SectionLabel('Message wallet'),
-              MessageWalletCard(
-                balance: (b['messageBalance'] as num?) ?? 0,
-                price: ((b['messagePrices'] as Map?)?['utility'] as num?) ?? 0,
-                history: ((b['messages'] as List?) ?? const []).cast<Map>(),
-                options: ((b['messageTopupOptions'] as List?) ?? const []).cast<num>(),
-                busy: _busy != null,
-                onTopup: AppConfig.store || !canPay || !paymentsOn ? null : _topupMessages,
-                note: !canPay
-                    ? 'Your workspace admin can top up.'
-                    : AppConfig.store
-                    ? 'To top up, open Billing on the WAMA CRM website.'
-                    : !paymentsOn
-                    ? 'Online payments are not switched on yet. Please contact us.'
-                    : null,
-              ),
             ],
             // AI credit
             if (aiOn) const SectionLabel('AI credit'),

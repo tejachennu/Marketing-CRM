@@ -2,11 +2,11 @@ import 'package:flutter_test/flutter_test.dart';
 
 import 'release_helpers.dart';
 
-/// Right after sign-up: the two connectors with their own WhatsApp, the ₹300 plan without it, then the pick in two steps.
+/// Right after sign-up: the two connectors (both on the business's own WhatsApp), then the pick of one.
 void main() {
   final r = releaseApp(newSignup: true);
 
-  testWidgets('new account: slides, then pick E-commerce without WhatsApp (small phone)', (tester) async {
+  testWidgets('new account: slides, then pick E-commerce (small phone)', (tester) async {
     await useApp(tester, r.app, width: 320, height: 640, () async {
       expect(r.app.needsOnboarding, isTrue);
       // First: short videos on how we help, English on screen, the voice in English, Telugu or Hindi
@@ -22,19 +22,12 @@ void main() {
       await tapText(tester, 'Next');
       expect(find.text('E-commerce'), findsWidgets);
       await tapText(tester, 'Next');
-      expect(find.text('Both work without WhatsApp, at ₹300 a month'), findsOneWidget);
-      expect(await reach(tester, find.textContaining("from WAMA CRM's WhatsApp number")), findsOneWidget);
-      await tapText(tester, 'Next');
-      // Step 1 of 2: which connector, with who it is for
+      // The last page: which connector, with who it is for; no "without WhatsApp" choice any more
       expect(find.text('Pick what fits your business'), findsOneWidget);
       expect(await reach(tester, find.textContaining('Shops, boutiques', findRichText: true)), findsOneWidget);
       await tapText(tester, 'E-commerce');
-      await tapText(tester, 'Next: your WhatsApp');
-      // Step 2 of 2: with or without their own WhatsApp, what each includes
-      expect(find.text('How should WhatsApp messages go out?'), findsOneWidget);
-      expect(find.text('₹300 a month'), findsOneWidget);
-      expect(await reach(tester, find.text('No chat inbox, AI replies or campaigns')), findsOneWidget);
-      await tapText(tester, 'Without WhatsApp');
+      expect(await reach(tester, find.textContaining('your own WhatsApp Business number')), findsOneWidget);
+      expect(find.textContaining('₹300'), findsNothing);
       await tapText(tester, 'Start using the app');
       expect(r.app.needsOnboarding, isFalse);
       expect(r.app.storeOn, isTrue, reason: 'E-commerce is the connector in use');

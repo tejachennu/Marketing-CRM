@@ -168,14 +168,9 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
-  /// Picked on the last welcome page: the connector ('salon' or 'ecommerce') and with or without their own WhatsApp
-  /// (Business at ₹999, or Starter at ₹300 where WAMA CRM's number sends confirmations). The free trial carries on either way.
-  Future<void> finishOnboarding({required String connector, required bool ownWhatsApp}) async {
-    try {
-      await ask('/api/billing/change-plan', {'plan': ownWhatsApp ? 'business' : 'starter'});
-    } on ApiException catch (_) {
-      // No billing on this server (or exempt): the plan stays as it is
-    }
+  /// Picked on the last welcome page: the connector ('salon' or 'ecommerce'). Every plan uses the business's own
+  /// WhatsApp, so the plan picked at sign-up stays (the free trial carries on).
+  Future<void> finishOnboarding({required String connector}) async {
     await ask('/api/connectors', {'key': connector, 'enabled': true});
     await store.write('onboarding', {'pending': false, 'setupAsk': true});
     await load('me', '/api/mobile/me', force: true);
@@ -319,9 +314,6 @@ class AppState extends ChangeNotifier {
   /// The business's WhatsApp number is connected. Until it is, chats, campaigns, templates, tickets and the
   /// booking flow are locked (an older server that does not say counts as connected).
   bool get whatsappOn => me?['whatsapp']?['connected'] != false;
-
-  /// Starter sends bookings, bills and reminders through WAMA's own number (no own number needed for those).
-  bool get sharedWhatsApp => me?['whatsapp']?['mode'] == 'shared';
 
   // ── Free trial and plan ──
 
