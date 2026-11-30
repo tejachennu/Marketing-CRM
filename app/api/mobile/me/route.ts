@@ -44,6 +44,9 @@ export async function GET(request: NextRequest) {
       assign: can(user, 'records.assign'),
       billing: can(user, 'billing.manage'),
       settings: can(user, 'settings.manage'),
+      // The app's Team screen: managers set what agents see, admins add, remove and change roles
+      team: can(user, 'team.grant_access'),
+      teamManage: can(user, 'team.manage'),
     },
     connectors: { frontDesk: active.includes('salon'), ecommerce: active.includes('ecommerce'), pipeline: active.includes('pipeline') },
     frontDesk: { appointments: takesAppointments(deskSettings) },
