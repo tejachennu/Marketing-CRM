@@ -1,4 +1,5 @@
 import { ticketsFollowChat } from '@/lib/tickets/store'
+import { dealsFollowChat } from '@/lib/pipeline/team-moves'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { verifyOrgAccess } from '@/lib/api-auth-helper'
@@ -221,14 +222,16 @@ export async function PATCH(request: NextRequest) {
     if (changesAutoReply) patch.auto_reply_enabled = body.autoReply
     if (body?.read === true) patch.unread_count = 0
     let before: any = null
+    let giveTo: any = null
     if (changesAssignee) {
-      const { data: current } = await supabase.from('conversations').select('id, organization_id, assigned_to, contact:contacts(first_name, last_name, phone_number)').eq('id', conversationId).maybeSingle()
+      const { data: current } = await supabase.from('conversations').select('id, organization_id, assigned_to, contact_id, contact:contacts(first_name, last_name, phone_number)').eq('id', conversationId).maybeSingle()
       before = current
       if (body.assignedTo) {
         const { data: person } = await supabase.from('users').select('*').eq('id', body.assignedTo).eq('organization_id', current?.organization_id).maybeSingle()
         const role = String(person?.role || '').toLowerCase().replace(/[^a-z]/g, '')
         if (!person) return NextResponse.json({ error: 'That person is not in your team.' }, { status: 400 })
         if (role === 'viewer' || person.read_only === true) return NextResponse.json({ error: `${person.full_name || 'This person'} can only view, so they cannot reply to this chat.` }, { status: 400 })
+        giveTo = person
       }
       patch.assigned_to = body.assignedTo || null
     }
@@ -238,12 +241,17 @@ export async function PATCH(request: NextRequest) {
     if (changesAssignee && before?.organization_id && (before.assigned_to || null) !== (body.assignedTo || null)) {
       await ticketsFollowChat(supabase, before.organization_id, conversationId, before.assigned_to || null, body.assignedTo || null)
     }
+    // withDeal: the customer's open deals go with the chat (Sales Pipeline)
+    let dealsMoved = 0
+    if (changesAssignee && body?.withDeal === true && body.assignedTo && before?.contact_id) {
+      dealsMoved = await dealsFollowChat(supabase, before.organization_id, before.contact_id, body.assignedTo, access.user?.id || null, giveTo?.full_name || giveTo?.email).catch(() => 0)
+    }
     // A pop-up on the phone of the person who got the chat (not when they gave it to themselves)
     if (changesAssignee && body.assignedTo && before?.assigned_to !== body.assignedTo && body.assignedTo !== access.user?.id) {
       const who = [before?.contact?.first_name, before?.contact?.last_name].filter(Boolean).join(' ').trim() || before?.contact?.phone_number || 'A customer'
       await sendPush(supabase, { organizationId: before.organization_id, userIds: [body.assignedTo] }, { kind: 'message', title: 'A chat was given to you', body: who, open: `chat:${conversationId}`, tag: `assign:${conversationId}` }).catch(() => null)
     }
-    return NextResponse.json({ success: true, conversation: data })
+    return NextResponse.json({ success: true, conversation: data, dealsMoved })
   } catch (error: any) {
     console.error('[API] Update conversation error:', error)
     return NextResponse.json({ error: error?.message || 'The chat could not be updated' }, { status: 500 })
