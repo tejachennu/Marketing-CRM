@@ -4,6 +4,7 @@ import 'demo_billing.dart';
 import 'demo_commerce.dart';
 import 'demo_expenses.dart';
 import 'demo_pipeline.dart';
+import 'demo_team.dart';
 import 'demo_launch.dart';
 import 'demo_shop_extras.dart';
 import 'demo_templates.dart';
@@ -695,6 +696,7 @@ class DemoBackend implements Backend {
   final DemoLaunch _launch = DemoLaunch();
   final DemoExpenses _money = DemoExpenses();
   late final DemoPipeline _pipeline = DemoPipeline(chats: () => _conversations, staff: () => staff);
+  late final DemoTeam _team = DemoTeam(staff: () => staff);
   late final DemoFrontDesk _desk = DemoFrontDesk(setup: _setup, invoices: _invoices, contacts: _contacts, templates: _templates, id: _id);
   late final DemoAttendance _attendance = DemoAttendance(
     staff: () => [for (final s in (_setup['staff'] as List? ?? const [])) Map<String, dynamic>.from(s as Map)],
@@ -707,7 +709,7 @@ class DemoBackend implements Backend {
   Future<Map<String, dynamic>> get(String path, [Map<String, String>? query]) async {
     await _wait();
     _refuseWhenPaused('GET', path);
-    final desk = _pipeline.get(path, query) ?? _attendance.get(path, query) ?? _money.get(path, query) ?? _launch.get(path, query) ?? _store.get(path, query) ?? _shopMore.get(path, query) ?? _billing.get(path, query) ?? _tpl.get(path, query) ?? _desk.get(path, query) ?? _camp.get(path, query);
+    final desk = _team.get(path, query) ?? _pipeline.get(path, query) ?? _attendance.get(path, query) ?? _money.get(path, query) ?? _launch.get(path, query) ?? _store.get(path, query) ?? _shopMore.get(path, query) ?? _billing.get(path, query) ?? _tpl.get(path, query) ?? _desk.get(path, query) ?? _camp.get(path, query);
     // The website settings also say what its buttons need (as the server's GET /api/salon/website)
     if (desk != null && path == '/api/salon/website') {
       final settings = _setup['settings'] as Map;
@@ -726,7 +728,7 @@ class DemoBackend implements Backend {
         return {
           'user': {'id': 'u1', 'name': 'Teja', 'email': 'owner@glowsalon.in', 'role': 'Admin'},
           'organization': {'id': 'org-demo', 'name': 'Glow Salon', 'currency': _currency},
-          'can': {'write': true, 'manage': !staff, 'campaigns': !staff, 'seeAll': !staff, 'seeAllChats': !staff, 'seeAllLeads': !staff, 'assign': !staff, 'billing': !staff, 'settings': !staff},
+          'can': {'write': true, 'manage': !staff, 'campaigns': !staff, 'seeAll': !staff, 'seeAllChats': !staff, 'seeAllLeads': !staff, 'assign': !staff, 'billing': !staff, 'settings': !staff, 'team': !staff, 'teamManage': !staff},
           'connectors': {'frontDesk': _connectorOn == 'salon', 'ecommerce': _connectorOn == 'ecommerce', 'pipeline': _pipelineOn},
           'frontDesk': {'appointments': (_setup['settings'] as Map)['takes_appointments'] != false},
           'instagram': {'connected': true, 'username': 'glowstore', 'replyHours': 24},
@@ -895,7 +897,7 @@ class DemoBackend implements Backend {
       _connectorOn = body['enabled'] == true ? key : (_connectorOn == key ? null : _connectorOn);
       return {'success': true, 'switchedOff': off, ..._connectorsAnswer()};
     }
-    final desk = _pipeline.send(method, path, body) ?? _attendance.send(method, path, body) ?? _money.send(method, path, body) ?? _launch.send(method, path, body) ?? _store.send(method, path, body) ?? _shopMore.send(method, path, body) ?? _billing.send(method, path, body) ?? _tpl.send(method, path, body) ?? _desk.send(method, path, body) ?? _camp.send(method, path, body);
+    final desk = _team.send(method, path, body) ?? _pipeline.send(method, path, body) ?? _attendance.send(method, path, body) ?? _money.send(method, path, body) ?? _launch.send(method, path, body) ?? _store.send(method, path, body) ?? _shopMore.send(method, path, body) ?? _billing.send(method, path, body) ?? _tpl.send(method, path, body) ?? _desk.send(method, path, body) ?? _camp.send(method, path, body);
     if (desk != null) return desk;
     if (path.startsWith('/api/knowledge?id=')) {
       _articles.removeWhere((a) => a['id'] == Uri.parse(path).queryParameters['id']);

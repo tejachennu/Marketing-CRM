@@ -4,8 +4,6 @@ import 'grow_screen.dart';
 import '../onboarding/setup_call_screen.dart';
 
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
-import '../../config.dart';
 
 import '../../data/app_state.dart';
 import '../../data/format.dart';
@@ -32,6 +30,7 @@ import 'connectors_screen.dart';
 import 'currency_screen.dart';
 import 'delete_account_screen.dart';
 import 'expenses_screen.dart';
+import 'team_members_screen.dart';
 
 /// Account, workspace, templates and the sync status.
 class MoreScreen extends StatelessWidget {
@@ -245,16 +244,14 @@ class MoreScreen extends StatelessWidget {
                     }
                   },
                 ),
-                // Teammates are invited and managed on the website: opens it in the phone's browser
-                _Row(
-                  icon: Icons.language,
-                  title: 'Team members',
-                  subtitle: 'Invite and manage on the web',
-                  onTap: () async {
-                    final ok = await launchUrl(Uri.parse('${AppConfig.apiBase}/dashboard/team'), mode: LaunchMode.externalApplication).catchError((_) => false);
-                    if (!ok && context.mounted) toast(context, 'Open ${AppConfig.apiBase}/dashboard/team on a computer or phone browser.');
-                  },
-                ),
+                // The team: roles, what each person sees, add people, who gets new chats and deals (managers and admins)
+                if (app.can('team') || app.can('assign'))
+                  _Row(
+                    icon: Icons.manage_accounts_outlined,
+                    title: 'Team members',
+                    subtitle: 'Add people, roles, and who gets new chats and deals',
+                    onTap: () => open(const TeamMembersScreen()),
+                  ),
                 const _Gap(),
                 _Row(
                   icon: Icons.logout,

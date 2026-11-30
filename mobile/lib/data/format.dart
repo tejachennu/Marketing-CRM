@@ -118,8 +118,12 @@ String formatAgo(DateTime? at) {
 }
 
 /// "RK" for "Ravi Kumar". Whole letters, never half an emoji ("Ravi 🙏" is a WhatsApp name too), which would not draw.
+/// Brackets and marks in front of a word are skipped ("Kiran (accounts)" → "KA", not "K(").
 String initials(String name) {
-  final parts = name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+  final words = name.trim().split(RegExp(r'\s+')).where((p) => p.isNotEmpty).toList();
+  final lead = RegExp(r'^[^\p{L}\p{N}\p{So}]+', unicode: true);
+  final cleaned = [for (final w in words) w.replaceFirst(lead, '')].where((p) => p.isNotEmpty).toList();
+  final parts = cleaned.isEmpty ? words : cleaned;
   if (parts.isEmpty) return '?';
   String first(String part) => String.fromCharCode(part.runes.first);
   return (first(parts.first) + (parts.length > 1 ? first(parts.last) : '')).toUpperCase();

@@ -36,6 +36,7 @@ import 'package:wama_mobile/ui/theme.dart';
 import 'package:wama_mobile/screens/pipeline/deal_screen.dart';
 import 'package:wama_mobile/screens/pipeline/new_deal_screen.dart';
 import 'package:wama_mobile/screens/pipeline/pipeline_screen.dart';
+import 'package:wama_mobile/screens/more/team_members_screen.dart';
 
 
 void main() {
@@ -134,9 +135,14 @@ void main() {
     'deals_list': (() => const PipelineScreen(initialView: 1), const []),
     'deals_follow': (() => const PipelineScreen(initialView: 2), const []),
     'deals_team': (() => const PipelineScreen(initialView: 3), const []),
-    'deals_give_out': (() => const PipelineScreen(initialView: 3), const ['Give out']),
+    'deals_give_out': (() => const PipelineScreen(initialView: 3), const ['Share']),
+    'deals_person': (() => const PipelineScreen(initialView: 3), const ['Teja (you)']),
     'deal': (() => const DealScreen(dealId: 'd1'), const []),
     'deal_give': (() => const DealScreen(dealId: 'd1'), const ['Give to']),
+    'team_members': (() => const TeamMembersScreen(), const []),
+    'team_person': (() => const TeamMembersScreen(), const ['Ravi']),
+    'team_add': (() => const TeamMembersScreen(), const ['Add person']),
+    'team_share': (() => const TeamMembersScreen(), const ['New WhatsApp chats']),
     'deal_new': (() => const NewDealScreen(), const []),
     'deals_tab': (() => const HomeShell(tab: 3), const []),
     'store': (() => const StoreScreen(), const []),

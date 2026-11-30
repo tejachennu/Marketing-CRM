@@ -127,6 +127,39 @@ Email: `HOSTINGER_SMTP_*`, `SENDGRID_*`. Other: `NEXT_PUBLIC_APP_URL`, `CRON_SEC
 
 ## What has been built (recent history, newest first)
 
+- **App: Team screen (people, roles, what they see, new work in turn) and a lighter Deals design** (owner, 30 Nov 2026:
+  "improve the design and admin how assign leads to team and team management and improve design its heavy need simple
+  and unique design"; read as the app, after the previous entry's screenshots).
+  - **Team screen** `mobile/lib/screens/more/team_members_screen.dart` (More → **Team members**, also from Deals → Team;
+    replaces the old link to the website): overlapping faces + "5 people · room for N more · N not signed in yet", people
+    with role and one plain line of what they see ("Only the chats and deals given to them", "Invite sent · not signed in
+    yet"); tap a person → sheet: role (Admin / Manager / Agent / Viewer with what each does; admins only), for agents
+    **Chats they see** Only theirs / All chats, **Deals they see** Only theirs / All deals, **What they can do** Reply and
+    change / Only look (managers), Send the invite again, Remove (with a plain warning). **Add person** (name, email,
+    role → email to set a password). **New work goes to**: New WhatsApp chats / New deals → switch + tick people (in turn).
+    What each role can do. Same server as the web: `/api/teammates` GET/POST/PATCH/DELETE (`?userId=&organizationId=`),
+    `/api/team/auto-assign` GET/PUT. `/api/mobile/me` `can.team` (team.grant_access) and `can.teamManage` (team.manage);
+    an older server without them falls back to `assign` / `settings`. Rules in `mobile/lib/data/team_logic.dart` (the
+    server's `getTeamChangeError`, role aliases, `seesAllChats` / `seesAllLeads` with the older `see_all`, `shareLine`,
+    `shareEvenly`); demo `mobile/lib/data/demo_team.dart` (owner, manager, agent, an agent not signed in yet, a viewer).
+  - **Deals redesign** (`pipeline_screen.dart`, `pipeline_parts.dart`, `deal_screen.dart`): white pages, no tiles or pill
+    boxes; the open value in one line + "3 late · 1 due today"; **the team as a row of faces** (`PeopleStrip`: Everyone,
+    Me, each person, No one; open-deal count on each face, red dot when one is late, green ring on the picked one) instead
+    of owner chips; WhatsApp-style tabs pinned at the top (`TabsHeader`, Follow-ups count); stages and Open / Won / Lost as
+    soft word tabs (`WordTabs`); rows like a chat list (`DealRow`: name + green flame when hot, value, deal, a small
+    `StageMeter` of steps in the List, follow-up in words red / green, owner's face). Hold a deal → quick sheet (Give to,
+    Move, WhatsApp, Call, Pick several). **Share out evenly** (`pickShare`): tick people, whoever has the fewest gets the
+    next one (shown as "Has 2 · gets 1"), chats go too; used for picked deals, deals with no one ("Waiting for someone" →
+    Share) and a person's deals (person sheet: Late / Due today / Tasks / Won / Chats, See their deals, Give all to
+    someone, Share their deals). Team tab rows: open count, value, late / today / tasks / chats in one line, a thin bar of
+    how much each carries next to the busiest. Deal page: Chat / Call / Give tiles, green section names, the stage as a
+    line of steps you tap (names under them up to 5 stages), Won / Lost / On hold as plain buttons, the follow-up as one
+    line with Change (sheet), note kinds as word tabs. Follow-ups: one Done button per deal ("Not yet, move it to later"
+    inside). New deal is the round + button.
+  - `initials` (format.dart) skips brackets in front of a word ("Kiran (accounts)" → KA, was "K(").
+  - Tests `mobile/test/team_logic_test.dart`, `pipeline_screens_test.dart` (team screen + flows), screenshots
+    `deals_person`, `team_members`, `team_person`, `team_add`, `team_share`. No new columns or locks.
+
 - **App: Sales Pipeline in the app, built around the team: who has which deal and chat** (owner, 30 Nov 2026: "mobile
   app lo kuda sales pipeline manchi strong ga vundali in the sense of team members chat assigning").
   - Server: `lib/pipeline/team-moves.ts`: `chatsFollowDeal` (the customer's chats, and their open tickets, go to the deal's
@@ -1636,7 +1669,7 @@ Email: `HOSTINGER_SMTP_*`, `SENDGRID_*`. Other: `NEXT_PUBLIC_APP_URL`, `CRON_SEC
 welcome). Vercel built it, but as a **Preview**, not Production (the production branch in Vercel may no longer be `v4`,
 or production deploys are promoted by hand): the owner has to press **Promote to Production** on that deployment in
 Vercel (or set Settings → Git → Production Branch to `v4`). The add-on, products / quotes, tasks, import, past deals
-and the app's Sales Pipeline (with its team routes) are on the session branch only, not on `v4`.
+the app's Sales Pipeline (with its team routes) and the app's Team screen are on the session branch only, not on `v4`.
 
 **Deployed**: production was updated on 25 Nov 2026 (owner: "deploy it to production") by moving `v4` from `40e522f`
 to the handoff branch `ccr-7a545d5a-4kbhlw` (fast-forward, 49 commits: ₹300 Starter and plan checks on the server, trial

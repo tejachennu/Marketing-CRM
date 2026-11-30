@@ -2,16 +2,19 @@ import 'package:flutter/material.dart';
 
 import '../../data/app_state.dart';
 import '../../data/pipeline_logic.dart';
+import '../../data/team_logic.dart' show firstName;
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
+import '../more/team_members_screen.dart';
 import 'deal_screen.dart';
 import 'new_deal_screen.dart';
 import 'pipeline_parts.dart';
 
-/// The Sales Pipeline in the app (owner, 30 Nov 2026: "mobile app lo kuda sales pipeline manchi strong ga vundali in the
-/// sense of team members chat assigning"): Board (by stage), List (search, pick many and give them to someone),
-/// Follow-ups (deals and tasks due, done in a tap) and Team (each person's deals, follow-ups due, wins and chats; give a
-/// person's deals to someone else; give out deals nobody has). Deals given to someone take the customer's chat along.
+/// The Sales Pipeline in the app. Simple on purpose (owner, 30 Nov 2026: "its heavy need simple and unique design";
+/// before that: "team members chat assigning"): the open value in one line, the team as a row of faces (tap one to
+/// see their deals), WhatsApp-style tabs, and plain rows.
+/// Board (by stage), List (search, pick several to give or share out), Follow-ups (what is due, done in a tap) and
+/// Team (who has what, deals nobody has, share them out evenly). Deals given to someone take the customer's chat along.
 class PipelineScreen extends StatefulWidget {
   const PipelineScreen({super.key, this.asTab = false, this.initialView = 0});
   final bool asTab;
@@ -67,6 +70,16 @@ class _PipelineScreenState extends State<PipelineScreen> {
   List<Map<String, dynamic>> _deals(AppState app) => [for (final d in (app.cached('pipeline_deals')?['leads'] as List? ?? const [])) Map<String, dynamic>.from(d as Map)];
   List<Map<String, dynamic>> _tasks(AppState app) => [for (final t in (app.cached('pipeline_tasks')?['tasks'] as List? ?? const [])) Map<String, dynamic>.from(t as Map)];
 
+  /// Open deals each person has now (for "Has 3" in the pickers).
+  Map<String, int> _load(AppState app) {
+    final counts = <String, int>{};
+    for (final d in _deals(app)) {
+      final id = '${d['assigned_to'] ?? ''}';
+      if (id.isNotEmpty) counts[id] = (counts[id] ?? 0) + 1;
+    }
+    return counts;
+  }
+
   Future<void> _loadList({bool more = false}) async {
     final app = AppScope.read(context);
     final ask = ++_listAsk;
@@ -113,6 +126,11 @@ class _PipelineScreenState extends State<PipelineScreen> {
     if (view == 3) _loadTeam();
   }
 
+  void _pickOwner(String id) {
+    setState(() => _owner = id);
+    if (_view == 1) _loadList();
+  }
+
   Future<void> _open(Map<String, dynamic> deal) async {
     await Navigator.push(context, MaterialPageRoute(builder: (_) => DealScreen(dealId: '${deal['id']}', preview: deal)));
     if (mounted) _refresh();
@@ -126,25 +144,35 @@ class _PipelineScreenState extends State<PipelineScreen> {
     }
   }
 
-  /// Give deals to someone (with their chats when asked). [ids] at most 200.
+  /// Send deals to people: {person id (or '' for nobody) → deal ids}, 200 at a time. Returns (deals moved, chats moved).
+  Future<(int, int)> _assign(Map<String, List<String>> plan, bool withChat) async {
+    final app = AppScope.read(context);
+    var moved = 0, chats = 0;
+    for (final entry in plan.entries) {
+      for (var i = 0; i < entry.value.length; i += 200) {
+        final ids = entry.value.sublist(i, (i + 200).clamp(0, entry.value.length));
+        final data = await app.ask('/api/pipeline/leads/assign', {'ids': ids, 'assignedTo': entry.key.isEmpty ? null : entry.key, 'withChat': withChat});
+        moved += (data['moved'] as num?)?.toInt() ?? 0;
+        chats += (data['chats'] as num?)?.toInt() ?? 0;
+      }
+    }
+    return (moved, chats);
+  }
+
+  String _chatsWord(int n) => n == 0 ? '' : ', with ${n == 1 ? 'the chat' : '$n chats'}';
+
+  /// Give deals to one person (with their chats when asked).
   Future<void> _give(List<String> ids, {String title = 'Give to', Set<String> leaveOut = const {}}) async {
     if (ids.isEmpty) return toast(context, 'No deals to give.');
     final app = AppScope.read(context);
     final boot = PipelineBoot.of(app);
-    final counts = <String, int>{};
-    for (final d in _deals(app)) {
-      final id = '${d['assigned_to'] ?? ''}';
-      if (id.isNotEmpty) counts[id] = (counts[id] ?? 0) + 1;
-    }
-    final choice = await pickPerson(context, boot: boot, title: title, current: '', leaveOut: leaveOut, openDeals: counts);
+    final choice = await pickPerson(context, boot: boot, title: title, current: '', leaveOut: leaveOut, openDeals: _load(app));
     if (choice == null || !mounted) return;
     try {
-      final data = await app.ask('/api/pipeline/leads/assign', {'ids': ids.take(200).toList(), 'assignedTo': choice.to, 'withChat': choice.withChat});
+      final (moved, chats) = await _assign({choice.to ?? '': ids}, choice.withChat);
       if (!mounted) return;
-      final moved = (data['moved'] as num?)?.toInt() ?? 0;
-      final chats = (data['chats'] as num?)?.toInt() ?? 0;
-      final name = choice.to == null ? 'nobody' : boot.who(choice.to);
-      toast(context, moved == 0 && chats == 0 ? 'Nothing changed: they were already with $name.' : '${moved == 1 ? '1 deal' : '$moved deals'} given to $name${chats > 0 ? ', with ${chats == 1 ? 'the chat' : '$chats chats'}' : ''}.');
+      final name = choice.to == null ? 'no one' : firstName(boot.who(choice.to));
+      toast(context, moved == 0 && chats == 0 ? 'Nothing changed: they were already with $name.' : '${dealsLabelShort(moved)} given to $name${_chatsWord(chats)}.');
       setState(() => _picked = null);
       await _refresh();
     } catch (e) {
@@ -152,46 +180,96 @@ class _PipelineScreenState extends State<PipelineScreen> {
     }
   }
 
-  // ── Follow-ups: done / snooze / tick ──
+  /// Share deals between the people ticked: whoever has the fewest gets the next one.
+  Future<void> _share(List<String> ids, {String? title, Set<String> leaveOut = const {}}) async {
+    if (ids.isEmpty) return toast(context, 'No deals to share.');
+    final app = AppScope.read(context);
+    final boot = PipelineBoot.of(app);
+    final result = await pickShare(context, boot: boot, ids: ids, load: _load(app), title: title, leaveOut: leaveOut);
+    if (result == null || !mounted) return;
+    try {
+      final (moved, chats) = await _assign(result.plan, result.withChat);
+      if (!mounted) return;
+      final names = [for (final id in result.plan.keys) firstName(boot.who(id))];
+      final who = names.length == 1 ? names.first : '${names.take(names.length - 1).join(', ')} and ${names.last}';
+      toast(context, '${dealsLabelShort(moved)} shared: $who${_chatsWord(chats)}.');
+      setState(() => _picked = null);
+      await _refresh();
+    } catch (e) {
+      if (mounted) toast(context, '$e');
+    }
+  }
+
+  /// Press and hold a deal.
+  Future<void> _actions(Map<String, dynamic> deal, PipelineBoot boot) async {
+    final what = await dealActions(context, boot: boot, deal: deal, canPick: boot.canAssign && _view == 1);
+    if (what == null || !mounted) return;
+    final app = AppScope.read(context);
+    switch (what) {
+      case 'give':
+        await _give(['${deal['id']}'], title: 'Give ${dealCustomer(deal)} to');
+      case 'move':
+        final to = await pickStage(context, boot, deal['pipeline_stage_id']);
+        if (to == null || to == deal['pipeline_stage_id'] || !mounted) return;
+        try {
+          await app.ask('/api/pipeline/leads/${deal['id']}', {'pipeline_stage_id': to}, method: 'PATCH');
+          if (mounted) toast(context, 'Moved to ${boot.stageName(to)}.');
+          await _refresh();
+        } catch (e) {
+          if (mounted) toast(context, '$e');
+        }
+      case 'chat':
+        await openCustomerChat(context, app, deal, null);
+      case 'call':
+        await callCustomer(context, dealPhone(deal));
+      case 'pick':
+        setState(() => _picked = {'${deal['id']}'});
+    }
+  }
+
+  // ── Follow-ups: done (with the next one) or moved ──
 
   Future<void> _done(Map<String, dynamic> deal) async {
     final note = TextEditingController();
     var next = '3days';
-    final go = await showModalBottomSheet<bool>(
+    final go = await showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
       builder: (sheet) => StatefulBuilder(
         builder: (sheet, setSheet) => Padding(
           padding: EdgeInsets.fromLTRB(20, 0, 20, 16 + MediaQuery.viewInsetsOf(sheet).bottom),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text('Followed up with ${dealCustomer(deal)}', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
-              const SizedBox(height: 12),
-              TextField(controller: note, maxLength: 500, minLines: 1, maxLines: 3, decoration: const InputDecoration(labelText: 'What happened? (not a must)')),
-              const SizedBox(height: 4),
-              const Text('Next follow-up', style: TextStyle(fontWeight: FontWeight.w600)),
-              const SizedBox(height: 6),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  for (final (id, label) in [...followPresets.where((p) => p.$1 != 'today'), ('none', 'No more')])
-                    ChoiceChip(label: Text(label), selected: next == id, onSelected: (_) => setSheet(() => next = id)),
-                ],
-              ),
-              const SizedBox(height: 16),
-              FilledButton(onPressed: () => Navigator.pop(sheet, true), child: const Text('Save')),
-            ],
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Text('Followed up with ${dealCustomer(deal)}?', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+                const SizedBox(height: 12),
+                TextField(controller: note, maxLength: 500, minLines: 1, maxLines: 3, decoration: const InputDecoration(labelText: 'What happened? (not a must)')),
+                const Text('Next follow-up', style: TextStyle(fontWeight: FontWeight.w600)),
+                const SizedBox(height: 6),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    for (final (id, label) in [...followPresets.where((p) => p.$1 != 'today'), ('none', 'No more')])
+                      ChoiceChip(label: Text(label), selected: next == id, onSelected: (_) => setSheet(() => next = id)),
+                  ],
+                ),
+                const SizedBox(height: 16),
+                FilledButton(onPressed: () => Navigator.pop(sheet, 'save'), child: const Text('Done')),
+                TextButton(onPressed: () => Navigator.pop(sheet, 'move'), child: const Text('Not yet, move it to later')),
+              ],
+            ),
           ),
         ),
       ),
     );
     final text = note.text.trim();
     note.dispose();
-    if (go != true || !mounted) return;
+    if (go == 'move' && mounted) return _snooze(deal);
+    if (go != 'save' || !mounted) return;
     final app = AppScope.read(context);
     try {
       await app.ask('/api/pipeline/leads/${deal['id']}/activities', {
@@ -253,103 +331,76 @@ class _PipelineScreenState extends State<PipelineScreen> {
     final now = DateTime.now();
     final due = dueCount(deals, myTasks, now);
     final overdue = deals.where((d) => followUpState(d['next_follow_up_at'] as String?, now) == 'overdue').length;
+    final today = due - overdue;
     final openValue = deals.fold<num>(0, (sum, d) => sum + dealValue(d));
     final loading = app.isLoading('pipeline_deals');
     final picking = _picked != null;
 
-    Widget tile(String label, String value, String hint, IconData icon, VoidCallback onTap, {bool alert = false}) => Expanded(
-      child: Material(
-        color: Colors.white,
-        borderRadius: BorderRadius.circular(14),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(14),
-          onTap: onTap,
-          child: Container(
-            padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-            decoration: BoxDecoration(borderRadius: BorderRadius.circular(14), border: Border.all(color: alert ? const Color(0xFFF3C7C7) : Brand.line)),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(children: [Icon(icon, size: 14, color: Brand.muted), const SizedBox(width: 4), Flexible(child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, color: Brand.muted, fontWeight: FontWeight.w600)))]),
-                const SizedBox(height: 2),
-                FittedBox(fit: BoxFit.scaleDown, alignment: Alignment.centerLeft, child: Text(value, style: TextStyle(fontSize: 19, fontWeight: FontWeight.w700, color: alert ? Brand.red : Brand.text))),
-                Text(hint, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12, color: Brand.faint)),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-
-    final ownerChips = boot.seeAll && _view != 3
-        ? FilterChips(
-            padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
-            children: [
-              for (final (id, label) in [('', 'Everyone'), ('me', 'Mine'), ('none', 'No owner'), for (final m in boot.team.where((m) => m['id'] != boot.me)) ('${m['id']}', '${m['full_name'] ?? m['email']}')])
-                ChoiceChip(
-                  label: Text(label),
-                  avatar: id.isEmpty || id == 'none' || id == 'me' ? null : Avatar(label, size: 18),
-                  selected: _owner == id,
-                  onSelected: (_) {
-                    setState(() => _owner = id);
-                    if (_view == 1) _loadList();
-                  },
-                ),
-            ],
-          )
-        : const SizedBox.shrink();
-
     return Scaffold(
-      backgroundColor: Brand.page,
+      backgroundColor: Colors.white,
       appBar: AppBar(
-        automaticallyImplyLeading: !widget.asTab,
+        automaticallyImplyLeading: !widget.asTab && !picking,
         title: Text(picking ? '${_picked!.length} picked' : 'Deals'),
         leading: picking ? IconButton(onPressed: () => setState(() => _picked = null), icon: const Icon(Icons.close), tooltip: 'Stop picking') : null,
         actions: [
-          if (picking && boot.canAssign)
-            TextButton.icon(
-              onPressed: _picked!.isEmpty ? null : () => _give(_picked!.toList()),
-              icon: const Icon(Icons.person_add_alt),
-              label: const Text('Give to'),
-            ),
+          if (picking && boot.canAssign) ...[
+            IconButton(tooltip: 'Give to one person', onPressed: _picked!.isEmpty ? null : () => _give(_picked!.toList()), icon: const Icon(Icons.person_add_alt)),
+            IconButton(tooltip: 'Share between people', onPressed: _picked!.isEmpty ? null : () => _share(_picked!.toList()), icon: const Icon(Icons.call_split)),
+          ],
+          if (!picking && boot.canAssign && _view == 1)
+            IconButton(tooltip: 'Pick several', onPressed: () => setState(() => _picked = <String>{}), icon: const Icon(Icons.checklist)),
           if (!picking) IconButton(onPressed: _refresh, icon: const Icon(Icons.refresh), tooltip: 'Bring up to date'),
         ],
       ),
       floatingActionButton: boot.canWrite && !picking
-          ? FloatingActionButton.extended(onPressed: _newDeal, icon: const Icon(Icons.add), label: const Text('New deal'))
+          ? FloatingActionButton(onPressed: _newDeal, tooltip: 'New deal', child: const Icon(Icons.add))
           : null,
       body: RefreshIndicator(
         onRefresh: _refresh,
         child: CustomScrollView(
           slivers: [
+            // The open value in one line, what is due under it
             SliverToBoxAdapter(
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-                child: Row(
+                padding: const EdgeInsets.fromLTRB(16, 4, 16, 6),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    tile('Open', dealMoney(openValue, short: true), '${deals.length} deal${deals.length == 1 ? '' : 's'}', Icons.account_balance_wallet_outlined, () => _go(1)),
-                    const SizedBox(width: 8),
-                    tile('Due', '$due', overdue > 0 ? '$overdue overdue' : 'today', Icons.alarm, () => _go(2), alert: overdue > 0),
-                    const SizedBox(width: 8),
-                    tile('Team', '${boot.team.length}', boot.seeAll ? 'who has what' : 'your work', Icons.groups_outlined, () => _go(3)),
+                    Text.rich(
+                      TextSpan(
+                        children: [
+                          TextSpan(text: dealMoney(openValue, short: true), style: const TextStyle(fontSize: 28, fontWeight: FontWeight.w700, color: Brand.text)),
+                          TextSpan(text: '  open in ${deals.length == 1 ? '1 deal' : '${deals.length} deals'}', style: const TextStyle(fontSize: 14.5, color: Brand.muted)),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    InkWell(
+                      onTap: () => _go(2),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 2),
+                        child: Text.rich(
+                          TextSpan(
+                            style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                            children: [
+                              if (overdue > 0) TextSpan(text: '$overdue late', style: const TextStyle(color: Brand.red)),
+                              if (overdue > 0 && today > 0) const TextSpan(text: '  ·  ', style: TextStyle(color: Brand.faint)),
+                              if (today > 0) TextSpan(text: '$today due today', style: const TextStyle(color: Brand.blue)),
+                              if (due == 0) const TextSpan(text: 'Nothing due today', style: TextStyle(color: Brand.muted, fontWeight: FontWeight.w500)),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ),
                   ],
                 ),
               ),
             ),
-            SliverToBoxAdapter(
-              child: FilterChips(
-                children: [
-                  for (final (i, label, icon) in [(0, 'Board', Icons.view_kanban_outlined), (1, 'List', Icons.list), (2, 'Follow-ups', Icons.alarm), (3, 'Team', Icons.groups_outlined)])
-                    ChoiceChip(
-                      avatar: Icon(icon, size: 16),
-                      label: Text(i == 2 && due > 0 ? '$label · $due' : label),
-                      selected: _view == i,
-                      onSelected: (_) => _go(i),
-                    ),
-                ],
-              ),
+            if (boot.seeAll && _view != 3) SliverToBoxAdapter(child: PeopleStrip(boot: boot, deals: all, selected: _owner, onSelect: _pickOwner)),
+            SliverPersistentHeader(
+              pinned: true,
+              delegate: TabsHeader(labels: const ['Board', 'List', 'Follow-ups', 'Team'], picked: _view, onPick: _go, badges: {2: due}),
             ),
-            SliverToBoxAdapter(child: ownerChips),
             if (loading && all.isEmpty)
               const SliverFillRemaining(hasScrollBody: false, child: Center(child: CircularProgressIndicator()))
             else
@@ -366,30 +417,40 @@ class _PipelineScreenState extends State<PipelineScreen> {
     );
   }
 
-  // ── Board: a row of stages, the picked stage's deals ──
+  // ── Board: the stages as words, the picked stage's deals ──
 
   List<Widget> _boardView(PipelineBoot boot, List<Map<String, dynamic>> deals) {
     if (boot.stages.isEmpty) {
-      return [const SliverToBoxAdapter(child: EmptyState(icon: Icons.view_kanban_outlined, title: 'No stages yet', text: 'Set your deal stages on the website: Sales Pipeline → Stages.'))];
+      return [const SliverToBoxAdapter(child: EmptyState(icon: Icons.linear_scale, title: 'No stages yet', text: 'Set your deal stages on the website: Sales Pipeline → Stages.'))];
     }
     final stage = boot.stages.any((s) => s['id'] == _stage) ? _stage! : '${boot.stages.first['id']}';
     final list = dealsInStage(deals, stage);
+    final value = list.fold<num>(0, (sum, d) => sum + dealValue(d));
     return [
       SliverToBoxAdapter(
-        child: FilterChips(
-          padding: const EdgeInsets.fromLTRB(16, 2, 16, 8),
-          children: [
-            for (final s in boot.stages)
-              () {
-                final inStage = deals.where((d) => d['pipeline_stage_id'] == s['id']).toList();
-                final value = inStage.fold<num>(0, (sum, d) => sum + dealValue(d));
-                return ChoiceChip(
-                  label: Text('${s['name']} · ${inStage.length}${value > 0 ? ' · ${dealMoney(value, short: true)}' : ''}'),
-                  selected: stage == s['id'],
-                  onSelected: (_) => setState(() => _stage = '${s['id']}'),
-                );
-              }(),
-          ],
+        child: WordTabs<String>(
+          items: [for (final s in boot.stages) ('${s['id']}', '${s['name']}  ${deals.where((d) => d['pipeline_stage_id'] == s['id']).length}')],
+          picked: stage,
+          onPick: (id) => setState(() => _stage = id),
+        ),
+      ),
+      SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 2),
+          child: Row(
+            children: [
+              StageMeter(count: boot.stages.length, at: boot.stageIndex(stage), width: 44),
+              const SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  list.isEmpty ? 'Empty' : '${list.length == 1 ? '1 deal' : '${list.length} deals'} · ${dealMoney(value, short: true)}${boot.canWrite ? ' · hold one to move it' : ''}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(fontSize: 13, color: Brand.muted),
+                ),
+              ),
+            ],
+          ),
         ),
       ),
       if (list.isEmpty)
@@ -397,59 +458,30 @@ class _PipelineScreenState extends State<PipelineScreen> {
       else
         SliverList.builder(
           itemCount: list.length,
-          itemBuilder: (_, i) => DealRow(
-            deal: list[i],
-            boot: boot,
-            onTap: () => _open(list[i]),
-            trailing: boot.canWrite
-                ? IconButton(
-                    tooltip: 'Move to another stage',
-                    icon: const Icon(Icons.drive_file_move_outline, color: Brand.muted),
-                    onPressed: () async {
-                      final to = await pickStage(context, boot, list[i]['pipeline_stage_id']);
-                      if (to == null || to == list[i]['pipeline_stage_id'] || !mounted) return;
-                      try {
-                        await AppScope.read(context).ask('/api/pipeline/leads/${list[i]['id']}', {'pipeline_stage_id': to}, method: 'PATCH');
-                        if (mounted) toast(context, 'Moved to ${boot.stageName(to)}.');
-                        await _refresh();
-                      } catch (e) {
-                        if (mounted) toast(context, '$e');
-                      }
-                    },
-                  )
-                : null,
-          ),
+          itemBuilder: (_, i) => DealRow(deal: list[i], boot: boot, onTap: () => _open(list[i]), onLongPress: () => _actions(list[i], boot)),
         ),
     ];
   }
 
-  // ── List: search, open / won / lost, pick many to give out ──
+  // ── List: search, open / won / lost, pick several to give or share out ──
 
   List<Widget> _listView(PipelineBoot boot) {
     final list = _list;
     return [
-      SliverToBoxAdapter(child: SearchField(hint: 'Search deal, customer or number', padding: const EdgeInsets.fromLTRB(16, 0, 16, 4), onChanged: (v) {
+      SliverToBoxAdapter(child: SearchField(hint: 'Search deal, customer or number', padding: const EdgeInsets.fromLTRB(16, 10, 16, 0), onChanged: (v) {
         _query = v;
         _loadList();
       })),
       SliverToBoxAdapter(
-        child: FilterChips(
-          children: [
-            for (final (id, label) in [('active', 'Open'), ('won', 'Won'), ('lost', 'Lost'), ('on_hold', 'On hold'), ('all', 'All')])
-              ChoiceChip(label: Text(label), selected: _status == id, onSelected: (_) {
-                setState(() => _status = id);
-                _loadList();
-              }),
-          ],
+        child: WordTabs<String>(
+          items: const [('active', 'Open'), ('won', 'Won'), ('lost', 'Lost'), ('on_hold', 'On hold'), ('all', 'All')],
+          picked: _status,
+          onPick: (id) {
+            setState(() => _status = id);
+            _loadList();
+          },
         ),
       ),
-      if (boot.canAssign && _picked == null && (list?.isNotEmpty ?? false))
-        const SliverToBoxAdapter(
-          child: Padding(
-            padding: EdgeInsets.fromLTRB(16, 0, 16, 6),
-            child: Text('Press and hold a deal to pick several and give them to someone.', style: TextStyle(fontSize: 12.5, color: Brand.muted)),
-          ),
-        ),
       if (list == null)
         const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.all(32), child: Center(child: CircularProgressIndicator())))
       else if (list.isEmpty)
@@ -472,7 +504,7 @@ class _PipelineScreenState extends State<PipelineScreen> {
                   _open(d);
                 }
               },
-              onLongPress: boot.canAssign ? () => setState(() => (_picked ??= <String>{}).add(id)) : null,
+              onLongPress: _picked != null ? null : () => _actions(d, boot),
             );
           },
         ),
@@ -510,12 +542,7 @@ class _PipelineScreenState extends State<PipelineScreen> {
     return [
       for (final key in titles.keys)
         if (groups[key]?.isNotEmpty ?? false) ...[
-          SliverToBoxAdapter(
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
-              child: Text('${titles[key]} · ${groups[key]!.length}', style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: key == 'overdue' ? Brand.red : Brand.text)),
-            ),
-          ),
+          SliverToBoxAdapter(child: GreenLabel('${titles[key]} · ${groups[key]!.length}', red: key == 'overdue')),
           SliverList.builder(
             itemCount: groups[key]!.length,
             itemBuilder: (context, i) {
@@ -525,156 +552,79 @@ class _PipelineScreenState extends State<PipelineScreen> {
                   deal: item,
                   boot: boot,
                   onTap: () => _open(item),
+                  onLongPress: () => _actions(item, boot),
                   trailing: boot.canWrite
-                      ? Column(
-                          children: [
-                            IconButton(tooltip: 'Done', icon: const Icon(Icons.check_circle_outline, color: Brand.blue), onPressed: () => _done(item)),
-                            IconButton(tooltip: 'Snooze', icon: const Icon(Icons.snooze, color: Brand.muted), onPressed: () => _snooze(item)),
-                          ],
-                        )
+                      ? IconButton(tooltip: 'Done', icon: const Icon(Icons.check_circle_outline, color: Brand.blue, size: 26), onPressed: () => _done(item))
                       : null,
                 );
               }
-              final deal = item['deal'] is Map ? Map<String, dynamic>.from(item['deal'] as Map) : null;
-              final kindLabel = taskKinds.firstWhere((k) => k.$1 == item['kind'], orElse: () => ('todo', 'To do')).$2;
-              return FlatRow(
-                onTap: deal == null ? null : () => _open({...deal, 'id': item['lead_id']}),
-                padding: const EdgeInsets.fromLTRB(6, 8, 16, 8),
-                child: Row(
-                  children: [
-                    IconButton(
-                      tooltip: 'Mark done',
-                      onPressed: boot.canWrite ? () => _tick(item) : null,
-                      icon: const Icon(Icons.radio_button_unchecked, color: Brand.blue),
-                    ),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text('${item['title']}', maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600)),
-                          const SizedBox(height: 4),
-                          Wrap(
-                            spacing: 8,
-                            runSpacing: 4,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              Pill(kindLabel, icon: Icons.task_alt),
-                              FollowPill(item['due_at'] as String?),
-                              if (boot.seeAll) OwnerTag(boot.who(item['assigned_to'])),
-                              if (deal != null) Text(dealCustomer(deal), style: const TextStyle(fontSize: 12.5, color: Brand.blue, fontWeight: FontWeight.w600)),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ],
-                ),
-              );
+              return _TaskRow(task: item, boot: boot, onTick: boot.canWrite ? () => _tick(item) : null, onOpen: (deal) => _open(deal));
             },
           ),
         ],
     ];
   }
 
-  // ── Team: each person's work, and giving deals out ──
+  // ── Team: who has what, deals nobody has, share them out ──
 
   List<Widget> _teamView(PipelineBoot boot, List<Map<String, dynamic>> deals) {
     final team = _team;
     if (team == null) {
       return [const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.all(32), child: Center(child: CircularProgressIndicator())))];
     }
+    final app = AppScope.read(context);
     final people = [for (final p in (team['people'] as List? ?? const [])) Map<String, dynamic>.from(p as Map)];
     final none = team['none'] is Map ? Map<String, dynamic>.from(team['none'] as Map) : null;
     final noOwnerIds = [for (final d in deals.where((d) => d['assigned_to'] == null)) '${d['id']}'];
     int n(Map p, String key) => (p[key] as num?)?.toInt() ?? 0;
-
-    Widget person(Map<String, dynamic> p) {
-      final id = '${p['id']}';
-      final name = id == boot.me ? '${p['name']} (you)' : '${p['name']}';
-      final theirs = [for (final d in deals.where((d) => '${d['assigned_to']}' == id)) '${d['id']}'];
-      return Panel(
-        onTap: () => _go(1, owner: id == boot.me ? 'me' : id),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Avatar('${p['name']}', size: 40),
-                const SizedBox(width: 12),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-                      Text('${n(p, 'open')} open deal${n(p, 'open') == 1 ? '' : 's'} · ${dealMoney(p['openValue'], short: true)}', style: const TextStyle(color: Brand.muted)),
-                    ],
-                  ),
-                ),
-                if (boot.canAssign && theirs.isNotEmpty)
-                  PopupMenuButton<String>(
-                    tooltip: 'More',
-                    onSelected: (v) {
-                      if (v == 'see') _go(1, owner: id == boot.me ? 'me' : id);
-                      if (v == 'give') _give(theirs, title: 'Give all of ${p['name']}\'s open deals to', leaveOut: {id});
-                    },
-                    itemBuilder: (_) => [
-                      const PopupMenuItem(value: 'see', child: Text('See their deals')),
-                      PopupMenuItem(value: 'give', child: Text('Give their ${theirs.length} open deal${theirs.length == 1 ? '' : 's'} to…')),
-                    ],
-                  ),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Wrap(
-              spacing: 8,
-              runSpacing: 6,
-              children: [
-                if (n(p, 'overdue') > 0) Pill('${n(p, 'overdue')} overdue', tone: PillTone.red, icon: Icons.alarm),
-                if (n(p, 'dueToday') > 0) Pill('${n(p, 'dueToday')} due today', tone: PillTone.blue, icon: Icons.today),
-                if (n(p, 'tasksDue') > 0) Pill('${n(p, 'tasksDue')} task${n(p, 'tasksDue') == 1 ? '' : 's'} due', icon: Icons.task_alt),
-                if (n(p, 'wonCount') > 0) Pill('Won ${dealMoney(p['wonValue'], short: true)} this month', tone: PillTone.blue, icon: Icons.emoji_events_outlined),
-                Pill('${n(p, 'chats')} chat${n(p, 'chats') == 1 ? '' : 's'}${n(p, 'unreadChats') > 0 ? ' · ${n(p, 'unreadChats')} unread' : ''}', icon: Icons.chat_bubble_outline),
-              ],
-            ),
-          ],
-        ),
-      );
-    }
+    final most = people.fold<int>(1, (m, p) => n(p, 'open') > m ? n(p, 'open') : m);
+    final manageTeam = app.can('team') || app.can('assign');
 
     return [
-      if (none != null && (n(none, 'open') > 0 || n(none, 'chats') > 0))
+      if (none != null && n(none, 'open') > 0) ...[
+        const SliverToBoxAdapter(child: GreenLabel('Waiting for someone')),
         SliverToBoxAdapter(
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
-            child: Panel(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
+          child: InkWell(
+            onTap: () => _go(1, owner: 'none'),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(16, 6, 16, 10),
+              child: Row(
                 children: [
-                  const Row(children: [Icon(Icons.person_off_outlined, color: Brand.muted), SizedBox(width: 8), Expanded(child: Text('Nobody has these yet', style: TextStyle(fontSize: 16, fontWeight: FontWeight.w700)))]),
-                  const SizedBox(height: 6),
-                  Text(
-                    '${n(none, 'open')} open deal${n(none, 'open') == 1 ? '' : 's'} · ${dealMoney(none['openValue'], short: true)}${n(none, 'chats') > 0 ? ' · ${n(none, 'chats')} chat${n(none, 'chats') == 1 ? '' : 's'} nobody has' : ''}',
-                    style: const TextStyle(color: Brand.muted),
+                  Container(
+                    width: 46,
+                    height: 46,
+                    decoration: const BoxDecoration(color: Brand.page, shape: BoxShape.circle),
+                    child: const Icon(Icons.person_off_outlined, color: Brand.muted),
                   ),
-                  if (boot.canAssign && noOwnerIds.isNotEmpty) ...[
-                    const SizedBox(height: 10),
-                    Row(
+                  const SizedBox(width: 14),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Expanded(child: OutlinedButton(onPressed: () => _go(1, owner: 'none'), child: const Text('See them'))),
-                        const SizedBox(width: 8),
-                        Expanded(child: FilledButton.icon(onPressed: () => _give(noOwnerIds, title: 'Give the ${noOwnerIds.length} deals to'), icon: const Icon(Icons.person_add_alt), label: const Text('Give out'))),
+                        Text('${dealsLabelShort(n(none, 'open'))} with no one', style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600)),
+                        Text(
+                          '${dealMoney(none['openValue'], short: true)}${n(none, 'chats') > 0 ? ' · ${n(none, 'chats')} chat${n(none, 'chats') == 1 ? '' : 's'} too' : ''}',
+                          style: const TextStyle(fontSize: 13.5, color: Brand.muted),
+                        ),
                       ],
                     ),
-                  ],
+                  ),
+                  if (boot.canAssign && noOwnerIds.isNotEmpty) FilledButton(onPressed: () => _share(noOwnerIds, title: 'Share ${dealsLabelShort(noOwnerIds.length)} with no one'), child: const Text('Share')),
                 ],
               ),
             ),
           ),
         ),
-      SliverList.separated(
+      ],
+      SliverToBoxAdapter(child: GreenLabel(boot.seeAll ? 'Who has what' : 'Your work')),
+      SliverList.builder(
         itemCount: people.length,
-        separatorBuilder: (_, _) => const SizedBox(height: 8),
-        itemBuilder: (context, i) => Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: person(people[i])),
+        itemBuilder: (context, i) => _PersonRow(
+          person: people[i],
+          me: boot.me,
+          most: most,
+          onTap: () => _personSheet(boot, people[i], deals),
+        ),
       ),
       if (!boot.seeAll)
         const SliverToBoxAdapter(
@@ -683,6 +633,223 @@ class _PipelineScreenState extends State<PipelineScreen> {
             child: Text('You see your own work. A manager sees the whole team and gives out deals and chats.', style: TextStyle(color: Brand.muted)),
           ),
         ),
+      if (manageTeam)
+        SliverToBoxAdapter(
+          child: Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: ListTile(
+              leading: const Icon(Icons.manage_accounts_outlined, color: Brand.blue),
+              title: const Text('Team members', style: TextStyle(fontWeight: FontWeight.w600)),
+              subtitle: const Text('Add people, roles, and who gets new chats and deals in turn'),
+              trailing: const Icon(Icons.chevron_right, color: Brand.faint),
+              onTap: () async {
+                await Navigator.push(context, MaterialPageRoute(builder: (_) => const TeamMembersScreen()));
+                if (mounted) _refresh();
+              },
+            ),
+          ),
+        ),
     ];
   }
+
+  /// One person: their numbers in words, and what a manager can do with their deals.
+  Future<void> _personSheet(PipelineBoot boot, Map<String, dynamic> p, List<Map<String, dynamic>> deals) async {
+    final id = '${p['id']}';
+    final theirs = [for (final d in deals.where((d) => '${d['assigned_to']}' == id)) '${d['id']}'];
+    int n(String key) => (p[key] as num?)?.toInt() ?? 0;
+    final name = id == boot.me ? '${p['name']} (you)' : '${p['name']}';
+    final what = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheet) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            ListTile(
+              leading: Avatar('${p['name']}', size: 48),
+              title: Text(name, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+              subtitle: Text('${dealsLabelShort(n('open'))} open · ${dealMoney(p['openValue'])}'),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+              child: Wrap(
+                spacing: 20,
+                runSpacing: 10,
+                children: [
+                  _Fact('Late', '${n('overdue')}', red: n('overdue') > 0),
+                  _Fact('Due today', '${n('dueToday')}'),
+                  _Fact('Tasks due', '${n('tasksDue')}'),
+                  _Fact('Won this month', n('wonCount') > 0 ? dealMoney(p['wonValue'], short: true) : '0'),
+                  _Fact('Chats', n('unreadChats') > 0 ? '${n('chats')} (${n('unreadChats')} new)' : '${n('chats')}'),
+                ],
+              ),
+            ),
+            const Divider(height: 1),
+            ListTile(leading: const Icon(Icons.list), title: const Text('See their deals'), onTap: () => Navigator.pop(sheet, 'see')),
+            if (boot.canAssign && theirs.isNotEmpty) ...[
+              ListTile(leading: const Icon(Icons.person_add_alt), title: Text('Give all ${theirs.length} to someone'), subtitle: const Text('When they are on leave or have left'), onTap: () => Navigator.pop(sheet, 'give')),
+              if (theirs.length > 1) ListTile(leading: const Icon(Icons.call_split), title: Text('Share their ${theirs.length} deals'), subtitle: const Text('Evenly between the people you tick'), onTap: () => Navigator.pop(sheet, 'share')),
+            ],
+          ],
+        ),
+      ),
+    );
+    if (!mounted) return;
+    switch (what) {
+      case 'see':
+        _go(1, owner: id == boot.me ? 'me' : id);
+      case 'give':
+        await _give(theirs, title: 'Give ${firstName('${p['name']}')}\'s ${theirs.length} deals to', leaveOut: {id});
+      case 'share':
+        await _share(theirs, title: 'Share ${firstName('${p['name']}')}\'s ${theirs.length} deals', leaveOut: {id});
+    }
+  }
+}
+
+String dealsLabelShort(int n) => n == 1 ? '1 deal' : '$n deals';
+
+/// A task in Follow-ups: a round tick, the task, when, who and for which customer.
+class _TaskRow extends StatelessWidget {
+  const _TaskRow({required this.task, required this.boot, required this.onTick, required this.onOpen});
+  final Map<String, dynamic> task;
+  final PipelineBoot boot;
+  final VoidCallback? onTick;
+  final ValueChanged<Map<String, dynamic>> onOpen;
+  @override
+  Widget build(BuildContext context) {
+    final deal = task['deal'] is Map ? Map<String, dynamic>.from(task['deal'] as Map) : null;
+    final kindLabel = taskKinds.firstWhere((k) => k.$1 == task['kind'], orElse: () => ('todo', 'To do')).$2;
+    return InkWell(
+      onTap: deal == null ? null : () => onOpen({...deal, 'id': task['lead_id']}),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 4, 8, 0),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            SizedBox(
+              width: 46,
+              child: IconButton(tooltip: 'Mark done', onPressed: onTick, icon: const Icon(Icons.radio_button_unchecked, color: Brand.blue, size: 28)),
+            ),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Container(
+                padding: const EdgeInsets.only(top: 8, bottom: 10, right: 8),
+                decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Brand.line))),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text('${task['title']}', maxLines: 2, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w500)),
+                    const SizedBox(height: 3),
+                    Text(
+                      [kindLabel, if (deal != null) dealCustomer(deal)].join(' · '),
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(fontSize: 13, color: Brand.muted),
+                    ),
+                    const SizedBox(height: 3),
+                    Row(
+                      children: [
+                        Flexible(child: FollowText(task['due_at'] as String?)),
+                        if (boot.seeAll) ...[const SizedBox(width: 10), OwnerTag(boot.who(task['assigned_to']))],
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// A person in the Team tab: open deals, a thin bar for how much they carry next to the busiest, what is late.
+class _PersonRow extends StatelessWidget {
+  const _PersonRow({required this.person, required this.me, required this.most, required this.onTap});
+  final Map<String, dynamic> person;
+  final String me;
+  final int most;
+  final VoidCallback onTap;
+  @override
+  Widget build(BuildContext context) {
+    int n(String key) => (person[key] as num?)?.toInt() ?? 0;
+    final name = person['id'] == me ? '${person['name']} (you)' : '${person['name']}';
+    final open = n('open');
+    return InkWell(
+      onTap: onTap,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 10, 16, 0),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Avatar('${person['name']}', size: 46),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Container(
+                padding: const EdgeInsets.only(bottom: 12),
+                decoration: const BoxDecoration(border: Border(bottom: BorderSide(color: Brand.line))),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Row(
+                      children: [
+                        Expanded(child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600))),
+                        Text(open == 1 ? '1 open' : '$open open', style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600, color: Brand.textSoft)),
+                      ],
+                    ),
+                    const SizedBox(height: 3),
+                    Text.rich(
+                      TextSpan(
+                        style: const TextStyle(fontSize: 13.5, color: Brand.muted),
+                        children: [
+                          TextSpan(text: dealMoney(person['openValue'], short: true)),
+                          if (n('overdue') > 0) TextSpan(text: '  ·  ${n('overdue')} late', style: const TextStyle(color: Brand.red, fontWeight: FontWeight.w600)),
+                          if (n('dueToday') > 0) TextSpan(text: '  ·  ${n('dueToday')} today', style: const TextStyle(color: Brand.blue, fontWeight: FontWeight.w600)),
+                          if (n('tasksDue') > 0) TextSpan(text: '  ·  ${n('tasksDue')} task${n('tasksDue') == 1 ? '' : 's'}'),
+                          TextSpan(text: '  ·  ${n('chats')} chat${n('chats') == 1 ? '' : 's'}'),
+                          if (n('unreadChats') > 0) TextSpan(text: ' (${n('unreadChats')} new)', style: const TextStyle(color: Brand.blue)),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(3),
+                            child: LinearProgressIndicator(value: most == 0 ? 0 : open / most, minHeight: 5, backgroundColor: Brand.line, color: Brand.blue),
+                          ),
+                        ),
+                        if (n('wonCount') > 0) ...[
+                          const SizedBox(width: 10),
+                          Text('Won ${dealMoney(person['wonValue'], short: true)}', style: const TextStyle(fontSize: 12.5, color: Brand.blue, fontWeight: FontWeight.w600)),
+                        ],
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Fact extends StatelessWidget {
+  const _Fact(this.label, this.value, {this.red = false});
+  final String label;
+  final String value;
+  final bool red;
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.start,
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      Text(value, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: red ? Brand.red : Brand.text)),
+      Text(label, style: const TextStyle(fontSize: 12.5, color: Brand.muted)),
+    ],
+  );
 }
