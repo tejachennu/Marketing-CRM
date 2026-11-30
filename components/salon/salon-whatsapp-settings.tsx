@@ -71,7 +71,7 @@ export function WhatsAppSettings({ orgId, setup, onChange, flash, children }: { 
       </div>
       <div className="p-4 @xl:p-5 space-y-5">
         <div className="rounded-2xl border border-[#e3e8f2] dark:border-slate-800 divide-y divide-[#eef1f6] dark:divide-slate-800">
-          <Row title={takes ? 'Answer questions and take bookings' : 'Answer questions'} help={takes ? 'Customers ask about services, prices and timings, and book a time, in English, Telugu or Hindi. Uses AI credit.' : 'Customers ask about services, prices and timings, in English, Telugu or Hindi. Uses AI credit.'}>
+          <Row title={takes ? 'Answer questions and take bookings' : 'Answer questions'} help={takes ? 'Customers ask about services, prices and timings, and book a time, in English, Telugu or Hindi.' : 'Customers ask about services, prices and timings, in English, Telugu or Hindi.'}>
             <Toggle checked={form.chat_assistant} onChange={(value) => set({ chat_assistant: value })} label={takes ? 'Answer questions and take bookings' : 'Answer questions'} />
           </Row>
           {takes && (

@@ -102,3 +102,16 @@ test('Each person\'s work at a glance', () => {
   assert.deepEqual([board.none.open, board.none.openValue, board.none.chats, board.none.unreadChats], [1, 300, 1, 1])
   assert.ok(board.people.some((p) => p.name === 'Former teammate'))
 })
+
+test('Deals never go to someone who can only look (Viewer, or an agent set to "only look")', async () => {
+  const S = require('../lib/pipeline/store.ts')
+  const db = seed()
+  db.tables.users.push({ id: 'cccccccc-0000-4000-8000-000000000004', organization_id: ORG, full_name: 'Lata', role: 'sales_employee', read_only: true })
+  const refused = await T.giveDeals(manager(db), [D(2)], VIEWER)
+  assert.match(refused.error, /Visitor can only look/)
+  assert.equal(db.tables.leads[1].assigned_to, null, 'nothing moved')
+  assert.match(await S.ownerProblem(manager(db), 'cccccccc-0000-4000-8000-000000000004'), /Lata can only look/)
+  assert.equal(await S.ownerProblem(manager(db), RAVI), null)
+  assert.equal(await S.ownerProblem(manager(db), null), null, 'no owner is always fine')
+  assert.match(await S.ownerProblem(manager(db), 'ffffffff-0000-4000-8000-000000000009'), /not in this workspace/)
+})

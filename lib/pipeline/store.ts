@@ -172,10 +172,17 @@ async function checkStage(actor: PipelineActor, stageId: string | null | undefin
   return Boolean(data)
 }
 
-async function checkOwner(actor: PipelineActor, userId: string | null | undefined) {
-  if (!userId) return true
-  const { data } = await actor.db.from('users').select('id').eq('organization_id', actor.organizationId).eq('id', userId).maybeSingle()
-  return Boolean(data)
+/**
+ * Why this person cannot own a deal, or null when they can: they must be in this workspace and able to work it (not a
+ * Viewer, not an agent set to "only look"). Nobody (null) is always allowed.
+ */
+export async function ownerProblem(actor: Pick<PipelineActor, 'db' | 'organizationId'>, userId: string | null | undefined): Promise<string | null> {
+  if (!userId) return null
+  const { data } = await actor.db.from('users').select('*').eq('organization_id', actor.organizationId).eq('id', userId).maybeSingle()
+  if (!data) return 'That person is not in this workspace.'
+  const role = String(data.role || '').toLowerCase().replace(/[^a-z]/g, '')
+  if (role === 'viewer' || data.read_only === true) return `${data.full_name || 'That person'} can only look, so they cannot be given deals.`
+  return null
 }
 
 /**
@@ -193,7 +200,8 @@ export async function createLead(actor: PipelineActor, input: LeadInput & { cont
   if (!actor.canAssign && actor.userId) owner = actor.userId
   // Made by the system (flows, the AI, the public API) with nobody picked: the customer's chat owner, else the next in turn
   if (input.assigned_to === undefined && !actor.userId) owner = await personForNewLead(db, organizationId, input.contactId)
-  if (owner && !(await checkOwner(actor, owner))) return { error: 'That person is not in this workspace.', field: 'assigned_to' }
+  const createProblem = owner ? await ownerProblem(actor, owner) : null
+  if (createProblem) return { error: createProblem, field: 'assigned_to' }
   const now = new Date().toISOString()
   const row = {
     organization_id: organizationId, contact_id: input.contactId, title: input.title, description: input.description ?? null, value: input.value ?? null,
@@ -251,7 +259,8 @@ export async function updateLead(actor: PipelineActor, current: any, change: Lea
   }
   if (change.assigned_to !== undefined && change.assigned_to !== current.assigned_to) {
     if (!actor.canAssign) return { error: 'Only managers and admins can give a deal to someone else.', field: 'assigned_to' }
-    if (!(await checkOwner(actor, change.assigned_to))) return { error: 'That person is not in this workspace.', field: 'assigned_to' }
+    const problem = await ownerProblem(actor, change.assigned_to)
+    if (problem) return { error: problem, field: 'assigned_to' }
     patch.assigned_to = change.assigned_to
     notes.push(['assignment', change.assigned_to ? `Given to ${userNames.get(change.assigned_to) || 'a teammate'}` : 'No owner now'])
   }

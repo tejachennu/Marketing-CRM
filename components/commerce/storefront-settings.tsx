@@ -584,12 +584,11 @@ export function StorefrontSettings({ orgId, canManage, showToast }: { orgId: str
         </label>
         <label className="flex items-start gap-2 text-[13px] font-semibold cursor-pointer">
           <input type="checkbox" checked={settings.chat === true} onChange={(e) => set({ chat: e.target.checked })} className="h-4 w-4 mt-0.5 accent-[#008069]" />
-          <span>AI chat on your website<span className={`block font-normal ${hintClass}`}>A chat button on every page. It answers shoppers from your products and your Knowledge Base (Settings → Knowledge Base), shows products they can add to the cart, and sends them to your WhatsApp for anything else. Each answer uses a little of your AI wallet.</span></span>
+          <span>AI chat on your website<span className={`block font-normal ${hintClass}`}>A chat button on every page. It answers shoppers from your products and your Knowledge Base (Settings → Knowledge Base), shows products they can add to the cart, and sends them to your WhatsApp for anything else.</span></span>
         </label>
         {settings.chat === true && chatProblem && (
           <p role="alert" className="-mt-1 ml-6 rounded-lg bg-[#fdf0f0] p-2.5 text-[12.5px] font-semibold text-[#b91c1c]">
             The chat button is hidden on your website: {chatProblem}
-            {/credit/i.test(chatProblem) && <a href="/dashboard/billing" className="ml-1 underline">Open Billing</a>}
           </p>
         )}
         <p className={hintClass}>Your team confirms each order from Orders. For payment online, connect Razorpay or Stripe below.</p>

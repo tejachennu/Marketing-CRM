@@ -1763,8 +1763,7 @@ export default function SettingsPage() {
                       <div className="text-[11px] leading-relaxed text-[#3b4a54] dark:text-[#aebac1]">
                         <p className="font-bold text-[#111b21] dark:text-white">AI is built in. No key needed.</p>
                         <p>
-                          AI replies, suggestions and scoring use WAMA CRM&apos;s AI. Every workspace starts with free AI credit; see how much is left and add more in{' '}
-                          <Link href="/dashboard/billing" className="font-bold text-[#008069] hover:underline">Billing</Link>.
+                          AI replies, suggestions and scoring use WAMA CRM&apos;s AI. It comes with your plan.
                         </p>
                       </div>
                     </div>

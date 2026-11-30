@@ -830,7 +830,7 @@ export default function DashboardLayout({
     window.location.href = '/login'
   }
 
-  // The plan and AI credit: drives the Billing menu item, reminders and the paywall when a trial ends
+  // The plan: drives the Billing menu item, reminders and the paywall when a trial ends
   const [billing, setBilling] = useState<{ exempt: boolean; hasAccess: boolean; status: string; trialDaysLeft: number | null; aiPercentLeft: number | null; aiPaused: boolean; onTrial?: boolean; plan?: { id: string; name: string; price: number }; limits?: PlanLimits; allows?: Record<PlanFeature, boolean> } | null>(null)
   useEffect(() => {
     if (!orgId || isSuperAdmin({ role: userRole })) return
@@ -1027,20 +1027,15 @@ export default function DashboardLayout({
             : needsWhatsapp && whatsappPage(pathname)
               ? 'whatsapp'
               : 'allowed'
-  // A short reminder above the page: trial ending, payment failed, AI credits low or used up
+  // A short reminder above the page: trial ending or payment failed. AI credit is never shown to businesses (owner,
+  // 30 Nov 2026: "stay the ai credits but hide for users"): WAMA's team watches it in Super Admin.
   const billingBanner = !billing || billing.exempt || isPlatformAdmin || pageAccess === 'billing' || pathname.startsWith('/dashboard/billing')
     ? null
     : billing.status === 'past_due'
       ? { tone: 'red', text: 'Your last payment failed. Update your payment to keep using WAMA CRM.' }
       : billing.status === 'trialing' && billing.trialDaysLeft !== null && billing.trialDaysLeft <= 5
         ? { tone: 'blue', text: `Your free trial ends in ${billing.trialDaysLeft} day${billing.trialDaysLeft === 1 ? '' : 's'}. Subscribe to keep everything running.` }
-        : billing.allows?.ai_replies === false
-            ? null
-            : billing.aiPaused
-              ? { tone: 'red', text: 'AI credits are used up, so AI replies are paused. Add credits to switch them back on.' }
-              : billing.aiPercentLeft !== null && billing.aiPercentLeft <= 15
-                ? { tone: 'amber', text: `Only ${billing.aiPercentLeft}% of your AI credits are left.` }
-                : null
+        : null
 
   if (isStandalone) {
     return (

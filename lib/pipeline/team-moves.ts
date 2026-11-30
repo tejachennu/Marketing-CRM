@@ -61,6 +61,8 @@ export async function giveDeals(actor: PipelineActor, ids: string[], ownerId: st
   if (ownerId) {
     const { data: person } = await db.from('users').select('*').eq('id', ownerId).eq('organization_id', organizationId).maybeSingle()
     if (!person) return { error: 'That person is not in this workspace.' }
+    // A Viewer or an agent who can only look cannot work deals (the pickers leave them out; the server refuses too)
+    if (!canHaveChats(person)) return { error: `${person.full_name || 'That person'} can only look, so they cannot be given deals.` }
     ownerName = person.full_name || person.email || 'a teammate'
   }
   const { data: deals, error } = await scoped(db.from('leads').select('id, assigned_to, contact_id, title').eq('organization_id', organizationId).in('id', ids), actor)

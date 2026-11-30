@@ -252,7 +252,7 @@ export async function POST(request: NextRequest) {
           status = answer.status
           handoffReason = answer.reason ? HANDOFF_REASON_LABELS[answer.reason] : null
         } else {
-          botReply = 'Chatbot error: the AI could not be reached. Check the AI wallet and try again.'
+          botReply = 'Chatbot error: the AI could not be reached. Please try again in a minute.'
         }
       } catch (err: any) {
         botReply = `Chatbot exception: ${err.message || 'Error communicating with AI service'}`

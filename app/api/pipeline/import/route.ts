@@ -17,7 +17,9 @@ export async function POST(request: NextRequest) {
   if (body.rows.length > MAX_DEAL_ROWS + 1) return NextResponse.json({ error: `Up to ${MAX_DEAL_ROWS} deals at a time. Split the sheet.` }, { status: 400 })
   const { db, organizationId, actor } = access.ctx
   try {
-    const [stages, team] = await Promise.all([loadStages(db, organizationId), teamOf(db, organizationId)])
+    const [stages, everyone] = await Promise.all([loadStages(db, organizationId), teamOf(db, organizationId)])
+    // An owner named in the sheet must be able to work deals: Viewers are left out (the row goes to the default owner)
+    const team = everyone.filter((m: any) => String(m.role || '').toLowerCase().replace(/[^a-z]/g, '') !== 'viewer')
     const check = checkDealImport(body.rows, { stages: stages.map((s: any) => ({ id: s.id, name: s.name })), team })
     if (!check.deals.length) return NextResponse.json({ error: check.errors[0] || 'No deals could be read from the sheet.', errors: check.errors }, { status: 400 })
     const owner: OwnerChoice = body.owner === 'none' || body.owner === 'turn' ? body.owner : 'me'

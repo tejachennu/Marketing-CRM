@@ -59,14 +59,12 @@ const TINTS = [
   'bg-[#e7f5f0] text-[#008069] dark:bg-[#0E1B3D]/60 dark:text-[#8fcfbf]',
   'bg-[#eef1f6] text-[#0E1B3D] dark:bg-slate-800 dark:text-slate-200',
 ]
-const AI_USES = ['WhatsApp AI replies', 'Shopping assistant', 'Reply suggestions', 'Lead scoring', 'Writing help']
 
 const FAQ = [
   { q: 'When am I charged?', a: 'If you subscribe during your free trial, the first month is charged on the day the trial ends, not before. After that it renews automatically every month on the same date. Prices are plus 18% GST.' },
   { q: 'How does changing plan work?', a: 'On the free trial you can switch plans as often as you like, for free. While paying, an upgrade starts straight away and you pay only the difference for the days left in the month. A downgrade starts on your next bill date, so you keep what you paid for.' },
   { q: 'Do I need my own WhatsApp number?', a: 'Yes. Every plan connects your own WhatsApp Business number through Meta, so customers see your business name and your team replies from one inbox. Meta charges its own small fee for template messages; we add nothing to it.' },
   { q: 'What happens when the trial ends?', a: 'If no plan is set up, the workspace pauses until you subscribe. Nothing is deleted: your chats, contacts, campaigns and settings are all kept.' },
-  { q: 'How do AI credits work?', a: 'Every workspace starts with free AI credit. AI replies, reply suggestions, lead scoring and writing help use it. When it runs out, only AI pauses; everything else keeps working. Add credit any time and the meter goes back to 100%. Credit does not expire.' },
   { q: 'Can I stop the plan?', a: 'Yes. Stop auto-renew any time and you keep your plan until the end of the month you paid for. You can turn it back on before then and nothing changes.' },
   { q: 'How do I pay?', a: 'Through Razorpay with UPI autopay, debit or credit card, or net banking. Razorpay emails a receipt for every payment.' },
 ]
@@ -137,28 +135,6 @@ const TONES: Record<Tone, { panel: string; icon: string; eyebrow: string; title:
   neutral: { panel: 'bg-white dark:bg-[#111b21] border-[#e3e8f2] dark:border-slate-800', icon: 'bg-[#eef1f6] text-[#4a5672] dark:bg-slate-800 dark:text-slate-300', eyebrow: 'bg-[#eef1f6] text-[#4a5672] dark:bg-slate-800 dark:text-slate-300', title: 'text-[#0E1B3D] dark:text-white', body: 'text-[#4a5672] dark:text-slate-400' },
 }
 
-// ── AI credit meter ───────────────────────────────────────────────────────────
-
-function CreditRing({ percent, paused }: { percent: number; paused: boolean }) {
-  const radius = 52
-  const circumference = 2 * Math.PI * radius
-  // Red only when it needs attention (low or paused)
-  const color = paused || percent <= 20 ? '#b91c1c' : '#008069'
-  return (
-    <div className="relative h-32 w-32 shrink-0">
-      <svg viewBox="0 0 128 128" className="h-full w-full -rotate-90" aria-hidden="true">
-        <circle cx="64" cy="64" r={radius} fill="none" className="stroke-[#eef1f6] dark:stroke-slate-800" strokeWidth="11" />
-        <circle cx="64" cy="64" r={radius} fill="none" stroke={color} strokeWidth="11" strokeLinecap="round"
-          strokeDasharray={circumference} strokeDashoffset={circumference * (1 - percent / 100)} style={{ transition: 'stroke-dashoffset .7s ease' }} />
-      </svg>
-      <div className="absolute inset-0 flex flex-col items-center justify-center">
-        <span className={`${percent >= 100 ? 'text-[25px]' : 'text-[29px]'} font-extrabold tracking-tight text-[#0E1B3D] dark:text-white leading-none`}>{percent}%</span>
-        <span className="text-[12.5px] font-semibold text-[#6B7894] mt-1">left</span>
-      </div>
-    </div>
-  )
-}
-
 // ── Page ──────────────────────────────────────────────────────────────────────
 
 export default function BillingPage() {
@@ -170,8 +146,6 @@ export default function BillingPage() {
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
   const [busy, setBusy] = useState<string | null>(null)
-  const [amount, setAmount] = useState<number | 'other'>(1000)
-  const [customAmount, setCustomAmount] = useState('')
 
   const load = useCallback(async (organizationId: string) => {
     const res = await fetch(`/api/billing?organizationId=${organizationId}`, { cache: 'no-store' })
@@ -314,31 +288,6 @@ export default function BillingPage() {
     }
   }
 
-  async function topup(value: number) {
-    setBusy('topup'); setError(''); setNotice('')
-    try {
-      const res = await fetch('/api/billing/topup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ organizationId: orgId, amount: value }) })
-      const data = await res.json().catch(() => ({}))
-      if (!res.ok) throw new Error(data.error || 'The top-up could not be started.')
-      const paid = await openRazorpay({
-        key: data.keyId, order_id: data.orderId, amount: data.amount, currency: data.currency, name: 'WAMA CRM', description: 'AI credit',
-        onFailure: (message: string) => setError(message),
-      })
-      if (!paid) return
-      const verify = await fetch('/api/billing/topup', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ organizationId: orgId, ...paid }) })
-      const result = await verify.json().catch(() => ({}))
-      if (!verify.ok) throw new Error(result.error || 'The payment could not be confirmed.')
-      setNotice('AI credit added. Your meter is back to 100%.')
-      setCustomAmount('')
-      await load(orgId)
-      window.dispatchEvent(new Event('billing:changed'))
-    } catch (err: any) {
-      setError(err.message)
-    } finally {
-      setBusy(null)
-    }
-  }
-
   if (!billing) {
     return (
       <div className="h-full flex items-center justify-center bg-[#f6f8fc] dark:bg-[#0b141a]">
@@ -350,12 +299,7 @@ export default function BillingPage() {
   const view = statusView(billing)
   const tone = TONES[view.tone]
   const StatusIcon = view.icon
-  const percent = billing.aiPercentLeft ?? 0
-  const custom = Number(customAmount)
-  const chosen = amount === 'other' ? custom : amount
-  const chosenValid = Number.isFinite(chosen) && chosen >= billing.minTopup && chosen <= billing.maxTopup
   const paymentsOn = Boolean(billing.razorpayKeyId) && billing.configured
-  const aiTracked = !billing.exempt && billing.aiPercentLeft !== null
 
   return (
     <div className="h-full overflow-y-auto bg-[#f6f8fc] dark:bg-[#0b141a]">
@@ -364,7 +308,7 @@ export default function BillingPage() {
         <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3">
           <div>
             <h1 className="text-[28px] sm:text-[30px] font-extrabold tracking-tight text-[#0E1B3D] dark:text-white">Billing</h1>
-            <p className="text-[15px] text-[#4a5672] dark:text-slate-400 mt-0.5">{orgName ? `${orgName} · ` : ''}Your plan, payments and AI credit</p>
+            <p className="text-[15px] text-[#4a5672] dark:text-slate-400 mt-0.5">{orgName ? `${orgName} · ` : ''}Your plan and payments</p>
           </div>
           <p className="inline-flex items-center gap-1.5 text-[13.5px] font-medium text-[#6B7894]"><Lock size={14} /> Payments secured by Razorpay</p>
         </div>
@@ -433,8 +377,8 @@ export default function BillingPage() {
           <PlanPicker plans={billing.plans} currentId={billing.plan.id} pendingId={billing.pendingPlan?.id} canChange={canPay && paymentsOn} busyId={busy} onChoose={choosePlan} />
         )}
 
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-start">
-          <div className="lg:col-span-7">
+        <div>
+          <div>
           {/* The plan: everything included */}
           <section className={card}>
             <div className="p-5 sm:p-6 border-b border-[#eef1f6] dark:border-slate-800">
@@ -464,76 +408,6 @@ export default function BillingPage() {
               <span className="inline-flex items-center gap-1.5"><Mail size={15} className="text-[#008069]" /> Receipt emailed for every payment</span>
             </div>
           </section>
-          </div>
-          <div className="lg:col-span-5 space-y-5">
-          {/* AI credit */}
-          <section className={`${card} p-5 sm:p-6`}>
-            <div className="flex items-center justify-between gap-3">
-              <h2 className="text-[17px] font-bold text-[#0E1B3D] dark:text-white flex items-center gap-2"><Sparkles size={18} className="text-[#008069]" /> AI credit</h2>
-              {aiTracked && (
-                <span className={`inline-flex items-center h-6 px-2.5 rounded-full text-[12.5px] font-bold ${billing.aiPaused || percent <= 20 ? 'bg-[#fdf0f0] text-[#b91c1c] dark:bg-red-950/50 dark:text-red-300' : 'bg-[#e7f5f0] text-[#006d5b] dark:bg-[#0E1B3D]/50 dark:text-[#8fcfbf]'}`}>
-                  {billing.aiPaused ? 'Paused' : percent <= 20 ? 'Running low' : 'Running'}
-                </span>
-              )}
-            </div>
-
-            {!aiTracked ? (
-              <p className="mt-4 text-[15px] text-[#4a5672] dark:text-slate-400">Your workspace uses its own AI key, so there is no AI credit to track.</p>
-            ) : (
-              <>
-                <div className="mt-4 flex items-center gap-4 sm:gap-5">
-                  <CreditRing percent={percent} paused={billing.aiPaused} />
-                  <div className="min-w-0">
-                    <p className="text-[15.5px] font-bold text-[#0E1B3D] dark:text-white">
-                      {billing.aiPaused ? 'AI is paused' : percent <= 20 ? 'Add credit soon' : 'AI is working for you'}
-                    </p>
-                    <p className="text-[14px] text-[#4a5672] dark:text-slate-400 mt-1 leading-snug">
-                      {billing.aiPaused ? 'Add credit to switch AI replies and suggestions back on. Everything else keeps working.' : 'Credit is used a little at a time as AI helps your team.'}
-                    </p>
-                  </div>
-                </div>
-                <div className="mt-4 flex flex-wrap gap-1.5">
-                  {AI_USES.map((use) => <span key={use} className="inline-flex items-center h-7 px-2.5 rounded-lg bg-[#f1f4f9] dark:bg-slate-800 text-[12.5px] font-medium text-[#4a5672] dark:text-slate-300">{use}</span>)}
-                </div>
-
-                <div className="mt-5 pt-5 border-t border-[#eef1f6] dark:border-slate-800">
-                  {canPay ? (
-                    <>
-                      <p className="text-[14.5px] font-bold text-[#0E1B3D] dark:text-white">Add credit</p>
-                      <p className="text-[13px] text-[#6B7894] mt-0.5">The meter goes back to 100%. Credit never expires.</p>
-                      <div role="radiogroup" aria-label="Amount" className="mt-3 grid grid-cols-3 gap-2">
-                        {[...billing.topupOptions, 'other' as const].map((option) => {
-                          const selected = amount === option
-                          return (
-                            <button key={option} type="button" role="radio" aria-checked={selected} onClick={() => setAmount(option)}
-                              className={`h-11 rounded-xl border text-[15px] font-bold transition-colors cursor-pointer ${selected ? 'border-[#008069] bg-[#e7f5f0] text-[#008069] dark:bg-[#0E1B3D]/60 dark:text-[#8fcfbf]' : 'border-[#d5ddeb] dark:border-slate-700 text-[#0E1B3D] dark:text-white hover:border-[#8fcfbf]'}`}>
-                              {option === 'other' ? 'Other' : rupees(option)}
-                            </button>
-                          )
-                        })}
-                      </div>
-                      {amount === 'other' && (
-                        <label className="relative block mt-2">
-                          <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-[15px] font-semibold text-[#6B7894]">₹</span>
-                          <input value={customAmount} onChange={(event) => setCustomAmount(event.target.value.replace(/[^\d]/g, ''))} inputMode="numeric" autoFocus
-                            placeholder={`${billing.minTopup} to ${billing.maxTopup.toLocaleString('en-IN')}`} aria-label="Other amount"
-                            className="w-full h-11 pl-8 pr-3 rounded-xl border border-[#d5ddeb] dark:border-slate-700 bg-white dark:bg-[#0b141a] text-[15px] text-[#0E1B3D] dark:text-white focus:outline-none focus:border-[#008069] focus:ring-2 focus:ring-[#008069]/15" />
-                        </label>
-                      )}
-                      <button type="button" onClick={() => topup(chosen)} disabled={!chosenValid || busy !== null || !paymentsOn}
-                        className="mt-3 w-full inline-flex items-center justify-center gap-2 h-12 rounded-xl bg-[#008069] hover:bg-[#006d5b] text-white text-[15.5px] font-bold transition-colors cursor-pointer disabled:opacity-50 disabled:cursor-not-allowed">
-                        {busy === 'topup' ? <Loader2 size={18} className="animate-spin" /> : <Sparkles size={18} />}
-                        {chosenValid ? `Add ${rupees(chosen)} of AI credit` : `Choose an amount (₹${billing.minTopup}+)`}
-                      </button>
-                    </>
-                  ) : (
-                    <p className="text-[14px] text-[#6B7894]">Your workspace admin can add AI credit.</p>
-                  )}
-                </div>
-              </>
-            )}
-          </section>
-
           </div>
         </div>
 
@@ -578,7 +452,7 @@ export default function BillingPage() {
                 <div className="px-5 sm:px-6 py-10 text-center">
                   <div className="mx-auto h-11 w-11 rounded-2xl bg-[#f1f4f9] dark:bg-slate-800 flex items-center justify-center text-[#8a94a8]"><Receipt size={20} /></div>
                   <p className="text-[15px] font-semibold text-[#0E1B3D] dark:text-white mt-3">No payments yet</p>
-                  <p className="text-[14px] text-[#6B7894] mt-0.5">Your plan and AI credit payments will show here.</p>
+                  <p className="text-[14px] text-[#6B7894] mt-0.5">Your plan payments will show here.</p>
                 </div>
               ) : (
                 <ul className="divide-y divide-[#eef1f6] dark:divide-slate-800">

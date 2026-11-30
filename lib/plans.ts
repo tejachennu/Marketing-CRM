@@ -127,7 +127,7 @@ export const PLANS: Plan[] = [
     tagline: 'Everything, with ads and 2 video campaigns a month',
     amountPaise: 600_000,
     limits: { messaging: true, connectors: 1, connectorKeys: [], team: 10, aiMonthly: 500, ads: true, videos: 2, posters: 0, website: true, instagram: true },
-    features: [...MESSAGING_FEATURES, 'Your website and Instagram', 'Any one connector, switch any time', '₹500 of AI credit every month', 'Ads support from our team', '2 video campaigns a month made by our team', 'Up to 10 team members'],
+    features: [...MESSAGING_FEATURES, 'Your website and Instagram', 'Any one connector, switch any time', 'Ads support from our team', '2 video campaigns a month made by our team', 'Up to 10 team members'],
   },
   {
     id: 'pro_2',
@@ -136,7 +136,7 @@ export const PLANS: Plan[] = [
     tagline: 'Everything, with ads and 4 video campaigns a month',
     amountPaise: 900_000,
     limits: { messaging: true, connectors: 1, connectorKeys: [], team: 20, aiMonthly: 1000, ads: true, videos: 4, posters: 0, website: true, instagram: true },
-    features: [...MESSAGING_FEATURES, 'Your website and Instagram', 'Any one connector, switch any time', '₹1,000 of AI credit every month', 'Ads support from our team', '4 video campaigns a month made by our team', 'Up to 20 team members'],
+    features: [...MESSAGING_FEATURES, 'Your website and Instagram', 'Any one connector, switch any time', 'Ads support from our team', '4 video campaigns a month made by our team', 'Up to 20 team members'],
   },
   {
     id: 'pro_3',
@@ -145,7 +145,7 @@ export const PLANS: Plan[] = [
     tagline: 'Everything, with ads and 8 video campaigns a month',
     amountPaise: 1_200_000,
     limits: { messaging: true, connectors: 1, connectorKeys: [], team: null, aiMonthly: 1500, ads: true, videos: 8, posters: 0, website: true, instagram: true },
-    features: [...MESSAGING_FEATURES, 'Your website and Instagram', 'Any one connector, switch any time', '₹1,500 of AI credit every month', 'Ads support from our team', '8 video campaigns a month made by our team', 'Unlimited team members'],
+    features: [...MESSAGING_FEATURES, 'Your website and Instagram', 'Any one connector, switch any time', 'Ads support from our team', '8 video campaigns a month made by our team', 'Unlimited team members'],
   },
 ]
 
