@@ -112,6 +112,10 @@ test('money and setup routes are guarded by the switches', () => {
   assert.match(read('app/api/pipeline/stages/route.ts'), /'leads_setup'/)
   assert.match(read('app/api/pipeline/leads/[id]/route.ts'), /'leads_delete'/)
   assert.match(read('lib/pipeline/server.ts'), /canAssign: hasAccess\(user, 'leads_assign'\)/)
+  // The online payments card is shared by Store → Website and Front Desk → Setup → Website
+  assert.match(read('app/api/commerce/storefront/payments/route.ts'), /hasAccess\(access.user, 'shop_setup'\) && !hasAccess\(access.user, 'desk_setup'\)/)
+  // Viewers may look at attendance but never get the mark buttons
+  assert.match(read('app/api/salon/attendance/route.ts'), /canMark: manager && can\(user, 'records.write'\)/)
 })
 
 test('no connector route still asks only for the old manager check', () => {

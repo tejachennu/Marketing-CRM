@@ -526,7 +526,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
 
   Widget _holidaysView(AppState app) {
     final data = app.cached(_holidaysKey);
-    final manage = (data?['canChange'] as bool?) ?? (app.allowed('desk_team') && app.can('write'));
+    final manage = (data?['canMark'] as bool?) ?? (data?['canChange'] as bool?) ?? (app.allowed('desk_team') && app.can('write'));
     final today = istToday();
     final rules = _rules(app);
     final coming = upcomingHolidays(rules, today).take(6).toList();

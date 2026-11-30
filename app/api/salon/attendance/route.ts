@@ -37,7 +37,7 @@ export async function GET(request: NextRequest) {
       const people = team.filter((m) => (staffId ? m.id === staffId : m.active || marks.some((x) => x.staff_id === m.id)))
       const { first, last } = monthBounds(month)
       return NextResponse.json({
-        success: true, month, today: istDate(), closedWeekdays: closed, canMark: manager,
+        success: true, month, today: istDate(), closedWeekdays: closed, canMark: manager && can(user, 'records.write'),
         // { "2026-11-08": "Diwali" }: the month's holiday days
         holidays: holidayDays(holidays, first, last), holidayRules: holidays,
         staff: people, marks: forViewer(marks, manager),
@@ -50,7 +50,7 @@ export async function GET(request: NextRequest) {
     const rows = dayList(team, marks, day)
     const holiday = holidayOn(day, holidays)
     return NextResponse.json({
-      success: true, day, today: istDate(), closedWeekdays: closed, canMark: manager,
+      success: true, day, today: istDate(), closedWeekdays: closed, canMark: manager && can(user, 'records.write'),
       // The shop's holiday that day ({ name, label: "8 to 10 Nov" }), or null
       holiday: holiday ? { name: holiday.name, start: holiday.start, end: holiday.end, label: spanLabel(holiday) } : null,
       // The rules too, so "Add leave" can leave holidays out before saving
