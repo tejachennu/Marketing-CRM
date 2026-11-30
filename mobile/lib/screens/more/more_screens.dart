@@ -211,7 +211,7 @@ class MoreScreen extends StatelessWidget {
                   subtitle: '${currencyInfo(appCurrency).name} (${currencySymbol()}) · bills, shop and deals',
                   onTap: () => open(const CurrencyScreen()),
                 ),
-                _Row(icon: Icons.credit_card, title: 'Billing', subtitle: 'Plan, AI credit and payments', onTap: () => open(const BillingScreen())),
+                _Row(icon: Icons.credit_card, title: 'Billing', subtitle: 'Plan and payments', onTap: () => open(const BillingScreen())),
                 _Row(
                   icon: Icons.notifications_active_outlined,
                   title: 'Test notifications',

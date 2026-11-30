@@ -15,7 +15,7 @@ import '../../ui/widgets.dart';
 import 'plan_cards.dart';
 
 /// Billing, as on the web: the plan and what it says now (trial, active, payment failed, ended),
-/// subscribe or stop auto-renew with Razorpay, AI credit with top-ups, payments, what the plan
+/// subscribe or stop auto-renew with Razorpay, payments, what the plan
 /// includes, how businesses use it, and common questions.
 class BillingScreen extends StatefulWidget {
   const BillingScreen({super.key});
@@ -37,14 +37,9 @@ const _faq = [
     'Yes. Every plan connects your own WhatsApp Business number, so customers see your business name and your team replies from one inbox. Meta charges its own small fee for template messages; we add nothing to it.',
   ),
   ('What happens when the trial ends?', 'If no plan is set up, the workspace pauses until you subscribe. Nothing is deleted: your chats, contacts, campaigns and settings are all kept.'),
-  (
-    'How do AI credits work?',
-    'Every workspace starts with free AI credit. AI replies, reply suggestions, lead scoring and writing help use it. When it runs out, only AI pauses; everything else keeps working. Add credit any time and the meter goes back to 100%. Credit does not expire.',
-  ),
   ('Can I stop the plan?', 'Yes. Stop auto-renew any time and you keep your plan until the end of the month you paid for. You can turn it back on before then and nothing changes.'),
   ('How do I pay?', 'Through Razorpay with UPI autopay, debit or credit card, or net banking. Razorpay emails a receipt for every payment.'),
 ];
-const _aiUses = ['WhatsApp AI replies', 'Shopping assistant', 'Reply suggestions', 'Lead scoring', 'Writing help'];
 
 /// What a payment was for, in words.
 String _paymentName(Map p, List<Map> plans) {
@@ -234,8 +229,6 @@ class _BillingScreenState extends State<BillingScreen> {
   String _error = '';
   String _notice = '';
   String? _busy;
-  Object _amount = 1000; // an option, or 'other'
-  final _custom = TextEditingController();
   String _group = '';
 
   @override
@@ -254,8 +247,6 @@ class _BillingScreenState extends State<BillingScreen> {
         _error = '';
         final groups = (data['featureGroups'] as List?) ?? const [];
         if (_group.isEmpty && groups.isNotEmpty) _group = '${groups.first['id']}';
-        final options = ((data['topupOptions'] as List?) ?? const []).cast<num>();
-        if (options.isNotEmpty && !options.contains(_amount) && _amount != 'other') _amount = options.contains(1000) ? 1000 : options.first;
       });
     } catch (e) {
       if (mounted) setState(() => _error = '$e'.replaceFirst('Exception: ', ''));
@@ -482,29 +473,6 @@ class _BillingScreenState extends State<BillingScreen> {
     }
   }
 
-  Future<void> _topup(num value) async {
-    final app = AppScope.read(context);
-    setState(() {
-      _busy = 'topup';
-      _error = '';
-      _notice = '';
-    });
-    try {
-      final data = await app.ask('/api/billing/topup', {'amount': value});
-      final paid = await _checkout({'key': data['keyId'], 'order_id': data['orderId'], 'amount': data['amount'], 'currency': data['currency'], 'description': 'AI credit'});
-      if (paid == null) return;
-      final confirmed = await _confirm(app, '/api/billing/topup', paid);
-      if (!mounted) return;
-      _custom.clear();
-      if (confirmed != null) setState(() => _notice = 'AI credit added. Your meter is back to 100%.');
-      await _load();
-    } catch (e) {
-      if (mounted) setState(() => _error = '$e'.replaceFirst('Exception: ', ''));
-    } finally {
-      if (mounted) setState(() => _busy = null);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
@@ -550,18 +518,10 @@ class _BillingScreenState extends State<BillingScreen> {
       'red' => (Brand.redSoft, Brand.text, Brand.textSoft),
       _ => (Brand.page, Brand.text, Brand.textSoft),
     };
-    final percent = (b['aiPercentLeft'] as num?)?.round();
-    final aiPaused = b['aiPaused'] == true;
-    final options = ((b['topupOptions'] as List?) ?? const []).cast<num>();
-    final minTopup = (b['minTopup'] as num?) ?? 100;
-    final maxTopup = (b['maxTopup'] as num?) ?? 100000;
-    final chosen = _amount == 'other' ? (num.tryParse(_custom.text.replaceAll(',', '')) ?? 0) : _amount as num;
-    final chosenValid = chosen >= minTopup && chosen <= maxTopup;
     final useCases = ((b['useCases'] as List?) ?? const []).cast<Map>();
     final payments = ((b['payments'] as List?) ?? const []).cast<Map>();
     final plan = (b['plan'] as Map?) ?? const {};
     final plans = ((b['plans'] as List?) ?? const []).cast<Map>();
-    final aiOn = ((b['allows'] as Map?) ?? const {})['ai_replies'] != false;
     final pendingPlan = b['pendingPlan'] as Map?;
     final approveId = _awaitingApproval(b) ? pendingPlan!['id'] : null;
 
@@ -712,121 +672,6 @@ class _BillingScreenState extends State<BillingScreen> {
                   onChoose: AppConfig.store || !canPay || !paymentsOn || _busy != null ? null : () => _changePlan(p),
                 ),
             ],
-            // AI credit
-            if (aiOn) const SectionLabel('AI credit'),
-            if (aiOn)
-              Container(
-                padding: const EdgeInsets.all(16),
-                decoration: BoxDecoration(
-                  color: Colors.white,
-                  border: Border.all(color: Brand.line),
-                  borderRadius: BorderRadius.circular(16),
-                ),
-                child: percent == null
-                    ? const Text('Your workspace uses its own AI key, so there is no AI credit to track.', style: TextStyle(color: Brand.textSoft))
-                    : Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            children: [
-                              SizedBox(
-                                width: 92,
-                                height: 92,
-                                child: Stack(
-                                  fit: StackFit.expand,
-                                  children: [
-                                    CircularProgressIndicator(
-                                      value: percent / 100,
-                                      strokeWidth: 9,
-                                      backgroundColor: Brand.line,
-                                      // Red only when it needs attention (low or paused)
-                                      color: aiPaused || percent <= 20 ? Brand.red : Brand.blue,
-                                    ),
-                                    Center(
-                                      child: Column(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Text('$percent%', style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
-                                          const Text('left', style: TextStyle(fontSize: 11.5, color: Brand.muted)),
-                                        ],
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                              const SizedBox(width: 16),
-                              Expanded(
-                                child: Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    Pill(
-                                      aiPaused
-                                          ? 'Paused'
-                                          : percent <= 20
-                                          ? 'Running low'
-                                          : 'Running',
-                                      tone: aiPaused || percent <= 20 ? PillTone.red : PillTone.blue,
-                                    ),
-                                    const SizedBox(height: 6),
-                                    Text(
-                                      aiPaused
-                                          ? 'AI is paused'
-                                          : percent <= 20
-                                          ? 'Add credit soon'
-                                          : 'AI is working for you',
-                                      style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15),
-                                    ),
-                                    Text(
-                                      aiPaused ? 'Add credit to switch AI replies and suggestions back on. Everything else keeps working.' : 'Credit is used a little at a time as AI helps your team.',
-                                      style: const TextStyle(fontSize: 13, color: Brand.textSoft),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                          const SizedBox(height: 12),
-                          Wrap(spacing: 6, runSpacing: 6, children: [for (final u in _aiUses) Pill(u)]),
-                          const Divider(height: 28),
-                          if (!canPay)
-                            const Text('Your workspace admin can add AI credit.', style: TextStyle(color: Brand.muted))
-                          // Store builds: credit is bought on the web, as plans are
-                          else if (AppConfig.store)
-                            const Text('To add AI credit, open Billing on the WAMA CRM website.', style: TextStyle(color: Brand.muted))
-                          else ...[
-                            const Text('Add credit', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
-                            const SizedBox(height: 8),
-                            Wrap(
-                              spacing: 6,
-                              runSpacing: 6,
-                              children: [
-                                for (final o in options) ChoiceChip(label: Text(formatInr(o)), selected: _amount == o, onSelected: (_) => setState(() => _amount = o)),
-                                ChoiceChip(label: const Text('Other'), selected: _amount == 'other', onSelected: (_) => setState(() => _amount = 'other')),
-                              ],
-                            ),
-                            if (_amount == 'other') ...[
-                              const SizedBox(height: 8),
-                              TextField(
-                                controller: _custom,
-                                keyboardType: TextInputType.number,
-                                onChanged: (_) => setState(() {}),
-                                decoration: InputDecoration(labelText: 'Amount (₹)', hintText: '$minTopup to ${formatInr(maxTopup).replaceAll('₹', '')}'),
-                              ),
-                            ],
-                            const SizedBox(height: 10),
-                            SizedBox(
-                              width: double.infinity,
-                              child: FilledButton(
-                                onPressed: !chosenValid || _busy != null || !paymentsOn ? null : () => _topup(chosen),
-                                child: _busy == 'topup'
-                                    ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
-                                    : Text(chosenValid ? 'Add ${formatInr(chosen)} of AI credit' : 'Choose an amount (₹$minTopup+)'),
-                              ),
-                            ),
-                          ],
-                        ],
-                      ),
-              ),
             // How businesses use it
             if (useCases.isNotEmpty) ...[
               const SectionLabel('How businesses use WAMA CRM'),
@@ -866,7 +711,7 @@ class _BillingScreenState extends State<BillingScreen> {
             if (canPay) ...[
               const SectionLabel('Payments'),
               if (payments.isEmpty)
-                const Text('No payments yet. Your plan and AI credit payments will show here.', style: TextStyle(color: Brand.muted))
+                const Text('No payments yet. Your plan payments will show here.', style: TextStyle(color: Brand.muted))
               else
                 Card(
                   child: Column(

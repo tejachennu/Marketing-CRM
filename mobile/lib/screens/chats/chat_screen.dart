@@ -282,7 +282,7 @@ class _ChatScreenState extends State<ChatScreen> {
     try {
       final data = await app.ask('/api/ai/copilot', {'conversationId': _id});
       if (!mounted) return;
-      if (data['aiPaused'] == true) throw Exception(data['error'] ?? 'AI is paused. Top up the AI wallet on the web.');
+      if (data['aiPaused'] == true) throw Exception(data['error'] ?? 'AI is paused for your workspace right now. Message us on WhatsApp and we will switch it back on.');
       setState(
         () => _suggestions = [
           for (final s in (data['suggestions'] as List? ?? const [])) s is String ? {'text': s} : Map<String, dynamic>.from(s),

@@ -127,6 +127,20 @@ Email: `HOSTINGER_SMTP_*`, `SENDGRID_*`. Other: `NEXT_PUBLIC_APP_URL`, `CRON_SEC
 
 ## What has been built (recent history, newest first)
 
+- **AI credit hidden from businesses; deals never go to view-only people** (owner, 30 Nov 2026: "no free in our
+  application ... we will stick to the paid subscriptions ... strengthen the app, identify issues and fix"; then on the
+  ₹300 free AI credit: "stay the ai credits but hide for users"; the 14-day free trial stays).
+  - AI credit still works (the AI wallet charges, new workspaces still get `FREE_AI_CREDIT`, Super Admin sees "AI credit
+    used up" under Needs attention and adds credit there), but **businesses never see it**: no AI credit card / top-up on
+    web Billing (the plan card is now full width) or app Billing, no AI credit FAQ, no "credits low / used up" banner in
+    the dashboard layout, no "uses AI credit" lines (website chat, WhatsApp assistant, expenses review, template writer,
+    store chat), Settings says "It comes with your plan", More says "Plan and payments", Pro features drop "₹… of AI
+    credit every month". `AI_PAUSED_MESSAGE` (lib/ai-access.ts) and the app's chat now say "AI is paused for your
+    workspace right now. Message us on WhatsApp and we will switch it back on." `/api/billing/topup` still exists.
+  - `ownerProblem` (lib/pipeline/store.ts, used by `createLead` / `updateLead`) and `giveDeals` refuse a Viewer or an
+    agent set to "only look" as a deal's owner; the import's owner-by-name match leaves Viewers out.
+    `/api/mobile/me` always says `whatsapp.mode: 'own'` (older apps read it). Test in `tests/pipeline-team.test.cjs`.
+
 - **The ₹300 Starter plan is gone: every plan connects the business's own WhatsApp** (owner, 30 Nov 2026: "remove the
   300 plan totally we only support the whatsapp connect").
   - `lib/plans.ts`: no `starter` in `PlanId` / `PLANS`, no `Plan.whatsapp` field; `planIdOf('starter')` = **Business**
