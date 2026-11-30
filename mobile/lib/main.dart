@@ -33,6 +33,10 @@ import 'screens/more/billing_screen.dart';
 import 'screens/more/grow_screen.dart';
 import 'screens/instagram/instagram_screen.dart';
 import 'screens/more/connectors_screen.dart';
+import 'screens/pipeline/deal_screen.dart';
+import 'screens/pipeline/new_deal_screen.dart';
+import 'screens/pipeline/pipeline_screen.dart';
+import 'data/pipeline_logic.dart';
 import 'screens/more/more_screens.dart';
 import 'screens/store/new_order_screen.dart';
 import 'screens/store/shop_more.dart' show ShopReportsScreen, shopMessagesScreen;
@@ -208,6 +212,14 @@ class WamaApp extends StatelessWidget {
       'signup' => const SignupScreen(),
       'signup_code' => const SignupScreen(demoCodeStep: true),
       'connectors' => const ConnectorsScreen(),
+      'pipeline' => const PipelineScreen(),
+      'pipeline_list' => const PipelineScreen(initialView: 1),
+      'pipeline_follow' => const PipelineScreen(initialView: 2),
+      'pipeline_team' => const PipelineScreen(initialView: 3),
+      'deal' => const DealScreen(dealId: 'd1'),
+      'deal_closed' => const DealScreen(dealId: 'd11'),
+      'new_deal' => const NewDealScreen(),
+      'deals_tab' => const HomeShell(tab: 3),
       'whatsapp_locked' => const WhatsAppLockedScreen(feature: 'Chats'),
       'onboarding' => const OnboardingScreen(),
       'setup_call' => const SetupCallScreen(firstRun: true),
@@ -361,18 +373,31 @@ class _HomeShellState extends State<HomeShell> {
     final desk = app.frontDeskOn;
     final store = !desk && app.storeOn;
     final requests = desk ? FrontDesk(app).requests.length : 0;
+    // The Sales Pipeline add-on gets a Deals tab. Five tabs at most: with Front Desk's two, Instagram then lives in More.
+    final deals = app.pipelineOn;
+    final igTab = ig && !(deals && desk);
+    final me = '${app.me?['user']?['id'] ?? ''}';
+    final myDue = deals
+        ? dueCount(
+            dealsOf([for (final d in (app.cached('pipeline_deals')?['leads'] as List? ?? const [])) Map<String, dynamic>.from(d as Map)], 'me', me),
+            [for (final t in (app.cached('pipeline_tasks')?['tasks'] as List? ?? const [])) if ('${(t as Map)['assigned_to']}' == me) Map<String, dynamic>.from(t)],
+            DateTime.now(),
+          )
+        : 0;
     final pages = [
       if (desk) ...[FrontDeskScreen(initialTab: widget.deskTab), const BillsScreen()],
       if (store) const StoreScreen(asTab: true),
       const ChatsScreen(),
-      if (ig) const InstagramScreen(asTab: true),
+      if (deals) const PipelineScreen(asTab: true),
+      if (igTab) const InstagramScreen(asTab: true),
       const MoreScreen(),
     ];
     final ids = [
       if (desk) ...['desk', 'bills'],
       if (store) 'store',
       'chats',
-      if (ig) 'instagram',
+      if (deals) 'deals',
+      if (igTab) 'instagram',
       'more',
     ];
     _tabId ??= ids[_tab.clamp(0, ids.length - 1)];
@@ -414,7 +439,13 @@ class _HomeShellState extends State<HomeShell> {
                   : const Badge(label: Icon(Icons.lock, size: 10, color: Colors.white), backgroundColor: Brand.textSoft, child: Icon(Icons.chat_bubble)),
               label: ig ? 'WhatsApp' : 'Chats',
             ),
-            if (ig)
+            if (deals)
+              NavigationDestination(
+                icon: Badge(isLabelVisible: myDue > 0, label: Text('$myDue'), backgroundColor: Brand.red, child: const Icon(Icons.trending_up)),
+                selectedIcon: Badge(isLabelVisible: myDue > 0, label: Text('$myDue'), backgroundColor: Brand.red, child: const Icon(Icons.trending_up, weight: 700)),
+                label: 'Deals',
+              ),
+            if (igTab)
               NavigationDestination(
                 icon: Badge(isLabelVisible: igUnread > 0, label: Text('$igUnread'), backgroundColor: Brand.green, child: const Icon(Icons.camera_alt_outlined)),
                 selectedIcon: Badge(isLabelVisible: igUnread > 0, label: Text('$igUnread'), backgroundColor: Brand.green, child: const Icon(Icons.camera_alt)),

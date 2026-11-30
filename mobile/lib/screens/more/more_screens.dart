@@ -1,4 +1,5 @@
 import 'billing_screen.dart';
+import '../pipeline/pipeline_screen.dart';
 import 'grow_screen.dart';
 import '../onboarding/setup_call_screen.dart';
 
@@ -161,6 +162,7 @@ class MoreScreen extends StatelessWidget {
                     onTap: () => open(app.whatsappOn ? const CampaignsScreen() : const WhatsAppLockedScreen(feature: 'Campaigns')),
                   ),
                 if (app.storeOn) _Row(icon: Icons.storefront_outlined, title: 'E-commerce', subtitle: 'Orders, products, payments and delivery', onTap: () => open(const StoreScreen())),
+                if (app.pipelineOn) _Row(icon: Icons.trending_up, title: 'Sales Pipeline', subtitle: 'Deals, follow-ups, tasks, and who has what in your team', onTap: () => open(const PipelineScreen())),
                 _Row(icon: Icons.camera_alt_outlined, title: 'Instagram', subtitle: app.instagramOn ? 'Messages, comments, posts and auto replies' : 'Connect to see messages, comments and posts here', onTap: () => open(const InstagramScreen())),
                 const _Gap(),
                 const _Title('AI'),

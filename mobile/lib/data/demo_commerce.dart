@@ -274,6 +274,7 @@ class DemoCommerce {
           'teammates': [
             {'id': 'u1', 'full_name': 'Teja', 'email': 'owner@glowstore.in', 'role': 'org_admin'},
             {'id': 'u2', 'full_name': 'Anitha', 'email': 'anitha@glowstore.in', 'role': 'org_manager'},
+            {'id': 'u3', 'full_name': 'Ravi', 'email': 'ravi@glowstore.in', 'role': 'sales_employee'},
           ],
         };
       case '/api/commerce/orders':

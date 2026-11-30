@@ -127,6 +127,33 @@ Email: `HOSTINGER_SMTP_*`, `SENDGRID_*`. Other: `NEXT_PUBLIC_APP_URL`, `CRON_SEC
 
 ## What has been built (recent history, newest first)
 
+- **App: Sales Pipeline in the app, built around the team: who has which deal and chat** (owner, 30 Nov 2026: "mobile
+  app lo kuda sales pipeline manchi strong ga vundali in the sense of team members chat assigning").
+  - Server: `lib/pipeline/team-moves.ts`: `chatsFollowDeal` (the customer's chats, and their open tickets, go to the deal's
+    new owner; never to view-only people), `dealsFollowChat` (the customer's open deals follow a chat given in the inbox,
+    history "Given to X with the chat"), `giveDeals` (many deals to one person or nobody, one pop-up per person), `teamBoard`
+    (per person: open deals + value, follow-ups overdue / due today, hot, won this India-time month, tasks due today, chats +
+    unread; and "No owner"). Routes: `GET /api/pipeline/team` (see-all people get everyone, others their own row),
+    `POST /api/pipeline/leads/assign` ({ids ≤200, assignedTo | null, withChat}, `records.assign`); `PATCH
+    /api/pipeline/leads/[id]` takes `with_chat` (returns `chatsMoved`) and GET returns `chatOwner`; `PATCH
+    /api/conversations` takes `withDeal` (returns `dealsMoved`). The web screens send neither, so they work as before.
+    Tests `tests/pipeline-team.test.cjs`. No new columns or lock (next free lock still **724519049**).
+  - App (`mobile/lib/screens/pipeline/`, shown only while the add-on is on: `AppState.pipelineOn` from `/api/mobile/me`
+    `connectors.pipeline`): bottom-bar **Deals** tab after Chats (badge = my deals and tasks overdue or due today; when
+    Front Desk and Instagram are both there, Instagram moves to More), More → Sales Pipeline, a "deals" pop-up opens
+    Follow-ups. `pipeline_screen.dart`: tiles Open / Due / Team, views **Board** (stage chips + Move), **List** (search,
+    Open / Won / Lost / On hold, long-press to pick many → **Give to**), **Follow-ups** (deals and tasks by Overdue /
+    Today / Tomorrow / Later; Done with the next follow-up, Snooze, tick a task), **Team** (a card per person; "Nobody has
+    these yet" with Give out; menu "Give their N open deals to…"); owner chips Everyone / Mine / No owner / each person.
+    `deal_screen.dart`: **Who has it** (Give to, with the switch "Their WhatsApp chat goes too", on by default) and the
+    chat's owner ("Chat with Ravi · not the same person" → Give to the deal's owner), stage chips, Won / Lost (reasons,
+    date) / On hold / Reopen, follow-up presets, tasks, notes, products and quotes (read only), history.
+    `new_deal_screen.dart`: customer by number or name (or a new one with `PhoneField`), value, stage, owner, priority,
+    follow-up. Chat screen: giving a chat has "Their open deal goes too". Rules `data/pipeline_logic.dart`, demo answers
+    `data/demo_pipeline.dart` (3 teammates, 12 deals, tasks, chats linked). Tests `test/pipeline_logic_test.dart`,
+    `test/pipeline_screens_test.dart` (320 / 412 / large text, flows). `test/screenshots.dart` finds fonts under
+    `FLUTTER_ROOT`. Quotes are made on the website only; no import, Stages editor or Reports in the app yet.
+
 - **Sales Pipeline: past deals with their real dates, and Month by month in Reports** (owner, 30 Nov 2026: "Add
   historical data to the sales pipeline"; read as: bring in the business's old deals, won / lost, with the days they
   came in and closed, so the reports count them in the right month; no made-up sample data).
@@ -1608,8 +1635,8 @@ Email: `HOSTINGER_SMTP_*`, `SENDGRID_*`. Other: `NEXT_PUBLIC_APP_URL`, `CRON_SEC
 **Deploy of 30 Nov 2026**: the owner said "Everything now"; `v4` was moved to `d930240` (tickets rebuild + design, the
 welcome). Vercel built it, but as a **Preview**, not Production (the production branch in Vercel may no longer be `v4`,
 or production deploys are promoted by hand): the owner has to press **Promote to Production** on that deployment in
-Vercel (or set Settings → Git → Production Branch to `v4`). The add-on, products / quotes, tasks and import are on the
-session branch only, not on `v4`.
+Vercel (or set Settings → Git → Production Branch to `v4`). The add-on, products / quotes, tasks, import, past deals
+and the app's Sales Pipeline (with its team routes) are on the session branch only, not on `v4`.
 
 **Deployed**: production was updated on 25 Nov 2026 (owner: "deploy it to production") by moving `v4` from `40e522f`
 to the handoff branch `ccr-7a545d5a-4kbhlw` (fast-forward, 49 commits: ₹300 Starter and plan checks on the server, trial

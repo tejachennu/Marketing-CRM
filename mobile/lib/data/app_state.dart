@@ -301,6 +301,9 @@ class AppState extends ChangeNotifier {
   bool get frontDeskOn => me?['connectors']?['frontDesk'] == true;
   bool get storeOn => me?['connectors']?['ecommerce'] == true;
 
+  /// The Sales Pipeline add-on is switched on (Connectors): the Deals tab and screens show.
+  bool get pipelineOn => me?['connectors']?['pipeline'] == true;
+
   /// Front Desk: the business takes appointments (Setup → Appointments). Off for shops that only bill walk-ins: the
   /// app then shows no Bookings / Requests tabs, no Book button and no booking setup. A change still waiting to be
   /// sent wins, then the setup copy on the phone, then the profile; an older server that does not say counts as on.
@@ -467,6 +470,11 @@ class AppState extends ChangeNotifier {
         if (can('campaigns')) load('campaigns', '/api/campaigns', query: {'limit': '30'}, force: true),
         load('knowledge', '/api/knowledge', force: true),
         load('tickets', '/api/tickets', force: true),
+        if (pipelineOn) ...[
+          load('pipeline', '/api/pipeline', force: true),
+          load('pipeline_deals', '/api/pipeline/leads', query: const {'status': 'active', 'limit': '500'}, force: true),
+          load('pipeline_tasks', '/api/pipeline/tasks', query: const {'status': 'open'}, force: true),
+        ],
       ]);
       if (online) {
         await _prefetchChats();
