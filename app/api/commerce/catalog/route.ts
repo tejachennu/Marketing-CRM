@@ -42,7 +42,7 @@ export async function GET(request: NextRequest) {
     const organizationId = new URL(request.url).searchParams.get('organizationId')
     if (!organizationId) return NextResponse.json({ error: 'Missing organizationId' }, { status: 400 })
 
-    const auth = await verifyOrgAccess(request, organizationId, { permission: 'automation.manage' })
+    const auth = await verifyOrgAccess(request, organizationId, { access: 'shop_setup' })
     if (!auth.authorized) return NextResponse.json({ error: auth.error }, { status: auth.status })
 
     const org = await loadOrganization(organizationId)
@@ -107,7 +107,7 @@ export async function POST(request: NextRequest) {
     const { organizationId, action } = body
     if (!organizationId) return NextResponse.json({ error: 'Missing organizationId' }, { status: 400 })
 
-    const auth = await verifyOrgAccess(request, organizationId, { permission: 'automation.manage' })
+    const auth = await verifyOrgAccess(request, organizationId, { access: 'shop_setup' })
     if (!auth.authorized) return NextResponse.json({ error: auth.error }, { status: auth.status })
 
     if (!['connect', 'create', 'unlink', 'rename', 'delete'].includes(action)) return NextResponse.json({ error: 'Invalid action' }, { status: 400 })

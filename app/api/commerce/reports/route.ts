@@ -9,7 +9,7 @@ export const runtime = 'nodejs'
 export async function GET(request: NextRequest) {
   const params = new URL(request.url).searchParams
   const organizationId = params.get('organizationId')
-  const access = await verifyOrgAccess(request, organizationId)
+  const access = await verifyOrgAccess(request, organizationId, { access: 'shop_reports' })
   if (!access.authorized) return NextResponse.json({ error: access.error }, { status: access.status })
   // Dates the owner picked, or one of the ready periods
   let days: number = readPeriod(params.get('days'))

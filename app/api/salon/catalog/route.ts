@@ -9,7 +9,7 @@ export const runtime = 'nodejs'
 // GET ?organizationId&search: the product catalog, with which items are already services
 export async function GET(request: NextRequest) {
   const params = new URL(request.url).searchParams
-  const access = await salonAccess(request, params.get('organizationId'), 'automation.manage')
+  const access = await salonAccess(request, params.get('organizationId'), 'desk_setup')
   if (!access.ok) return access.response
   try {
     const products = await withSalonSchema(() => listCatalog(access.ctx.db, access.ctx.organizationId, params.get('search') || ''))
@@ -27,7 +27,7 @@ export async function GET(request: NextRequest) {
 // POST { organizationId, action: 'refresh' }: update linked services with the catalog's names and prices
 export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => ({}))
-  const access = await salonAccess(request, body?.organizationId, 'automation.manage')
+  const access = await salonAccess(request, body?.organizationId, 'desk_setup')
   if (!access.ok) return access.response
   const { db, organizationId } = access.ctx
   try {

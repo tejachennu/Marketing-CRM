@@ -16,7 +16,7 @@ export async function GET(request: NextRequest) {
 // PATCH { organizationId, id, published }: show or hide a review on the store page
 export async function PATCH(request: NextRequest) {
   const body = await request.json().catch(() => ({}))
-  const access = await verifyOrgAccess(request, body?.organizationId, { permission: 'automation.manage' })
+  const access = await verifyOrgAccess(request, body?.organizationId, { access: 'shop_setup' })
   if (!access.authorized) return NextResponse.json({ error: access.error }, { status: access.status })
   if (!isUuid(body?.id)) return NextResponse.json({ error: 'Invalid review.' }, { status: 400 })
   await getSupabaseAdminClient().from('commerce_reviews').update({ published: body.published === true }).eq('id', body.id).eq('organization_id', body.organizationId)

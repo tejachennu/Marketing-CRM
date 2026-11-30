@@ -12,7 +12,7 @@ const MAX_REVIEWS = 5000
 // GET ?organizationId&preset&from&to: the customer reviews in the range, with their bills and a summary (managers and up)
 export async function GET(request: NextRequest) {
   const params = new URL(request.url).searchParams
-  const access = await salonAccess(request, params.get('organizationId'), 'automation.manage')
+  const access = await salonAccess(request, params.get('organizationId'), 'desk_team')
   if (!access.ok) return access.response
   const range = resolveRange(params.get('preset'), params.get('from'), params.get('to'))
   const { start, end } = rangeBounds(range)

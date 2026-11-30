@@ -16,7 +16,7 @@ export async function GET(request: NextRequest) {
 
 export async function PUT(request: NextRequest) {
   const body = await request.json().catch(() => ({}))
-  const access = await pipelineAccess(request, body?.organizationId, 'automation.manage')
+  const access = await pipelineAccess(request, body?.organizationId, 'leads_setup')
   if (!access.ok) return access.response
   const { db, organizationId } = access.ctx
   const settings = readPipelineSettings({ newChatDeal: { on: body?.newChatDeal?.on === true, stageId: body?.newChatDeal?.stageId || null } })

@@ -19,7 +19,7 @@ export async function GET(request: NextRequest) {
 // POST { organizationId, discount }: add an offer, or change one (with its id)
 export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => ({}))
-  const access = await verifyOrgAccess(request, body?.organizationId, { permission: 'automation.manage' })
+  const access = await verifyOrgAccess(request, body?.organizationId, { access: 'shop_setup' })
   if (!access.authorized) return NextResponse.json({ error: access.error }, { status: access.status })
   const db = getSupabaseAdminClient()
   const { data: org } = await db.from('organizations').select('*').eq('id', body.organizationId).maybeSingle()
@@ -45,7 +45,7 @@ export async function DELETE(request: NextRequest) {
   const { searchParams } = new URL(request.url)
   const organizationId = searchParams.get('organizationId')
   const id = searchParams.get('id')
-  const access = await verifyOrgAccess(request, organizationId, { permission: 'automation.manage' })
+  const access = await verifyOrgAccess(request, organizationId, { access: 'shop_setup' })
   if (!access.authorized) return NextResponse.json({ error: access.error }, { status: access.status })
   if (!isUuid(id)) return NextResponse.json({ error: 'Invalid offer.' }, { status: 400 })
   await getSupabaseAdminClient().from('commerce_discounts').delete().eq('id', id).eq('organization_id', organizationId)

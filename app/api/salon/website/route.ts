@@ -40,7 +40,7 @@ export async function GET(request: NextRequest) {
 // PUT { organizationId, site }: save them (managers and up)
 export async function PUT(request: NextRequest) {
   const body = await request.json().catch(() => ({}))
-  const access = await salonAccess(request, body?.organizationId, 'automation.manage')
+  const access = await salonAccess(request, body?.organizationId, 'desk_setup')
   if (!access.ok) return access.response
   if (!body?.site || typeof body.site !== 'object') return badRequest('Nothing to save.')
   const { db, organizationId } = access.ctx

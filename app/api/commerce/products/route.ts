@@ -122,7 +122,7 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: 'Missing organizationId' }, { status: 400 })
     }
 
-    const authResult = await verifyOrgAccess(request, organizationId, { permission: 'automation.manage' })
+    const authResult = await verifyOrgAccess(request, organizationId, { access: 'shop_products' })
     if (!authResult.authorized) {
       return NextResponse.json({ error: authResult.error }, { status: authResult.status })
     }
@@ -320,7 +320,7 @@ export async function DELETE(request: NextRequest) {
       return NextResponse.json({ error: 'Missing organizationId or id' }, { status: 400 })
     }
 
-    const authResult = await verifyOrgAccess(request, orgId, { permission: 'automation.manage' })
+    const authResult = await verifyOrgAccess(request, orgId, { access: 'shop_products' })
     if (!authResult.authorized) {
       return NextResponse.json({ error: authResult.error }, { status: authResult.status })
     }

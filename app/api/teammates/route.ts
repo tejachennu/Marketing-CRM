@@ -8,6 +8,8 @@ import { getRoleDisplay, getTeamChangeError, isAdmin, isSuperAdmin, storedTeamma
 import { isUuid } from '@/lib/record-visibility'
 import { escapeHtml } from '@/lib/utils'
 import { withTeamAccessSchema } from '@/lib/team-access'
+import { accessOf, applyAccessChange, readAccess } from '@/lib/team-permissions'
+import { withTeamPermissionsSchema } from '@/lib/team-permissions-store'
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
 
@@ -22,6 +24,9 @@ function teammateView(row: any) {
     see_all: row.see_all ?? null, read_only: row.read_only ?? null,
     see_all_chats: typeof row.see_all_chats === 'boolean' ? row.see_all_chats : null,
     see_all_leads: typeof row.see_all_leads === 'boolean' ? row.see_all_leads : null,
+    // Connector switches someone set for this person, and what they can do with the defaults filled in
+    access: readAccess(row.access),
+    can: accessOf(row),
     created_at: row.created_at,
   }
 }
@@ -360,13 +365,14 @@ export async function DELETE(request: NextRequest) {
  * PATCH: change one teammate.
  *   { seeAll, readOnly }  access switches for a sales employee — admins and managers
  *   { seeAllChats, seeAllLeads }  chats / leads apart: All (true) or Only assigned (false)
+ *   { access: { key: true | false | null } }  connector switches for an agent (lib/team-permissions.ts) — admins and managers
  *   { role }              a different role — organization admins
  *   { resendInvite }      email a new password link — organization admins
  */
 export async function PATCH(request: NextRequest) {
   try {
     const body = await request.json().catch(() => null)
-    const { userId, organizationId, seeAll, readOnly, role, resendInvite, seeAllChats, seeAllLeads } = body || {}
+    const { userId, organizationId, seeAll, readOnly, role, resendInvite, seeAllChats, seeAllLeads, access } = body || {}
 
     if (!userId || !organizationId) {
       return NextResponse.json({ error: 'Missing parameters' }, { status: 400 })
@@ -375,7 +381,8 @@ export async function PATCH(request: NextRequest) {
       return NextResponse.json({ error: 'Invalid userId' }, { status: 400 })
     }
 
-    const changesAccess = seeAll !== undefined || readOnly !== undefined || seeAllChats !== undefined || seeAllLeads !== undefined
+    const changesSwitches = access !== undefined
+    const changesAccess = seeAll !== undefined || readOnly !== undefined || seeAllChats !== undefined || seeAllLeads !== undefined || changesSwitches
     const changesRole = role !== undefined
     if (!changesAccess && !changesRole && !resendInvite) {
       return NextResponse.json({ error: 'Nothing to update' }, { status: 400 })
@@ -412,6 +419,11 @@ export async function PATCH(request: NextRequest) {
     }
 
     const updateFields: Record<string, any> = {}
+    if (changesSwitches) {
+      const next = applyAccessChange((target as any).access, access)
+      if ('error' in next) return NextResponse.json({ error: next.error }, { status: 400 })
+      updateFields.access = next.access
+    }
     if (seeAll !== undefined) updateFields.see_all = seeAll
     if (readOnly !== undefined) updateFields.read_only = readOnly
     // Chats and leads apart (lib/team-access.ts); the older single switch follows "both all" for the rest of the app
@@ -436,18 +448,19 @@ export async function PATCH(request: NextRequest) {
           updateFields.see_all_chats = null
           updateFields.see_all_leads = null
         }
+        if (Object.keys((target as any).access || {}).length) updateFields.access = {}
       }
     }
 
     let teammate = target
     if (Object.keys(updateFields).length > 0) {
-      const { data: updatedTeammate, error } = await withTeamAccessSchema(() => supabase
+      const { data: updatedTeammate, error } = await withTeamPermissionsSchema(() => withTeamAccessSchema(() => supabase
         .from('users')
         .update(updateFields)
         .eq('id', userId)
         .eq('organization_id', organizationId)
         .select(TEAMMATE_COLUMNS)
-        .single())
+        .single()))
 
       if (error) throw error
       teammate = teammateView(updatedTeammate)

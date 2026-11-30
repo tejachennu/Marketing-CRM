@@ -15,7 +15,7 @@ async function saveLogoUrl(db: any, organizationId: string, logoUrl: string | nu
 export async function POST(request: NextRequest) {
   const form = await request.formData().catch(() => null)
   if (!form) return badRequest('The logo did not arrive. Please try again.')
-  const access = await salonAccess(request, String(form.get('organizationId') || ''), 'automation.manage')
+  const access = await salonAccess(request, String(form.get('organizationId') || ''), 'desk_setup')
   if (!access.ok) return access.response
   const file = form.get('file')
   if (!file || typeof file === 'string' || file.size === 0) return badRequest('Choose a logo image.')
@@ -48,7 +48,7 @@ export async function POST(request: NextRequest) {
 // DELETE ?organizationId: stop showing a logo on new invoices. The image itself stays stored,
 // because invoices already sent keep showing the logo they were issued with.
 export async function DELETE(request: NextRequest) {
-  const access = await salonAccess(request, new URL(request.url).searchParams.get('organizationId'), 'automation.manage')
+  const access = await salonAccess(request, new URL(request.url).searchParams.get('organizationId'), 'desk_setup')
   if (!access.ok) return access.response
   const { db, organizationId } = access.ctx
   const { data, error } = await saveLogoUrl(db, organizationId, null)

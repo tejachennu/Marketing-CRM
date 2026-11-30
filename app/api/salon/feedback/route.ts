@@ -4,10 +4,10 @@ import { isUuid } from '@/lib/salon/validate'
 
 export const runtime = 'nodejs'
 
-// PATCH { organizationId, id }: the unhappy customer has been called (managers and up)
+// PATCH { organizationId, id }: the unhappy customer has been called (anyone at the counter who can change things)
 export async function PATCH(request: NextRequest) {
   const body = await request.json().catch(() => ({}))
-  const access = await salonAccess(request, body?.organizationId, 'automation.manage')
+  const access = await salonAccess(request, body?.organizationId, 'records.write')
   if (!access.ok) return access.response
   if (!isUuid(body?.id)) return badRequest('Choose the feedback.')
   const { db, organizationId } = access.ctx

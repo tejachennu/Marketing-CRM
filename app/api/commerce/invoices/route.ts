@@ -47,7 +47,7 @@ export async function POST(request: NextRequest) {
 /** PUT { organizationId, settings: { gstin, legalName, address, prefix, defaultRate } } */
 export async function PUT(request: NextRequest) {
   const body = await request.json().catch(() => ({}))
-  const access = await verifyOrgAccess(request, body?.organizationId, { permission: 'automation.manage' })
+  const access = await verifyOrgAccess(request, body?.organizationId, { access: 'shop_setup' })
   if (!access.authorized) return NextResponse.json({ error: access.error }, { status: access.status })
   const parsed = parseInvoiceSettings(body?.settings)
   if ('error' in parsed) return NextResponse.json({ error: parsed.error, field: parsed.field }, { status: 400 })

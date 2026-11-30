@@ -66,5 +66,5 @@ test('migration, routes and setup are wired', () => {
   assert.match(read('app/v/[slug]/page.tsx'), /loadSite\(getSupabaseAdminClient\(\), slug\)/)
   assert.match(read('components/salon/salon-setup.tsx'), /<SalonWebsite orgId=\{orgId\}/)
   assert.match(read('components/salon/salon-website.tsx'), /kind="website"/)
-  assert.match(read('app/api/salon/website/route.ts'), /salonAccess\(request, body\?\.organizationId, 'automation\.manage'\)/)
+  assert.match(read('app/api/salon/website/route.ts'), /salonAccess\(request, body\?\.organizationId, 'desk_setup'\)/)
 })

@@ -19,7 +19,7 @@ export async function GET(request: NextRequest) {
 /** PUT { organizationId, settings: { on, percent, minUse, maxPercent } } */
 export async function PUT(request: NextRequest) {
   const body = await request.json().catch(() => ({}))
-  const access = await verifyOrgAccess(request, body?.organizationId, { permission: 'automation.manage' })
+  const access = await verifyOrgAccess(request, body?.organizationId, { access: 'shop_setup' })
   if (!access.authorized) return NextResponse.json({ error: access.error }, { status: access.status })
   const settings = readLoyaltySettings(body?.settings)
   const { error } = await saveLoyaltySettings(getSupabaseAdminClient(), body.organizationId, settings)

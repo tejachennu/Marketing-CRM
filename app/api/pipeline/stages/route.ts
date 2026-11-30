@@ -17,7 +17,7 @@ async function stagesWithCounts(db: any, organizationId: string) {
 
 // GET ?organizationId: the stages, in order, with how many open deals each holds (managers and admins)
 export async function GET(request: NextRequest) {
-  const access = await pipelineAccess(request, new URL(request.url).searchParams.get('organizationId'), 'automation.manage')
+  const access = await pipelineAccess(request, new URL(request.url).searchParams.get('organizationId'), 'leads_setup')
   if (!access.ok) return access.response
   try {
     return NextResponse.json({ success: true, stages: await stagesWithCounts(access.ctx.db, access.ctx.organizationId) })
@@ -29,7 +29,7 @@ export async function GET(request: NextRequest) {
 // POST { organizationId, name }: add a stage at the end
 export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => ({}))
-  const access = await pipelineAccess(request, body?.organizationId, 'automation.manage')
+  const access = await pipelineAccess(request, body?.organizationId, 'leads_setup')
   if (!access.ok) return access.response
   const { db, organizationId } = access.ctx
   const name = stageName(body?.name)
@@ -50,7 +50,7 @@ export async function POST(request: NextRequest) {
 // PUT { organizationId, stages: [{ id, name }] }: rename and reorder (the order given is the new order)
 export async function PUT(request: NextRequest) {
   const body = await request.json().catch(() => ({}))
-  const access = await pipelineAccess(request, body?.organizationId, 'automation.manage')
+  const access = await pipelineAccess(request, body?.organizationId, 'leads_setup')
   if (!access.ok) return access.response
   const { db, organizationId } = access.ctx
   const given = Array.isArray(body?.stages) ? body.stages : []
@@ -76,7 +76,7 @@ export async function PUT(request: NextRequest) {
 // DELETE ?organizationId&id&moveTo: remove a stage; its deals move to another stage first
 export async function DELETE(request: NextRequest) {
   const params = new URL(request.url).searchParams
-  const access = await pipelineAccess(request, params.get('organizationId'), 'automation.manage')
+  const access = await pipelineAccess(request, params.get('organizationId'), 'leads_setup')
   if (!access.ok) return access.response
   const { db, organizationId } = access.ctx
   const id = params.get('id')

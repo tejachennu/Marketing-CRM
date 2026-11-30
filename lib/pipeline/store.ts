@@ -230,7 +230,7 @@ export async function updateLead(actor: PipelineActor, current: any, change: Lea
     notes.push(['stage_change', `Moved to ${stageNames.get(String(change.pipeline_stage_id)) || 'another stage'}`])
   }
   if (change.assigned_to !== undefined && change.assigned_to !== current.assigned_to) {
-    if (!actor.canAssign) return { error: 'Only managers and admins can give a deal to someone else.', field: 'assigned_to' }
+    if (!actor.canAssign) return { error: 'Only managers, admins and people allowed to give deals can give a deal to someone else.', field: 'assigned_to' }
     if (!(await checkOwner(actor, change.assigned_to))) return { error: 'That person is not in this workspace.', field: 'assigned_to' }
     patch.assigned_to = change.assigned_to
     notes.push(['assignment', change.assigned_to ? `Given to ${userNames.get(change.assigned_to) || 'a teammate'}` : 'No owner now'])

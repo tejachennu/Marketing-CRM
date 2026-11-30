@@ -48,7 +48,7 @@ function view(org: any, request: NextRequest) {
 // GET: which online payments are connected (never the secrets)
 export async function GET(request: NextRequest) {
   const organizationId = new URL(request.url).searchParams.get('organizationId')
-  const access = await verifyOrgAccess(request, organizationId, { permission: 'automation.manage' })
+  const access = await verifyOrgAccess(request, organizationId, { access: 'shop_setup' })
   if (!access.authorized) return NextResponse.json({ error: access.error }, { status: access.status })
   const { data: org, error } = await load(getSupabaseAdminClient(), organizationId!)
   if (error || !org) return NextResponse.json({ error: error?.message || 'Workspace not found' }, { status: 500 })

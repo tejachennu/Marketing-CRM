@@ -20,7 +20,7 @@ export async function GET(request: NextRequest) {
     if (!orgId || !isUuid(orgId)) {
       return NextResponse.json({ error: 'Missing organizationId' }, { status: 400 })
     }
-    const access = await verifyOrgAccess(request, orgId, { permission: 'automation.manage' })
+    const access = await verifyOrgAccess(request, orgId, { access: 'shop_setup' })
     if (!access.authorized) {
       return NextResponse.json({ error: access.error }, { status: access.status })
     }

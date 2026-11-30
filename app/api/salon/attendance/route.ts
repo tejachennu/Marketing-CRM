@@ -1,3 +1,4 @@
+import { hasAccess } from '@/lib/team-permissions'
 import { NextRequest, NextResponse } from 'next/server'
 import { can } from '@/lib/rbac'
 import { badRequest, loadSalonSettings, salonAccess, serverError } from '@/lib/salon/server'
@@ -22,7 +23,8 @@ export async function GET(request: NextRequest) {
   const access = await salonAccess(request, params.get('organizationId'))
   if (!access.ok) return access.response
   const { db, organizationId, user } = access.ctx
-  const manager = can(user, 'automation.manage')
+  // Notes and marking: managers, or agents allowed "Team numbers and attendance" (lib/team-permissions.ts)
+  const manager = hasAccess(user, 'desk_team')
   try {
     const [team, settings] = await Promise.all([loadTeam(db, organizationId), loadSalonSettings(db, organizationId)])
     const closed: number[] = Array.isArray(settings.closed_weekdays) ? settings.closed_weekdays : []
@@ -66,11 +68,13 @@ export async function GET(request: NextRequest) {
 //   { organizationId, marks: [{ staff_id, day, status, leave_kind?, note? }] }   one or many marks
 //   { organizationId, all: { day, status? } }                                       everyone not marked yet (default present)
 //   { organizationId, leave: { staff_id, from, to, leave_kind?, note?, status? } }  leave from one day to another
-// Managers and up.
+// Managers, or agents allowed "Team numbers and attendance".
 export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => ({}))
-  const access = await salonAccess(request, body?.organizationId, 'automation.manage')
+  const access = await salonAccess(request, body?.organizationId, 'desk_team')
   if (!access.ok) return access.response
+  // Marking needs a switch that also changes things: Viewers and read-only people only look
+  if (!can(access.ctx.user, 'records.write')) return NextResponse.json({ error: 'Your account can only look. Ask a manager to mark attendance.' }, { status: 403 })
   const { db, organizationId, user } = access.ctx
   try {
     let marks: AttendanceMark[]
@@ -113,8 +117,10 @@ export async function DELETE(request: NextRequest) {
   const params = new URL(request.url).searchParams
   const body = await request.json().catch(() => ({}))
   const read = (key: string) => params.get(key) || (typeof body?.[key] === 'string' ? body[key] : null)
-  const access = await salonAccess(request, read('organizationId'), 'automation.manage')
+  const access = await salonAccess(request, read('organizationId'), 'desk_team')
   if (!access.ok) return access.response
+  // Marking needs a switch that also changes things: Viewers and read-only people only look
+  if (!can(access.ctx.user, 'records.write')) return NextResponse.json({ error: 'Your account can only look. Ask a manager to mark attendance.' }, { status: 403 })
   const staffId = read('staffId') || read('staff_id')
   const from = read('from') || read('day')
   const to = read('to') || from

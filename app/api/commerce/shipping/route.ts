@@ -16,7 +16,7 @@ async function load(db: any, organizationId: string) {
 // GET ?organizationId=: the delivery partner settings (never the password or tokens)
 export async function GET(request: NextRequest) {
   const organizationId = new URL(request.url).searchParams.get('organizationId')
-  const access = await verifyOrgAccess(request, organizationId, { permission: 'automation.manage' })
+  const access = await verifyOrgAccess(request, organizationId, { access: 'shop_setup' })
   if (!access.authorized) return NextResponse.json({ error: access.error }, { status: access.status })
   const { data: org, error } = await load(getSupabaseAdminClient(), organizationId!)
   if (error || !org) return NextResponse.json({ error: error?.message || 'Workspace not found' }, { status: 500 })

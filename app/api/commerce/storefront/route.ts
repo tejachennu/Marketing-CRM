@@ -59,7 +59,7 @@ export async function GET(request: NextRequest) {
 export async function PUT(request: NextRequest) {
   const body = await request.json().catch(() => null)
   const organizationId = body?.organizationId || null
-  const access = await verifyOrgAccess(request, organizationId, { permission: 'automation.manage' })
+  const access = await verifyOrgAccess(request, organizationId, { access: 'shop_setup' })
   if (!access.authorized) return NextResponse.json({ error: access.error }, { status: access.status })
   const settings = readStorefront(body?.settings)
   const db = getSupabaseAdminClient()

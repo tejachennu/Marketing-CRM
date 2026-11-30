@@ -1,3 +1,4 @@
+import { accessDenied, hasAccess } from '@/lib/team-permissions'
 import { NextRequest, NextResponse } from 'next/server'
 import { createClient } from '@supabase/supabase-js'
 import { verifyOrgAccess } from '@/lib/api-auth-helper'
@@ -146,6 +147,10 @@ export async function PATCH(request: NextRequest) {
     }
     if (paymentStatus && !PAYMENT_STATUSES.includes(paymentStatus)) {
       return NextResponse.json({ error: `Unsupported payment status: ${paymentStatus}` }, { status: 400 })
+    }
+    // Marking money as sent back is a refund: only people allowed returns and refunds (lib/team-permissions.ts)
+    if (paymentStatus === 'refunded' && !hasAccess(authResult.user, 'shop_refunds')) {
+      return NextResponse.json({ error: accessDenied('shop_refunds') }, { status: 403 })
     }
 
     const supabase = getSupabase()

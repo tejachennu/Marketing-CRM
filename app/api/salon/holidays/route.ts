@@ -1,3 +1,4 @@
+import { hasAccess } from '@/lib/team-permissions'
 import { NextRequest, NextResponse } from 'next/server'
 import { can } from '@/lib/rbac'
 import { badRequest, salonAccess, serverError } from '@/lib/salon/server'
@@ -40,7 +41,7 @@ export async function GET(request: NextRequest) {
   if (!access.ok) return access.response
   const { db, organizationId, user } = access.ctx
   try {
-    return answer(await loadHolidays(db, organizationId), can(user, 'automation.manage'))
+    return answer(await loadHolidays(db, organizationId), hasAccess(user, 'desk_setup'))
   } catch (error) {
     return serverError('holidays', error)
   }
@@ -51,7 +52,7 @@ export async function GET(request: NextRequest) {
 // repeat: none | yearly | monthly | monthly_weekday | monthly_last_weekday. Managers and up.
 export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => ({}))
-  const access = await salonAccess(request, body?.organizationId, 'automation.manage')
+  const access = await salonAccess(request, body?.organizationId, 'desk_setup')
   if (!access.ok) return access.response
   const checked = cleanHoliday(body?.holiday)
   if ('error' in checked) return NextResponse.json({ error: checked.error, field: checked.field }, { status: 400 })
@@ -81,7 +82,7 @@ export async function DELETE(request: NextRequest) {
   const params = new URL(request.url).searchParams
   const body = await request.json().catch(() => ({}))
   const read = (key: string) => params.get(key) || (typeof body?.[key] === 'string' ? body[key] : null)
-  const access = await salonAccess(request, read('organizationId'), 'automation.manage')
+  const access = await salonAccess(request, read('organizationId'), 'desk_setup')
   if (!access.ok) return access.response
   const id = read('id')
   if (!id) return badRequest('Choose the holiday to remove.')

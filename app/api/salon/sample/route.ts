@@ -12,7 +12,7 @@ export const runtime = 'nodejs'
 // POST { organizationId, action: 'remove' }: take them out (unused ones deleted, used ones switched off)
 export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => ({}))
-  const access = await salonAccess(request, body?.organizationId, 'automation.manage')
+  const access = await salonAccess(request, body?.organizationId, 'desk_setup')
   if (!access.ok) return access.response
   const { db, organizationId } = access.ctx
   if (body?.action === 'preview' || body?.action === 'remove') {

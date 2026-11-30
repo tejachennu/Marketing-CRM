@@ -9,11 +9,11 @@ import { daysWorked } from '@/lib/salon/attendance'
 
 export const runtime = 'nodejs'
 
-// GET ?organizationId&preset&from&to: staff performance, commission and feedback (managers and up).
+// GET ?organizationId&preset&from&to: staff performance, commission and feedback (managers, or agents allowed "Team numbers").
 // `period` is the older name for `preset`.
 export async function GET(request: NextRequest) {
   const params = new URL(request.url).searchParams
-  const access = await salonAccess(request, params.get('organizationId'), 'automation.manage')
+  const access = await salonAccess(request, params.get('organizationId'), 'desk_team')
   if (!access.ok) return access.response
   const range = resolveRange(params.get('preset') || params.get('period'), params.get('from'), params.get('to'))
   const { start, end } = rangeBounds(range)
