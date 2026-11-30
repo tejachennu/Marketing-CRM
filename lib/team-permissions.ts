@@ -154,4 +154,4 @@ export const TEAM_PERMISSIONS_SQL = `-- What each agent may do in the connectors
 ALTER TABLE users ADD COLUMN IF NOT EXISTS access JSONB NOT NULL DEFAULT '{}'::jsonb;
 `
 
-export const TEAM_PERMISSIONS_LOCK = 724519048
+export const TEAM_PERMISSIONS_LOCK = 724519049

@@ -4,6 +4,7 @@ import { CONNECTORS, isConnectorOn } from '@/lib/connectors'
 import { billingLimits, billingState, getBilling } from '@/lib/billing'
 import { activeConnectors, getPlan, planIdOf } from '@/lib/plans'
 import { isConsularHelpdesk } from '@/lib/workspace-modules'
+import { accessOf } from '@/lib/team-permissions'
 import { can, canSeeAll, canSeeAllChats, canSeeAllLeads, getRoleDisplay, isReadOnly, isSuperAdmin } from '@/lib/rbac'
 import { accountFor } from '@/lib/instagram/store'
 import { igReplyHours } from '@/lib/instagram/rules'
@@ -48,6 +49,8 @@ export async function GET(request: NextRequest) {
       team: can(user, 'team.grant_access'),
       teamManage: can(user, 'team.manage'),
     },
+    // What this person may do inside the connectors (lib/team-permissions.ts): the app shows only what works
+    access: accessOf(user),
     connectors: { frontDesk: active.includes('salon'), ecommerce: active.includes('ecommerce'), pipeline: active.includes('pipeline') },
     frontDesk: { appointments: takesAppointments(deskSettings) },
     instagram: { connected: Boolean(instagram), username: instagram?.username || null, replyHours: igReplyHours() },

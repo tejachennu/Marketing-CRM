@@ -1,6 +1,6 @@
 /**
  * Saving each agent's connector switches (`users.access`, rules in lib/team-permissions.ts). The column adds itself the
- * first time a switch is saved (lock 724519048, migration 20261221_team_permissions.sql); until then every agent has the
+ * first time a switch is saved (lock 724519049, migration 20261222_team_permissions.sql); until then every agent has the
  * defaults, because the user row is read with `*`.
  */
 import { createAutoSetup, isMissingSchemaError, runMigrationSql } from './schema-setup'

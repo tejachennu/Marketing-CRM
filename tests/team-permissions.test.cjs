@@ -91,9 +91,9 @@ test('each connector has its switches, with words for the screens and a refusal 
 })
 
 test('the migration on record matches the SQL the app runs, and the lock is the next free one', () => {
-  const file = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261221_team_permissions.sql'), 'utf8')
+  const file = fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261222_team_permissions.sql'), 'utf8')
   assert.ok(file.includes(P.TEAM_PERMISSIONS_SQL.split('\n')[1]))
-  assert.equal(P.TEAM_PERMISSIONS_LOCK, 724519048)
+  assert.equal(P.TEAM_PERMISSIONS_LOCK, 724519049)
 })
 
 // The routes ask for the right switch (read from the source, so a later edit that drops a check fails here)
