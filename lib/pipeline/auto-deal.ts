@@ -9,6 +9,7 @@
 
 import { createAutoSetup, isMissingSchemaError, runMigrationSql } from '../schema-setup'
 import { personForNewLead } from '../team-access'
+import { isConnectorOn } from '../connectors'
 
 export interface PipelineSettings {
   newChatDeal: { on: boolean; stageId: string | null }
@@ -61,7 +62,8 @@ export async function dealForNewChat(db: any, organizationId: string, chat: { id
     if (!chat?.contact_id) return null
     const { data: org } = await db.from('organizations').select('*').eq('id', organizationId).maybeSingle()
     const settings = readPipelineSettings(org?.pipeline_settings).newChatDeal
-    if (!settings.on || org?.enable_pipeline === false) return null
+    // Only while the Sales Pipeline add-on is switched on
+    if (!settings.on || !isConnectorOn(org, 'pipeline')) return null
     const { data: open } = await db.from('leads').select('id').eq('organization_id', organizationId).eq('contact_id', chat.contact_id).eq('status', 'active').limit(1)
     if (open?.length) return null
     let stageId = settings.stageId

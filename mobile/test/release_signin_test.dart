@@ -32,6 +32,11 @@ void main() {
       }
       expect(r.app.signedIn, isTrue);
       expect(find.text('Welcome back'), findsNothing);
+      // Signing in goes on loading the workspace (more with the Sales Pipeline on): let it finish before the test ends
+      for (var i = 0; i < 10 && r.app.refreshing; i++) {
+        await settle(tester);
+      }
+      await settle(tester);
     });
   });
 }

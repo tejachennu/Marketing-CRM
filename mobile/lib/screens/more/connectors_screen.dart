@@ -73,16 +73,19 @@ class _ConnectorsScreenState extends State<ConnectorsScreen> {
     _only = [for (final k in ((data['plan'] as Map?)?['only'] as List? ?? const [])) '$k'];
   });
 
+  /// The business app in use (Front Desk or E-commerce; the Sales Pipeline add-on is apart).
   String? get _current {
     for (final c in _list ?? const <Map<String, dynamic>>[]) {
-      if (c['enabled'] == true && c['active'] != false) return '${c['key']}';
+      if (c['key'] != 'pipeline' && c['enabled'] == true && c['active'] != false) return '${c['key']}';
     }
     return null;
   }
 
+  bool get _pipelineOn => (_list ?? const <Map<String, dynamic>>[]).any((c) => c['key'] == 'pipeline' && c['enabled'] == true && c['active'] != false);
+
   String _name(String key) => _connectors.firstWhere((c) => c.key == key, orElse: () => _Connector(key, key, '', const [], '')).name;
 
-  /// What the plan includes, in words: "Front Desk and E-commerce" (Starter has both, one at a time)
+  /// What the plan includes, in words: "Front Desk and E-commerce" (one at a time)
   String get _included {
     final names = [for (final c in _connectors) if (_only.contains(c.key)) c.name];
     if (names.length < 2) return names.isEmpty ? 'other connectors' : names.first;
@@ -91,14 +94,17 @@ class _ConnectorsScreenState extends State<ConnectorsScreen> {
 
   Future<void> _switch(_Connector c, bool on) async {
     final app = AppScope.read(context);
-    final current = _current;
+    // The Sales Pipeline add-on works next to the business app: nothing is switched off for it
+    final current = c.key == 'pipeline' ? null : _current;
     final ok = await showDialog<bool>(
       context: context,
       builder: (context) => AlertDialog(
         title: Text(on ? (current == null ? 'Switch on ${c.name}?' : 'Use ${c.name} instead?') : 'Switch ${c.name} off?'),
         content: Text(
           on
-              ? '${current == null ? '' : 'You can use one connector at a time. ${_name(current)} will be switched off. '}Nothing is deleted: switch back any time and everything is still there.'
+              ? c.key == 'pipeline'
+                  ? 'It works next to ${_current == null ? 'your business app' : _name(_current!)}: deals, products and quotes, tasks and follow-ups. Switch it off any time; nothing is deleted.'
+                  : '${current == null ? '' : 'You can use one business app at a time. ${_name(current)} will be switched off. '}Nothing is deleted: switch back any time and everything is still there.'
               : 'It leaves your app and menu. Nothing is deleted: switch it back on any time.',
           style: const TextStyle(height: 1.4),
         ),
@@ -178,12 +184,18 @@ class _ConnectorsScreenState extends State<ConnectorsScreen> {
                     child: Text(
                       current == null
                           ? 'Pick the app made for your kind of business. One at a time; switch any time.'
-                          : 'In use: ${_name(current)}. One connector at a time; switching keeps all your data.',
+                          : 'In use: ${_name(current)}. One business app at a time; switching keeps all your data.',
                       style: const TextStyle(color: Brand.textSoft, height: 1.4),
                     ),
                   ),
-                  for (final c in _connectors) ...[
+                  const _SectionTitle('Your business app'),
+                  for (final c in _connectors.where((c) => c.key != 'pipeline')) ...[
                     _card(c, on: current == c.key, admin: admin, locked: _only.isNotEmpty && !_only.contains(c.key)),
+                    const SizedBox(height: 10),
+                  ],
+                  const _SectionTitle('Add-ons', note: 'Work next to your business app. Off until you switch them on.'),
+                  for (final c in _connectors.where((c) => c.key == 'pipeline')) ...[
+                    _card(c, on: _pipelineOn, admin: admin, locked: _only.isNotEmpty && !_only.contains(c.key)),
                     const SizedBox(height: 10),
                   ],
                   if (!admin) const Padding(padding: EdgeInsets.all(8), child: Text('Only admins can switch connectors.', textAlign: TextAlign.center, style: TextStyle(color: Brand.muted))),
@@ -264,7 +276,7 @@ class _ConnectorsScreenState extends State<ConnectorsScreen> {
                       ? OutlinedButton(onPressed: _busy.isNotEmpty ? null : () => _switch(c, false), child: Text(busy ? 'Saving…' : 'Switch off'))
                       : FilledButton(
                           onPressed: _busy.isNotEmpty ? null : () => _switch(c, true),
-                          child: Text(busy ? 'Saving…' : _current == null ? 'Switch on' : 'Use this instead'),
+                          child: Text(busy ? 'Saving…' : _current == null || c.key == 'pipeline' ? 'Switch on' : 'Use this instead'),
                         ),
                 ),
               ],
@@ -273,4 +285,23 @@ class _ConnectorsScreenState extends State<ConnectorsScreen> {
       ),
     );
   }
+}
+
+/// A heading over a group of connectors ("Your business app", "Add-ons").
+class _SectionTitle extends StatelessWidget {
+  const _SectionTitle(this.title, {this.note});
+  final String title;
+  final String? note;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(4, 6, 4, 8),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
+        if (note != null) Text(note!, style: const TextStyle(fontSize: 13, color: Brand.muted)),
+      ],
+    ),
+  );
 }

@@ -282,7 +282,7 @@ class _ChatScreenState extends State<ChatScreen> {
     try {
       final data = await app.ask('/api/ai/copilot', {'conversationId': _id});
       if (!mounted) return;
-      if (data['aiPaused'] == true) throw Exception(data['error'] ?? 'AI is paused. Top up the AI wallet on the web.');
+      if (data['aiPaused'] == true) throw Exception(data['error'] ?? 'AI is paused for your workspace right now. Message us on WhatsApp and we will switch it back on.');
       setState(
         () => _suggestions = [
           for (final s in (data['suggestions'] as List? ?? const [])) s is String ? {'text': s} : Map<String, dynamic>.from(s),
@@ -382,11 +382,13 @@ class _ChatScreenState extends State<ChatScreen> {
     }
     if (!mounted) return;
     final me = '${app.me?['user']?['id'] ?? ''}';
+    // Sales Pipeline: the customer's open deal goes with the chat, so one person follows both
+    var withDeal = true;
     final picked = await showModalBottomSheet<String>(
       context: context,
       showDragHandle: true,
       isScrollControlled: true,
-      builder: (sheet) => SafeArea(
+      builder: (sheet) => StatefulBuilder(builder: (sheet, setSheet) => SafeArea(
         child: ConstrainedBox(
           constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(sheet).height * 0.7),
           child: ListView(
@@ -396,6 +398,14 @@ class _ChatScreenState extends State<ChatScreen> {
                 padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
                 child: Text('Who handles this chat?', style: TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
               ),
+              if (app.pipelineOn)
+                SwitchListTile(
+                  value: withDeal,
+                  onChanged: (v) => setSheet(() => withDeal = v),
+                  secondary: const Icon(Icons.trending_up),
+                  title: const Text('Their open deal goes too'),
+                  subtitle: const Text('The same person follows the deal in the Sales Pipeline'),
+                ),
               ListTile(
                 leading: const Icon(Icons.person_off_outlined),
                 title: const Text('Nobody (unassigned)'),
@@ -412,17 +422,18 @@ class _ChatScreenState extends State<ChatScreen> {
             ],
           ),
         ),
-      ),
+      )),
     );
     if (picked == null || !mounted) return;
     final to = picked.isEmpty ? null : picked;
     if (to == _assignedTo) return;
     try {
-      await app.ask('/api/conversations', {'conversationId': _id, 'assignedTo': to}, method: 'PATCH');
+      final data = await app.ask('/api/conversations', {'conversationId': _id, 'assignedTo': to, if (app.pipelineOn && withDeal && to != null) 'withDeal': true}, method: 'PATCH');
       if (!mounted) return;
       setState(() => _assignedTo = to);
       final name = to == null ? null : (to == me ? 'you' : '${team.firstWhere((t) => t['id'] == to, orElse: () => const {})['full_name'] ?? 'them'}');
-      toast(context, to == null ? 'Nobody handles this chat now.' : 'This chat is now with $name.');
+      final deals = (data['dealsMoved'] as num?)?.toInt() ?? 0;
+      toast(context, to == null ? 'Nobody handles this chat now.' : 'This chat is now with $name${deals > 0 ? ', with their ${deals == 1 ? 'deal' : '$deals deals'}' : ''}.');
     } catch (e) {
       if (mounted) toast(context, '$e');
     }

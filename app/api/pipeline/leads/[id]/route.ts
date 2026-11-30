@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { LEAD_STATUSES, parseLeadInput, type LeadStatus } from '@/lib/pipeline/rules'
 import { pipelineAccess, serverError, teamOf } from '@/lib/pipeline/server'
 import { findLead, leadHistory, loadStages, updateLead, withContacts } from '@/lib/pipeline/store'
+import { chatsFollowDeal } from '@/lib/pipeline/team-moves'
 
 export const runtime = 'nodejs'
 
@@ -22,16 +23,18 @@ export async function GET(request: NextRequest, { params }: Params) {
       withContacts(db, organizationId, [lead]),
       leadHistory(actor, lead.id),
       lead.contact_id
-        ? db.from('conversations').select('id').eq('organization_id', organizationId).eq('contact_id', lead.contact_id).order('last_message_at', { ascending: false, nullsFirst: false }).limit(1)
+        ? db.from('conversations').select('id, assigned_to').eq('organization_id', organizationId).eq('contact_id', lead.contact_id).order('last_message_at', { ascending: false, nullsFirst: false }).limit(1)
         : Promise.resolve({ data: [] }),
     ])
-    return NextResponse.json({ success: true, lead: withContact, history, conversationId: chat?.data?.[0]?.id || null })
+    // chatOwner: who has the customer's chat (the deal and its chat usually go to the same person)
+    const latest = chat?.data?.[0] || null
+    return NextResponse.json({ success: true, lead: withContact, history, conversationId: latest?.id || null, chatOwner: latest ? latest.assigned_to || null : undefined })
   } catch (error) {
     return serverError('deal', error)
   }
 }
 
-// PATCH { organizationId, ...fields, status?, reason? }: change a deal, move it, give it to someone,
+// PATCH { organizationId, ...fields, status?, reason?, closed_on?, came_in_on?, with_chat? }: change a deal, move it, give it to someone,
 // set the follow-up, or mark it won / lost / on hold / reopened
 export async function PATCH(request: NextRequest, { params }: Params) {
   const { id } = await params
@@ -46,10 +49,18 @@ export async function PATCH(request: NextRequest, { params }: Params) {
     const current = await findLead(actor, id)
     if (!current) return NextResponse.json({ error: NOT_FOUND }, { status: 404 })
     const [stages, team] = await Promise.all([loadStages(db, organizationId, false), teamOf(db, organizationId)])
-    const result = await updateLead(actor, current, { ...parsed.value, status: body?.status as LeadStatus | undefined, reason: body?.reason ?? null },
+    const result = await updateLead(actor, current, {
+      ...parsed.value, status: body?.status as LeadStatus | undefined, reason: body?.reason ?? null,
+      // Real dates for deals from before: the day it closed (with Won / Lost) and the day it came in
+      closedOn: typeof body?.closed_on === 'string' ? body.closed_on : null,
+      cameInOn: typeof body?.came_in_on === 'string' ? body.came_in_on : undefined,
+    },
       new Map(stages.map((s: any) => [s.id, s.name])), new Map(team.map((u: any) => [u.id, u.full_name || u.email || 'Teammate'])))
     if (result.error) return NextResponse.json({ error: result.error, field: result.field }, { status: 400 })
-    return NextResponse.json({ success: true, lead: result.lead })
+    // with_chat: the customer's chat goes to the deal's new owner too (managers)
+    let chatsMoved = 0
+    if (body?.with_chat === true && actor.canAssign && body?.assigned_to) chatsMoved = await chatsFollowDeal(db, organizationId, current.contact_id, String(body.assigned_to))
+    return NextResponse.json({ success: true, lead: result.lead, chatsMoved })
   } catch (error) {
     return serverError('update', error)
   }

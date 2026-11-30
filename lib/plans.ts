@@ -1,26 +1,28 @@
 /**
  * WAMA CRM plans: what each one costs and what it switches on. Safe for the browser (no server imports).
  *
- * - Starter (₹300): WAMA's own WhatsApp number sends booking and order messages for the business (no inbox).
+ * Every plan connects the business's own WhatsApp (owner, 30 Nov 2026: "remove the 300 plan totally we only support
+ * the whatsapp connect"). The ₹300 Starter plan on WAMA's shared number is gone; a billing row still saying `starter`
+ * reads as Business (`planIdOf`), so that workspace is asked to connect its WhatsApp like everyone else.
  * - Business (₹999): the business's own WhatsApp number, the inbox, AI replies, campaigns, flows, tickets, team.
  * - Growth (₹1,499): Business + the business's own website (built by us) and Instagram.
  * - Growth + Content (₹2,499): Growth + 3 short videos and 2 designed posters a month made by our team.
  * - Pro 1 / 2 / 3: everything, with ads support and video campaigns. Ads on their own: "Contact sales" (not a plan).
- * (Owner, 28 Nov 2026, from the pricing sheet: ₹999 / ₹1,499 / ₹2,499, Ads contact sales; ₹300 and Pro kept.)
+ * (Owner, 28 Nov 2026, from the pricing sheet: ₹999 / ₹1,499 / ₹2,499, Ads contact sales.)
  * Exempt workspaces (the platform's own, Consular Helpdesk) have everything and no limits.
  * Super Admin can change any limit for one workspace (`plan_overrides`) without a deploy.
  */
 
 import type { ConnectorKey } from './connectors'
 
-export type PlanId = 'starter' | 'business' | 'growth' | 'content' | 'pro_1' | 'pro_2' | 'pro_3'
+export type PlanId = 'business' | 'growth' | 'content' | 'pro_1' | 'pro_2' | 'pro_3'
 
 export interface PlanLimits {
   /** Inbox, AI replies, tickets, campaigns, templates, flow builder and the public API */
   messaging: boolean
-  /** How many connectors may be on at once; Starter has Front Desk only */
+  /** How many connectors may be on at once */
   connectors: number
-  /** Only these connectors (Starter: Front Desk). Empty = any. */
+  /** Only these connectors (Super Admin can narrow it). Empty = any. */
   connectorKeys: ConnectorKey[]
   /** Team members, null = no limit */
   team: number | null
@@ -44,8 +46,6 @@ export interface Plan {
   /** Short line under the name */
   tagline: string
   amountPaise: number
-  /** shared = WAMA's number sends booking messages; own = the business connects its WhatsApp */
-  whatsapp: 'shared' | 'own'
   limits: PlanLimits
   /** What the plan includes, in plain words, for the pricing and billing pages */
   features: string[]
@@ -69,28 +69,10 @@ const MESSAGING_FEATURES = [
 
 export const PLANS: Plan[] = [
   {
-    id: 'starter',
-    name: 'Starter',
-    tagline: 'Front Desk or E-commerce without connecting WhatsApp: bills, invoices and reports',
-    amountPaise: 30_000,
-    whatsapp: 'shared',
-    // The website stays on Starter (its store orders are confirmed from WAMA's number), as before the new plans
-    limits: { messaging: false, connectors: 1, connectorKeys: ['salon', 'ecommerce'], team: 3, aiMonthly: 0, ads: false, videos: 0, posters: 0, website: true, instagram: false },
-    features: [
-      'Front Desk or E-commerce: one at a time, switch any time',
-      'Bills and GST invoices, shared as a link',
-      'Sales, staff and order reports',
-      'Booking and order confirmations from WAMA CRM\'s WhatsApp number',
-      'WhatsApp messages at Meta\'s price, no extra charge',
-      'Up to 3 team members',
-    ],
-  },
-  {
     id: 'business',
     name: 'Business',
     tagline: 'Run your whole business from your phone',
     amountPaise: 99_900,
-    whatsapp: 'own',
     limits: { messaging: true, connectors: 1, connectorKeys: [], team: 3, aiMonthly: 0, ads: false, videos: 0, posters: 0, website: false, instagram: false },
     features: [
       'Mobile app for Android and iPhone, and the web app',
@@ -111,7 +93,6 @@ export const PLANS: Plan[] = [
     name: 'Growth',
     tagline: 'Get found online and sell more',
     amountPaise: 149_900,
-    whatsapp: 'own',
     limits: { messaging: true, connectors: 1, connectorKeys: [], team: 5, aiMonthly: 0, ads: false, videos: 0, posters: 0, website: true, instagram: true },
     features: [
       'Everything in Business, plus:',
@@ -129,7 +110,6 @@ export const PLANS: Plan[] = [
     name: 'Growth + Content',
     tagline: 'We make your posts for you',
     amountPaise: 249_900,
-    whatsapp: 'own',
     limits: { messaging: true, connectors: 1, connectorKeys: [], team: 5, aiMonthly: 0, ads: false, videos: 3, posters: 2, website: true, instagram: true },
     features: [
       'Everything in Growth, plus:',
@@ -146,9 +126,8 @@ export const PLANS: Plan[] = [
     name: 'Pro 1',
     tagline: 'Everything, with ads and 2 video campaigns a month',
     amountPaise: 600_000,
-    whatsapp: 'own',
     limits: { messaging: true, connectors: 1, connectorKeys: [], team: 10, aiMonthly: 500, ads: true, videos: 2, posters: 0, website: true, instagram: true },
-    features: [...MESSAGING_FEATURES, 'Your website and Instagram', 'Any one connector, switch any time', '₹500 of AI credit every month', 'Ads support from our team', '2 video campaigns a month made by our team', 'Up to 10 team members'],
+    features: [...MESSAGING_FEATURES, 'Your website and Instagram', 'Any one connector, switch any time', 'Ads support from our team', '2 video campaigns a month made by our team', 'Up to 10 team members'],
   },
   {
     id: 'pro_2',
@@ -156,9 +135,8 @@ export const PLANS: Plan[] = [
     name: 'Pro 2',
     tagline: 'Everything, with ads and 4 video campaigns a month',
     amountPaise: 900_000,
-    whatsapp: 'own',
     limits: { messaging: true, connectors: 1, connectorKeys: [], team: 20, aiMonthly: 1000, ads: true, videos: 4, posters: 0, website: true, instagram: true },
-    features: [...MESSAGING_FEATURES, 'Your website and Instagram', 'Any one connector, switch any time', '₹1,000 of AI credit every month', 'Ads support from our team', '4 video campaigns a month made by our team', 'Up to 20 team members'],
+    features: [...MESSAGING_FEATURES, 'Your website and Instagram', 'Any one connector, switch any time', 'Ads support from our team', '4 video campaigns a month made by our team', 'Up to 20 team members'],
   },
   {
     id: 'pro_3',
@@ -166,9 +144,8 @@ export const PLANS: Plan[] = [
     name: 'Pro 3',
     tagline: 'Everything, with ads and 8 video campaigns a month',
     amountPaise: 1_200_000,
-    whatsapp: 'own',
     limits: { messaging: true, connectors: 1, connectorKeys: [], team: null, aiMonthly: 1500, ads: true, videos: 8, posters: 0, website: true, instagram: true },
-    features: [...MESSAGING_FEATURES, 'Your website and Instagram', 'Any one connector, switch any time', '₹1,500 of AI credit every month', 'Ads support from our team', '8 video campaigns a month made by our team', 'Unlimited team members'],
+    features: [...MESSAGING_FEATURES, 'Your website and Instagram', 'Any one connector, switch any time', 'Ads support from our team', '8 video campaigns a month made by our team', 'Unlimited team members'],
   },
 ]
 
@@ -203,7 +180,7 @@ export function isPlanId(value: unknown): value is PlanId {
   return PLANS.some((plan) => plan.id === value)
 }
 
-/** The plans a business can choose: Starter, Business, Growth, Growth + Content (Ads is "Contact sales"). */
+/** The plans a business can choose: Business, Growth, Growth + Content (Ads is "Contact sales"). */
 export const OFFERED_PLANS: Plan[] = PLANS.filter((plan) => plan.offered !== false)
 
 /** A plan a business may pick for itself (sign-up, Billing); older plans only through Super Admin. */
@@ -211,9 +188,16 @@ export function isOfferedPlan(value: unknown): value is PlanId {
   return OFFERED_PLANS.some((plan) => plan.id === value)
 }
 
-/** The plan a billing row is on. The old single plan (`pro_monthly`, ₹3,000) is now Growth. */
+/** Plans that are gone, and what a workspace still on one is read as. */
+const RETIRED_PLANS: Record<string, PlanId> = {
+  // ₹300 on WAMA's shared number (removed 30 Nov 2026): the cheapest plan with the business's own WhatsApp
+  starter: 'business',
+}
+
+/** The plan a billing row is on. The old single plan (`pro_monthly`, ₹3,000) is now Growth; Starter is Business. */
 export function planIdOf(value: unknown): PlanId {
-  return isPlanId(value) ? value : DEFAULT_PLAN
+  if (isPlanId(value)) return value
+  return RETIRED_PLANS[String(value ?? '')] ?? DEFAULT_PLAN
 }
 
 export function getPlan(value: unknown): Plan {
@@ -272,7 +256,7 @@ export function allowsMap(limits: PlanLimits): Record<PlanFeature, boolean> {
 
 /** The smallest plan that has a feature: Instagram and the website come with Growth, the rest with Business. */
 export function planFor(feature: PlanFeature): Plan {
-  return PLANS.find((plan) => plan.id !== 'starter' && planAllows(plan.limits, feature)) || getPlan(DEFAULT_PLAN)
+  return PLANS.find((plan) => planAllows(plan.limits, feature)) || getPlan(DEFAULT_PLAN)
 }
 
 /** Words for a refusal: "Your plan does not include Instagram. Upgrade to Growth or a bigger plan in Billing to use it." */
@@ -287,7 +271,7 @@ export function upgradeMessage(feature: PlanFeature): string {
 export function connectorBlockReason(limits: PlanLimits, alreadyOn: ConnectorKey[], key: ConnectorKey): string | null {
   if (limits.connectorKeys.length && !limits.connectorKeys.includes(key)) {
     const names: Record<ConnectorKey, string> = { salon: 'Front Desk', ecommerce: 'E-commerce', pipeline: 'Sales Pipeline' }
-    return `Your plan includes ${limits.connectorKeys.map((k) => names[k]).join(' and ')} only. Upgrade to Business or a bigger plan in Billing to add this connector.`
+    return `Your workspace includes ${limits.connectorKeys.map((k) => names[k]).join(' and ')} only. Talk to us to add this connector.`
   }
   if (limits.connectors < 1) return 'Your plan has no connectors. Choose a plan in Billing to add one.'
   // One connector at a time: switching this one on switches the other off (connectorSwitch), never a refusal
@@ -325,27 +309,38 @@ export function planPrice(plan: Plan): string {
   return `₹${(plan.amountPaise / 100).toLocaleString('en-IN')}`
 }
 
-/** The order connectors keep their place in when a plan allows fewer than are switched on. */
-const CONNECTOR_PRIORITY: ConnectorKey[] = ['salon', 'ecommerce', 'pipeline']
+/** The order the main connectors keep their place in when a plan allows fewer than are switched on. */
+const CONNECTOR_PRIORITY: ConnectorKey[] = ['salon', 'ecommerce']
+
+/** The plan includes this connector (all of them, unless Super Admin narrowed it). */
+const planHasConnector = (limits: PlanLimits, key: ConnectorKey) => !limits.connectorKeys.length || limits.connectorKeys.includes(key)
 
 /**
- * The connectors a workspace can use now: the ones switched on that its plan allows, up to the plan's
- * number (E-commerce and Sales Pipeline start switched on, so a one-connector plan keeps the first by
- * Front Desk, E-commerce, Sales Pipeline until the business picks).
+ * The connectors a workspace can use now: the one main connector switched on that its plan allows (E-commerce starts
+ * switched on, so a one-connector plan keeps the first of Front Desk, E-commerce until the business picks), then the
+ * Sales Pipeline add-on when it is on and the plan includes it (owner, 30 Nov 2026: it works next to either).
  */
 export function activeConnectors(limits: PlanLimits, on: ConnectorKey[]): ConnectorKey[] {
-  const allowed = CONNECTOR_PRIORITY.filter((key) => on.includes(key) && (!limits.connectorKeys.length || limits.connectorKeys.includes(key)))
-  return allowed.slice(0, Math.max(0, Math.min(MAX_CONNECTORS, limits.connectors)))
+  const main = CONNECTOR_PRIORITY.filter((key) => on.includes(key) && planHasConnector(limits, key))
+    .slice(0, Math.max(0, Math.min(MAX_CONNECTORS, limits.connectors)))
+  const addOns: ConnectorKey[] = on.includes('pipeline') && planHasConnector(limits, 'pipeline') && limits.connectors > 0 ? ['pipeline'] : []
+  return [...main, ...addOns]
+}
+
+/** The main connector in use (Front Desk or E-commerce), else the pipeline when it is the only one. */
+export function mainConnector(active: ConnectorKey[]): ConnectorKey | null {
+  return active.find((key) => key !== 'pipeline') || (active.includes('pipeline') ? 'pipeline' : null)
 }
 
 /**
  * Switching a connector on: one at a time, so every other connector that is on is switched off (`switchOff`).
- * A connector the plan does not include at all (Starter: Front Desk only) is refused.
+ * A connector the plan does not include at all (only when Super Admin narrowed it) is refused.
  */
 export function connectorSwitch(limits: PlanLimits, alreadyOn: ConnectorKey[], key: ConnectorKey, swap?: boolean): { ok: true; switchOff: ConnectorKey[] } | { ok: false; reason: string; canSwap: boolean } {
   void swap // kept for older callers: switching is always a swap now
   const blocked = connectorBlockReason(limits, alreadyOn, key)
   if (blocked) return { ok: false, reason: blocked, canSwap: false }
-  // One connector at a time: every other one that is on is switched off
-  return { ok: true, switchOff: alreadyOn.filter((on) => on !== key) }
+  // The Sales Pipeline add-on switches nothing off; a main connector switches the other main one off (one at a time)
+  if (key === 'pipeline') return { ok: true, switchOff: [] }
+  return { ok: true, switchOff: alreadyOn.filter((on) => on !== key && on !== 'pipeline') }
 }

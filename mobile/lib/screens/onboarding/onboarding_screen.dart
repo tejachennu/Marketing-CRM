@@ -9,10 +9,9 @@ import '../explainers/explainer_content.dart';
 import '../explainers/explainer_player.dart';
 
 /// Right after sign-up (owner, 25 Nov 2026): what the two connectors give with the business's own WhatsApp, that our
-/// team also runs their ads and social media, that both work without WhatsApp for ₹300 a month (confirmations from
-/// WAMA CRM's number, bills, invoices and reports), and then the pick in two explained steps (owner: "make it two
-/// steps and explain more"): 1. which connector, 2. with or without their own WhatsApp.
-/// Each page has its own drawing (assets/images: desk, shop, nowa).
+/// team also runs their ads and social media, and then the pick of the connector. Every plan uses the business's own
+/// WhatsApp (owner, 30 Nov 2026: "remove the 300 plan totally we only support the whatsapp connect"), so there is no
+/// "without WhatsApp" page any more. Each page has its own drawing (assets/images: desk, shop).
 class OnboardingScreen extends StatefulWidget {
   const OnboardingScreen({super.key, this.startPage = 0});
 
@@ -81,35 +80,17 @@ const _slides = [
     gain: 'Sales on WhatsApp and online, from one app.',
     team: true,
   ),
-  _Slide(
-    picture: 'nowa',
-    video: 'grow',
-    pictureLabel: 'A booking confirmation, an invoice link and a sales report',
-    tagIcon: Icons.bolt_outlined,
-    tag: 'No WhatsApp Business yet?',
-    title: 'Both work without WhatsApp, at ₹300 a month',
-    intro: 'Start today with Front Desk or E-commerce, and connect your own WhatsApp whenever you are ready.',
-    points: [
-      (Icons.mark_chat_read_outlined, "Booking and order confirmations reach your customers from WAMA CRM's WhatsApp number"),
-      (Icons.receipt_long_outlined, 'Bills and GST invoices, shared as a link'),
-      (Icons.bar_chart_outlined, 'Billing, sales and staff reports'),
-      (Icons.devices_outlined, 'Works on this app and on the website'),
-      (Icons.link_outlined, 'Connect your own WhatsApp later for AI chat, campaigns and more'),
-    ],
-    gain: 'A proper billing and booking system for ₹300 a month, no setup needed.',
-  ),
 ];
 
 class _OnboardingScreenState extends State<OnboardingScreen> {
   late final PageController _pages = PageController(initialPage: widget.startPage);
   late int _page = widget.startPage;
   String _connector = 'salon';
-  bool _ownWhatsApp = false;
   bool _busy = false;
 
-  /// Page 0: the explainer videos; then the slides; then step 1 (which connector) and step 2 (WhatsApp), the last page.
+  /// Page 0: the explainer videos; then the slides; then the pick of the connector, the last page.
   int get _pickConnector => _slides.length + 1;
-  int get _last => _slides.length + 2;
+  int get _last => _pickConnector;
 
   @override
   void dispose() {
@@ -123,7 +104,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     final app = AppScope.read(context);
     setState(() => _busy = true);
     try {
-      await app.finishOnboarding(connector: _connector, ownWhatsApp: _ownWhatsApp);
+      await app.finishOnboarding(connector: _connector);
     } catch (e) {
       if (mounted) toast(context, friendlyAuthError(e));
     } finally {
@@ -177,7 +158,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                 child: PageView(
                   controller: _pages,
                   onPageChanged: (i) => setState(() => _page = i),
-                  children: [_videosView(), for (final s in _slides) _slideView(s), _connectorView(), _whatsAppView()],
+                  children: [_videosView(), for (final s in _slides) _slideView(s), _connectorView()],
                 ),
               ),
               Container(
@@ -202,7 +183,7 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
                     ],
                     Expanded(
                       child: _page < _last
-                          ? BigButton(label: _page == _pickConnector ? 'Next: your WhatsApp' : 'Next', icon: Icons.arrow_forward, onPressed: () => _go(_page + 1))
+                          ? BigButton(label: 'Next', icon: Icons.arrow_forward, onPressed: () => _go(_page + 1))
                           : BigButton(label: 'Start using the app', busy: _busy, onPressed: _finish),
                     ),
                   ],
@@ -335,12 +316,12 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
     ],
   );
 
-  // ── Step 1 of 2: which connector ──
+  // ── The last page: which connector ──
 
   Widget _connectorView() => ListView(
     padding: const EdgeInsets.fromLTRB(20, 8, 20, 18),
     children: [
-      _stepTitle('Step 1 of 2', 'Pick what fits your business', 'Choose the app you want to start with. You use one at a time and can switch whenever you like, from More, then Connectors.'),
+      _stepTitle('One last step', 'Pick what fits your business', 'Choose the app you want to start with. You use one at a time and can switch whenever you like, from More, then Connectors.'),
       const SizedBox(height: 18),
       _ConnectorCard(
         on: _connector == 'salon',
@@ -369,56 +350,6 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         ],
         onTap: () => setState(() => _connector = 'ecommerce'),
       ),
-    ],
-  );
-
-  // ── Step 2 of 2: with or without their own WhatsApp ──
-
-  Widget _whatsAppView() => ListView(
-    padding: const EdgeInsets.fromLTRB(20, 8, 20, 18),
-    children: [
-      _stepTitle(
-        'Step 2 of 2',
-        'How should WhatsApp messages go out?',
-        'Your customers get booking confirmations, bills and updates on WhatsApp. Choose whose number sends them.',
-      ),
-      const SizedBox(height: 18),
-      _PlanCard(
-        on: !_ownWhatsApp,
-        icon: Icons.receipt_long_outlined,
-        title: 'Without WhatsApp',
-        price: '₹300 a month',
-        text: "Start today with nothing to set up. Messages go out from WAMA CRM's WhatsApp number, and each one names your business and gives your phone number.",
-        included: const [
-          "Booking and order confirmations from WAMA CRM's number",
-          'Bills and GST invoices, shared as a link',
-          'Sales, staff and order reports',
-          'Up to 3 team members',
-          "Each message costs Meta's price, paid from your message wallet, with nothing added",
-        ],
-        missing: const ['No chat inbox, AI replies or campaigns'],
-        goodIf: 'you do not have WhatsApp Business yet, or want to start small.',
-        onTap: () => setState(() => _ownWhatsApp = false),
-      ),
-      const SizedBox(height: 12),
-      _PlanCard(
-        on: _ownWhatsApp,
-        icon: Icons.chat_outlined,
-        title: 'With my own WhatsApp',
-        price: 'Business plan · ₹999 a month',
-        text: 'Customers chat with your own business number, and your team answers them from one inbox in this app.',
-        included: [
-          'Your own WhatsApp number. We help you connect it',
-          'Confirmations, bills and reminders sent from your number',
-          indianLanguagesOn(AppScope.of(context)) ? 'Team inbox with AI replies in English, Telugu and Hindi' : "Team inbox with AI replies in your customers' languages",
-          'Campaigns, flows and support tickets',
-          'Team, attendance, expenses and GST bills',
-          'Up to 3 team members',
-        ],
-        missing: const ['Your own website and Instagram come with Growth (₹1,499)'],
-        goodIf: 'customers already message your business on WhatsApp.',
-        onTap: () => setState(() => _ownWhatsApp = true),
-      ),
       const SizedBox(height: 14),
       Container(
         padding: const EdgeInsets.all(14),
@@ -426,11 +357,11 @@ class _OnboardingScreenState extends State<OnboardingScreen> {
         child: const Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Icon(Icons.lightbulb_outline, size: 20, color: Brand.textSoft),
+            Icon(Icons.chat_outlined, size: 20, color: Brand.blue),
             SizedBox(width: 10),
             Expanded(
               child: Text(
-                'Not sure? Start without WhatsApp. You can connect your own number any time, and your bookings, bills and customers stay as they are.',
+                'Both run on your own WhatsApp Business number. Our team connects it for you, free, usually the same day.',
                 style: TextStyle(fontSize: 13.5, height: 1.4, color: Brand.textSoft),
               ),
             ),
@@ -542,82 +473,6 @@ class _ConnectorCard extends StatelessWidget {
           ),
         ),
       ],
-    ),
-  );
-}
-
-/// Step 2: a way to send WhatsApp messages, with its price, what is in it, what is not, and who it suits.
-class _PlanCard extends StatelessWidget {
-  const _PlanCard({required this.on, required this.icon, required this.title, required this.price, required this.text, required this.included, this.missing = const [], required this.goodIf, required this.onTap});
-  final bool on;
-  final IconData icon;
-  final String title;
-  final String price;
-  final String text;
-  final List<String> included;
-  final List<String> missing;
-  final String goodIf;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) => _PickCard(
-    on: on,
-    onTap: onTap,
-    child: Padding(
-      padding: const EdgeInsets.fromLTRB(14, 14, 12, 14),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Container(
-                width: 42,
-                height: 42,
-                decoration: BoxDecoration(color: on ? Colors.white : Brand.blueSoft, borderRadius: BorderRadius.circular(12)),
-                child: Icon(icon, size: 22, color: Brand.blue),
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 17, color: Brand.text)),
-                    const SizedBox(height: 5),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3),
-                      decoration: BoxDecoration(color: on ? Brand.blue : Brand.blueSoft, borderRadius: BorderRadius.circular(99)),
-                      child: Text(price, style: TextStyle(fontSize: 12.5, fontWeight: FontWeight.w700, color: on ? Colors.white : const Color(0xFF15603E))),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 6),
-              _tick(on),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Text(text, style: const TextStyle(fontSize: 14, height: 1.4, color: Brand.textSoft)),
-          const SizedBox(height: 4),
-          for (final p in included) _line(Icons.check, Brand.blue, p),
-          for (final p in missing) _line(Icons.remove_circle_outline, Brand.faint, p, textColor: Brand.muted),
-          const SizedBox(height: 10),
-          Container(
-            width: double.infinity,
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-            decoration: BoxDecoration(color: on ? Colors.white : Brand.page, borderRadius: BorderRadius.circular(10)),
-            child: Text.rich(
-              TextSpan(
-                children: [
-                  const TextSpan(text: 'Good if ', style: TextStyle(fontWeight: FontWeight.w700, color: Brand.textSoft)),
-                  TextSpan(text: goodIf),
-                ],
-              ),
-              style: const TextStyle(fontSize: 13, height: 1.35, color: Brand.textSoft),
-            ),
-          ),
-        ],
-      ),
     ),
   );
 }

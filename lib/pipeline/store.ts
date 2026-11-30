@@ -11,6 +11,8 @@ import { sanitizeSearchTerm } from '../utils'
 import { DEFAULT_STAGES, isUuid, LEAD_STATUSES, type LeadInput, type LeadStatus } from './rules'
 import { withPipelineSchema } from './schema'
 import { personForNewLead } from '../team-access'
+import { closedMoment, niceDay, pastMoment, type PastDeal } from './history'
+import { istDate } from '../salon/spoken'
 
 /** Who is asking: the workspace, the person (null for an API key), and what they may see and do. */
 export interface PipelineActor {
@@ -126,8 +128,8 @@ export async function findLead(actor: PipelineActor, id: string) {
 }
 
 /** A line in the deal's history. `required`: the person wrote it (a note, a call), so it must be saved or the save fails. */
-export async function logActivity(actor: PipelineActor, leadId: string, type: string, content: string, required = false) {
-  const { data, error } = await actor.db.from('lead_activities').insert({ organization_id: actor.organizationId, lead_id: leadId, user_id: actor.userId, activity_type: type, content: content.slice(0, 4000) }).select('*').maybeSingle()
+export async function logActivity(actor: PipelineActor, leadId: string, type: string, content: string, required = false, at?: string | null) {
+  const { data, error } = await actor.db.from('lead_activities').insert({ organization_id: actor.organizationId, lead_id: leadId, user_id: actor.userId, activity_type: type, content: content.slice(0, 4000), ...(at ? { created_at: at } : {}) }).select('*').maybeSingle()
   if (error) {
     if (required) throw new Error('Your note could not be saved. Please try again.')
     console.warn('[Pipeline] History not saved:', error.message)
@@ -170,14 +172,24 @@ async function checkStage(actor: PipelineActor, stageId: string | null | undefin
   return Boolean(data)
 }
 
-async function checkOwner(actor: PipelineActor, userId: string | null | undefined) {
-  if (!userId) return true
-  const { data } = await actor.db.from('users').select('id').eq('organization_id', actor.organizationId).eq('id', userId).maybeSingle()
-  return Boolean(data)
+/**
+ * Why this person cannot own a deal, or null when they can: they must be in this workspace and able to work it (not a
+ * Viewer, not an agent set to "only look"). Nobody (null) is always allowed.
+ */
+export async function ownerProblem(actor: Pick<PipelineActor, 'db' | 'organizationId'>, userId: string | null | undefined): Promise<string | null> {
+  if (!userId) return null
+  const { data } = await actor.db.from('users').select('*').eq('organization_id', actor.organizationId).eq('id', userId).maybeSingle()
+  if (!data) return 'That person is not in this workspace.'
+  const role = String(data.role || '').toLowerCase().replace(/[^a-z]/g, '')
+  if (role === 'viewer' || data.read_only === true) return `${data.full_name || 'That person'} can only look, so they cannot be given deals.`
+  return null
 }
 
-/** Create a deal. Someone who cannot assign work owns the deals they create. */
-export async function createLead(actor: PipelineActor, input: LeadInput & { contactId: string }, source?: string): Promise<{ lead?: any; error?: string; field?: string }> {
+/**
+ * Create a deal. Someone who cannot assign work owns the deals they create. `past`: an old deal with its real dates
+ * (the day it came in, and won / lost on a day), so the reports count it in the right month.
+ */
+export async function createLead(actor: PipelineActor, input: LeadInput & { contactId: string }, source?: string, past?: PastDeal): Promise<{ lead?: any; error?: string; field?: string }> {
   const { db, organizationId } = actor
   let stageId = input.pipeline_stage_id || null
   if (!stageId) {
@@ -188,7 +200,8 @@ export async function createLead(actor: PipelineActor, input: LeadInput & { cont
   if (!actor.canAssign && actor.userId) owner = actor.userId
   // Made by the system (flows, the AI, the public API) with nobody picked: the customer's chat owner, else the next in turn
   if (input.assigned_to === undefined && !actor.userId) owner = await personForNewLead(db, organizationId, input.contactId)
-  if (owner && !(await checkOwner(actor, owner))) return { error: 'That person is not in this workspace.', field: 'assigned_to' }
+  const createProblem = owner ? await ownerProblem(actor, owner) : null
+  if (createProblem) return { error: createProblem, field: 'assigned_to' }
   const now = new Date().toISOString()
   const row = {
     organization_id: organizationId, contact_id: input.contactId, title: input.title, description: input.description ?? null, value: input.value ?? null,
@@ -196,10 +209,18 @@ export async function createLead(actor: PipelineActor, input: LeadInput & { cont
     expected_close_date: input.expected_close_date ?? null, next_follow_up_at: input.next_follow_up_at ?? null, product_service: input.product_service ?? null, notes: input.notes ?? null,
     created_by: actor.userId, last_activity_at: now,
   }
+  const closed = past && past.status !== 'active' ? past : null
+  if (past?.createdAt) Object.assign(row, { created_at: past.createdAt })
+  if (closed) {
+    const at = closed.closedAt || now
+    Object.assign(row, { status: closed.status, next_follow_up_at: null, last_activity_at: at, won_lost_reason: closed.reason, ...(closed.status === 'won' ? { won_at: at } : { lost_at: at }) })
+  }
   const { data, error } = await withPipelineSchema(() => db.from('leads').insert(row).select('*').single())
   if (error) throw new Error(error.message)
-  await logActivity(actor, data.id, 'creation', 'Deal created')
-  await notifyDealAssigned(db, { organizationId, dealId: data.id, title: data.title, ownerId: data.assigned_to, byUserId: actor.userId })
+  await logActivity(actor, data.id, 'creation', past?.createdAt ? `Deal added (came in on ${niceDay(istDate(past.createdAt))})` : 'Deal created', false, past?.createdAt || null)
+  if (closed) await logActivity(actor, data.id, 'status_change', closed.status === 'won' ? `Won${closed.reason ? `: ${closed.reason}` : ''}` : `Lost: ${closed.reason}`, false, closed.closedAt || now)
+  // An old deal that is already won or lost is no new work for anyone
+  if (!closed) await notifyDealAssigned(db, { organizationId, dealId: data.id, title: data.title, ownerId: data.assigned_to, byUserId: actor.userId })
   return { lead: (await withContacts(db, organizationId, [data]))[0] }
 }
 
@@ -214,7 +235,14 @@ export function followUpNote(at: string | null | undefined) {
   return at ? `Follow up ${new Date(at).toLocaleString('en-IN', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit', timeZone: 'Asia/Kolkata' })}` : 'Follow-up cleared'
 }
 
-export interface LeadChange extends LeadInput { status?: LeadStatus; reason?: string | null }
+export interface LeadChange extends LeadInput {
+  status?: LeadStatus
+  reason?: string | null
+  /** The day it was won or lost ("2026-10-05"); blank = now */
+  closedOn?: string | null
+  /** The day the deal really came in ("2026-09-20"), for deals from before */
+  cameInOn?: string | null
+}
 
 /** Change a deal: fields, stage, owner, follow-up, or won / lost / reopened. Each change is noted in its history. */
 export async function updateLead(actor: PipelineActor, current: any, change: LeadChange, stageNames: Map<string, string>, userNames: Map<string, string>): Promise<{ lead?: any; error?: string; field?: string }> {
@@ -231,7 +259,8 @@ export async function updateLead(actor: PipelineActor, current: any, change: Lea
   }
   if (change.assigned_to !== undefined && change.assigned_to !== current.assigned_to) {
     if (!actor.canAssign) return { error: 'Only managers, admins and people allowed to give deals can give a deal to someone else.', field: 'assigned_to' }
-    if (!(await checkOwner(actor, change.assigned_to))) return { error: 'That person is not in this workspace.', field: 'assigned_to' }
+    const problem = await ownerProblem(actor, change.assigned_to)
+    if (problem) return { error: problem, field: 'assigned_to' }
     patch.assigned_to = change.assigned_to
     notes.push(['assignment', change.assigned_to ? `Given to ${userNames.get(change.assigned_to) || 'a teammate'}` : 'No owner now'])
   }
@@ -241,15 +270,38 @@ export async function updateLead(actor: PipelineActor, current: any, change: Lea
     patch.next_follow_up_at = change.next_follow_up_at
     notes.push(['follow_up', followUpNote(change.next_follow_up_at)])
   }
+  // The day it really came in (a deal from before WAMA); never after the day it closed
+  let createdAt: string = current.created_at
+  if (change.cameInOn !== undefined && change.cameInOn !== null && change.cameInOn !== '') {
+    const at = pastMoment(change.cameInOn)
+    if (!at) return { error: 'Pick the day the deal came in: today or a day before.', field: 'came_in_on' }
+    // Staying won / lost: not after the day it closed (closing now is checked below, against this day)
+    const reopening = change.status === 'active' || change.status === 'on_hold'
+    const closedBefore = closingNow || reopening ? null : current.status === 'won' ? current.won_at : current.status === 'lost' ? current.lost_at : null
+    if (closedBefore && istDate(at) > istDate(closedBefore)) return { error: `It cannot come in after it closed (${niceDay(istDate(closedBefore))}).`, field: 'came_in_on' }
+    if (istDate(at) !== istDate(current.created_at)) {
+      patch.created_at = at
+      createdAt = at
+      notes.push(['creation', `Came in on ${niceDay(istDate(at))} (changed)`])
+    }
+  }
+  let closedAt: string | null = null
+  if (closingNow) {
+    const closed = closedMoment(change.closedOn, createdAt)
+    if ('error' in closed) return { error: closed.error, field: 'closed_on' }
+    closedAt = closed.at
+  }
   if (change.status && change.status !== current.status) {
     const now = new Date().toISOString()
+    const at = closedAt || now
     const reason = String(change.reason || '').trim().slice(0, 300)
-    if (change.status === 'won') Object.assign(patch, { status: 'won', won_at: now, lost_at: null, won_lost_reason: reason || null, next_follow_up_at: null })
+    const onDay = closedAt && istDate(closedAt) !== istDate(now) ? ` on ${niceDay(istDate(closedAt))}` : ''
+    if (change.status === 'won') Object.assign(patch, { status: 'won', won_at: at, lost_at: null, won_lost_reason: reason || null, next_follow_up_at: null })
     else if (change.status === 'lost') {
       if (!reason) return { error: 'Say why the deal was lost, so the reports can show it.', field: 'reason' }
-      Object.assign(patch, { status: 'lost', lost_at: now, won_at: null, won_lost_reason: reason, next_follow_up_at: null })
+      Object.assign(patch, { status: 'lost', lost_at: at, won_at: null, won_lost_reason: reason, next_follow_up_at: null })
     } else Object.assign(patch, { status: change.status, won_at: null, lost_at: null, won_lost_reason: null })
-    notes.push(['status_change', change.status === 'won' ? `Won${reason ? `: ${reason}` : ''}` : change.status === 'lost' ? `Lost: ${reason}` : change.status === 'on_hold' ? 'Put on hold' : 'Reopened'])
+    notes.push(['status_change', change.status === 'won' ? `Won${onDay}${reason ? `: ${reason}` : ''}` : change.status === 'lost' ? `Lost${onDay}: ${reason}` : change.status === 'on_hold' ? 'Put on hold' : 'Reopened'])
   }
   if (!Object.keys(patch).length) return { lead: (await withContacts(db, organizationId, [current]))[0] }
   patch.updated_at = new Date().toISOString()

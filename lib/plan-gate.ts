@@ -1,10 +1,9 @@
 /**
  * What each plan may reach on the server (owner, 24 Nov 2026: "without Meta just for billing and invoice generate and
- * analytics we can 999 ... if they connected Meta our plans will come ... be secure"). Starter (₹300 since 25 Nov 2026; was ₹999) is Front Desk or E-commerce
- * without the business's own WhatsApp: bookings, bills, GST invoices and reports. Everything that needs the business's
- * own WhatsApp (Meta) — the inbox, tickets, templates, campaigns, flows, Instagram, the AI that answers chats — and the
- * other connectors come with Business (₹999) and up; Instagram and the business's own website with Growth (₹1,499) and
- * up (owner, 28 Nov 2026). The pages already hide these; this makes the server refuse them too, for
+ * analytics we can 999 ... if they connected Meta our plans will come ... be secure"). Every plan now connects the
+ * business's own WhatsApp (the ₹300 plan without it was removed on 30 Nov 2026), so the inbox, tickets, templates,
+ * campaigns, flows and AI are on every plan unless Super Admin switches `messaging` off for a workspace; Instagram and
+ * the business's own website come with Growth (₹1,499) and up (owner, 28 Nov 2026). The pages already hide these; this makes the server refuse them too, for
  * every caller (website, app, or anyone calling the address directly).
  */
 import type { ConnectorKey } from './connectors'
@@ -58,8 +57,9 @@ export function connectorForPath(path: string): ConnectorKey | null {
 const CONNECTOR_NAMES: Record<ConnectorKey, string> = { salon: 'Front Desk', ecommerce: 'E-commerce', pipeline: 'Sales Pipeline' }
 
 /**
- * Pure: why the plan refuses this address, or null. Only refuses what the plan leaves out completely (Starter: no own
- * WhatsApp, Front Desk only); which one connector is in use on a paid plan stays the Connectors page's business.
+ * Pure: why the plan refuses this address, or null. Only refuses what the plan leaves out completely (Business: no
+ * Instagram or website; anything Super Admin switched off); which one connector is in use stays the Connectors page's
+ * business.
  */
 export function planRefusal(limits: PlanLimits, path: string): string | null {
   const feature = featureForPath(path)

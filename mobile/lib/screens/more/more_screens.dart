@@ -1,10 +1,9 @@
 import 'billing_screen.dart';
+import '../pipeline/pipeline_screen.dart';
 import 'grow_screen.dart';
 import '../onboarding/setup_call_screen.dart';
 
 import 'package:flutter/material.dart';
-import 'package:url_launcher/url_launcher.dart';
-import '../../config.dart';
 
 import '../../data/app_state.dart';
 import '../../data/format.dart';
@@ -31,6 +30,7 @@ import 'connectors_screen.dart';
 import 'currency_screen.dart';
 import 'delete_account_screen.dart';
 import 'expenses_screen.dart';
+import 'team_members_screen.dart';
 
 /// Account, workspace, templates and the sync status.
 class MoreScreen extends StatelessWidget {
@@ -100,15 +100,7 @@ class MoreScreen extends StatelessWidget {
                     ],
                   ),
                 ),
-                // Starter has no own number by choice (WAMA's number sends its messages): not a problem, so not red
-                if (!app.whatsappOn && app.sharedWhatsApp)
-                  _Row(
-                    icon: Icons.chat_outlined,
-                    title: 'Your own WhatsApp comes with the Business plan',
-                    subtitle: "Your messages go from WAMA's number. Business (₹999) adds chats, AI replies and campaigns.",
-                    onTap: () => open(const WhatsAppLockedScreen(feature: 'WhatsApp')),
-                  )
-                else if (!app.whatsappOn)
+                if (!app.whatsappOn)
                   _Row(
                     icon: Icons.lock_outline,
                     iconColor: Brand.red,
@@ -161,19 +153,11 @@ class MoreScreen extends StatelessWidget {
                     onTap: () => open(app.whatsappOn ? const CampaignsScreen() : const WhatsAppLockedScreen(feature: 'Campaigns')),
                   ),
                 if (app.storeOn) _Row(icon: Icons.storefront_outlined, title: 'E-commerce', subtitle: 'Orders, products, payments and delivery', onTap: () => open(const StoreScreen())),
+                if (app.pipelineOn) _Row(icon: Icons.trending_up, title: 'Sales Pipeline', subtitle: 'Deals, follow-ups, tasks, and who has what in your team', onTap: () => open(const PipelineScreen())),
                 _Row(icon: Icons.camera_alt_outlined, title: 'Instagram', subtitle: app.instagramOn ? 'Messages, comments, posts and auto replies' : 'Connect to see messages, comments and posts here', onTap: () => open(const InstagramScreen())),
                 const _Gap(),
                 const _Title('AI'),
-                // The ₹300 plan has no AI replies: the server refuses the knowledge base there, so it is locked like Campaigns
-                if (app.sharedWhatsApp && !app.whatsappOn)
-                  _Row(
-                    icon: Icons.lock_outline,
-                    title: 'Knowledge base',
-                    subtitle: 'Locked · AI replies come with your own WhatsApp',
-                    onTap: () => open(const WhatsAppLockedScreen(feature: 'Knowledge base')),
-                  )
-                else
-                  _Row(icon: Icons.menu_book_outlined, title: 'Knowledge base', subtitle: '${articlesOf(app).length} answers the AI uses', onTap: () => open(const KnowledgeScreen())),
+                _Row(icon: Icons.menu_book_outlined, title: 'Knowledge base', subtitle: '${articlesOf(app).length} answers the AI uses', onTap: () => open(const KnowledgeScreen())),
                 _Row(icon: Icons.smart_toy_outlined, title: 'Try the AI chatbot', subtitle: 'Ask like a customer, see its reply', onTap: () => open(const AssistantScreen())),
                 if (app.frontDeskOn && app.can('manage')) ...[
                   const _Gap(),
@@ -227,7 +211,7 @@ class MoreScreen extends StatelessWidget {
                   subtitle: '${currencyInfo(appCurrency).name} (${currencySymbol()}) · bills, shop and deals',
                   onTap: () => open(const CurrencyScreen()),
                 ),
-                _Row(icon: Icons.credit_card, title: 'Billing', subtitle: 'Plan, AI credit and payments', onTap: () => open(const BillingScreen())),
+                _Row(icon: Icons.credit_card, title: 'Billing', subtitle: 'Plan and payments', onTap: () => open(const BillingScreen())),
                 _Row(
                   icon: Icons.notifications_active_outlined,
                   title: 'Test notifications',
@@ -243,16 +227,14 @@ class MoreScreen extends StatelessWidget {
                     }
                   },
                 ),
-                // Teammates are invited and managed on the website: opens it in the phone's browser
-                _Row(
-                  icon: Icons.language,
-                  title: 'Team members',
-                  subtitle: 'Invite and manage on the web',
-                  onTap: () async {
-                    final ok = await launchUrl(Uri.parse('${AppConfig.apiBase}/dashboard/team'), mode: LaunchMode.externalApplication).catchError((_) => false);
-                    if (!ok && context.mounted) toast(context, 'Open ${AppConfig.apiBase}/dashboard/team on a computer or phone browser.');
-                  },
-                ),
+                // The team: roles, what each person sees, add people, who gets new chats and deals (managers and admins)
+                if (app.can('team') || app.can('assign'))
+                  _Row(
+                    icon: Icons.manage_accounts_outlined,
+                    title: 'Team members',
+                    subtitle: 'Add people, roles, and who gets new chats and deals',
+                    onTap: () => open(const TeamMembersScreen()),
+                  ),
                 const _Gap(),
                 _Row(
                   icon: Icons.logout,
@@ -301,13 +283,13 @@ class MoreScreen extends StatelessWidget {
   }
 }
 
-/// The connector in use, by name (one at a time).
+/// The business app in use, by name (one at a time), with the Sales Pipeline add-on when it is on.
 String? connectorName(AppState app) {
   final c = app.me?['connectors'] as Map?;
-  if (c?['frontDesk'] == true) return 'Front Desk';
-  if (c?['ecommerce'] == true) return 'E-commerce';
-  if (c?['pipeline'] == true) return 'Sales Pipeline';
-  return null;
+  final main = c?['frontDesk'] == true ? 'Front Desk' : c?['ecommerce'] == true ? 'E-commerce' : null;
+  final pipeline = c?['pipeline'] == true;
+  if (main == null) return pipeline ? 'Sales Pipeline' : null;
+  return pipeline ? '$main + Sales Pipeline' : main;
 }
 
 class _Chip extends StatelessWidget {

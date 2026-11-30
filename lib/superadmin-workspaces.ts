@@ -7,8 +7,6 @@
 import { readOnboarding } from './onboarding-rules'
 import { billingState, getBilling, type BillingRow } from './billing'
 import { getPlan, isPlanId, limitsOf, PLANS, type PlanId } from './plans'
-import { LOW_MESSAGE_BALANCE } from './message-wallet'
-import { creditMessages } from './message-wallet'
 import { withPlansSchema } from './plans-schema'
 
 const DAY = 86_400_000
@@ -22,8 +20,6 @@ export type WorkspaceAction =
   | { action: 'end_access' }
   | { action: 'set_plan'; plan: PlanId }
   | { action: 'set_overrides'; overrides: Record<string, number | boolean | null> }
-  | { action: 'add_message_credit'; amount: number }
-  | { action: 'set_whatsapp_mode'; mode: 'own' | 'shared' }
 
 async function checked(query: any) {
   const result = await query
@@ -78,13 +74,6 @@ export function parseWorkspaceAction(body: any): { action: WorkspaceAction } | {
       for (const key of ['messaging', 'ads']) if (typeof source[key] === 'boolean') overrides[key] = source[key]
       return { action: { action: 'set_overrides', overrides } }
     }
-    case 'add_message_credit': {
-      const amount = Math.round(Number(body.amount) * 100) / 100
-      if (!(amount > 0 && amount <= 100000)) return { error: 'Enter an amount between ₹1 and ₹1,00,000.' }
-      return { action: { action: 'add_message_credit', amount } }
-    }
-    case 'set_whatsapp_mode':
-      return body.mode === 'shared' || body.mode === 'own' ? { action: { action: 'set_whatsapp_mode', mode: body.mode } } : { error: 'Choose own or shared.' }
     default:
       return { error: 'Unknown action.' }
   }
@@ -130,22 +119,10 @@ export async function applyWorkspaceAction(db: any, organizationId: string, chan
     }
     case 'set_plan':
       // By hand (an offline arrangement): the plan changes now; Razorpay auto-pay is not touched
-      await update({ plan: change.plan, whatsapp_mode: getPlan(change.plan).whatsapp })
-      // Starter is Front Desk only: switch it on so the workspace lands there
-      if (getPlan(change.plan).whatsapp === 'shared') {
-        const { data: org } = await db.from('organizations').select('enabled_connectors').eq('id', organizationId).maybeSingle()
-        const list = Array.isArray(org?.enabled_connectors) ? org.enabled_connectors : []
-        if (!list.includes('salon')) await db.from('organizations').update({ enabled_connectors: [...list, 'salon'] }).eq('id', organizationId)
-      }
+      await update({ plan: change.plan, whatsapp_mode: 'own' })
       return
     case 'set_overrides':
       await update({ plan_overrides: change.overrides })
-      return
-    case 'add_message_credit':
-      await creditMessages(db, organizationId, change.amount, 'adjustment', null, actorId)
-      return
-    case 'set_whatsapp_mode':
-      await update({ whatsapp_mode: change.mode })
       return
   }
 }
@@ -166,10 +143,10 @@ export interface WorkspaceSummary {
   attention: Attention[]
   /** The owner asked our team to call and set it up (the welcome after signing up) */
   setup_call?: { at: string; phone: string; time: string } | null
-  billing: ReturnType<typeof billingState> & { configured: boolean; aiBalance: number | null; hasSubscription: boolean; plan: string; planName: string; price: number; pendingPlan: string | null; whatsappMode: 'own' | 'shared'; messageBalance: number; overrides: Record<string, unknown> }
+  billing: ReturnType<typeof billingState> & { configured: boolean; aiBalance: number | null; hasSubscription: boolean; plan: string; planName: string; price: number; pendingPlan: string | null; overrides: Record<string, unknown> }
 }
 
-export type AttentionKind = 'payment_failed' | 'ended' | 'trial_ending' | 'ai_paused' | 'wallet_low' | 'no_whatsapp' | 'setup_call'
+export type AttentionKind = 'payment_failed' | 'ended' | 'trial_ending' | 'ai_paused' | 'no_whatsapp' | 'setup_call'
 
 /** A setup call asked for in the last week shows under "Needs attention". */
 const SETUP_CALL_DAYS = 7
@@ -187,8 +164,7 @@ export function attentionFor(w: Pick<WorkspaceSummary, 'whatsapp' | 'billing'> &
   if (!b.hasAccess) list.push({ kind: 'ended', text: b.onTrial ? 'Trial ended' : 'Plan ended', urgent: true })
   if (!b.hasAccess) return list
   if (b.status === 'trialing' && (b.trialDaysLeft ?? 99) <= 3) list.push({ kind: 'trial_ending', text: (b.trialDaysLeft ?? 0) <= 1 ? 'Trial ends today' : `Trial ends in ${b.trialDaysLeft} days`, urgent: false })
-  if (b.whatsappMode === 'own' && !w.whatsapp) list.push({ kind: 'no_whatsapp', text: 'WhatsApp not connected', urgent: false })
-  if (b.whatsappMode === 'shared' && b.messageBalance < LOW_MESSAGE_BALANCE) list.push({ kind: 'wallet_low', text: `Message wallet low (₹${b.messageBalance.toLocaleString('en-IN')})`, urgent: b.messageBalance <= 0 })
+  if (!w.whatsapp) list.push({ kind: 'no_whatsapp', text: 'WhatsApp not connected', urgent: false })
   if (b.aiPaused && limitsOf(b.plan, b.overrides).messaging) list.push({ kind: 'ai_paused', text: 'AI credit used up', urgent: false })
   return list
 }
@@ -217,8 +193,6 @@ export function summarizeWorkspace(organization: any, billing: BillingRow | null
       planName: getPlan(billing?.plan).name,
       price: getPlan(billing?.plan).amountPaise / 100,
       pendingPlan: billing?.pending_plan || null,
-      whatsappMode: billing?.whatsapp_mode === 'shared' ? 'shared' : 'own',
-      messageBalance: Math.round((Number(billing?.message_balance) || 0) * 100) / 100,
       overrides: billing?.plan_overrides && typeof billing.plan_overrides === 'object' ? billing.plan_overrides : {},
     },
     last_active_at: lastActiveAt,

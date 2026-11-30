@@ -2,7 +2,7 @@
 
 Flat drawings in the app's WhatsApp colours (no gradients), made from code so they stay sharp and small.
 
-- `gen.py` draws each picture as SVG (`welcome`, `desk`, `shop`, `nowa`, `team`, `signup`, `code`, `offline`).
+- `gen.py` draws each picture as SVG (`welcome`, `desk`, `shop`, `team`, `signup`, `code`, `offline`).
 - `render.cjs` turns them into PNG at 1x, 2x and 3x with the Chromium that Playwright uses (Roboto from the Flutter SDK).
 - `google.svg` is Google's "G" for the "Continue with Google" button (Google's sign-in rules ask for it).
 

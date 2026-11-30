@@ -97,11 +97,11 @@ export function cancelSubscription(id: string, fetcher: typeof fetch = fetch, at
   return call(`/subscriptions/${encodeURIComponent(id)}/cancel`, { method: 'POST', body: { cancel_at_cycle_end: atCycleEnd ? 1 : 0 } }, fetcher)
 }
 
-export type OrderPurpose = 'ai_topup' | 'message_topup' | 'upgrade'
+export type OrderPurpose = 'ai_topup' | 'upgrade'
 
-/** A one-time order: an AI or message wallet top-up, or the difference for an upgrade (`plan` in its notes). */
+/** A one-time order: an AI credit top-up, or the difference for an upgrade (`plan` in its notes). */
 export function createTopupOrder(organizationId: string, rupees: number, fetcher: typeof fetch = fetch, purpose: OrderPurpose = 'ai_topup', extraNotes: Record<string, string> = {}): Promise<{ id: string; amount: number; currency: string }> {
-  const prefix = purpose === 'ai_topup' ? 'ai' : purpose === 'message_topup' ? 'msg' : 'up'
+  const prefix = purpose === 'ai_topup' ? 'ai' : 'up'
   return call('/orders', {
     method: 'POST',
     body: {

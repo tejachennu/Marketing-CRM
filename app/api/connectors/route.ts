@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getSupabaseAdminClient, verifyOrgAccess } from '@/lib/api-auth-helper'
-import { CONNECTORS, isConnectorOn, withConnector, type ConnectorKey } from '@/lib/connectors'
+import { CONNECTORS, isAddOn, isConnectorOn, withConnector, type ConnectorKey } from '@/lib/connectors'
 import { withPipelineSchema } from '@/lib/pipeline/schema'
 import { withSalonSchema } from '@/lib/salon/schema'
 import { isConsularHelpdesk } from '@/lib/workspace-modules'
@@ -11,13 +11,13 @@ export const runtime = 'nodejs'
 export const maxDuration = 60
 
 /**
- * Each connector and whether it is the one in use. One connector at a time: an older workspace with more than
- * one switched on uses the first (Front Desk, E-commerce, Sales Pipeline) until the owner picks another.
+ * Each connector and whether it is in use. One main connector at a time (Front Desk or E-commerce: an older workspace
+ * with both switched on uses Front Desk until the owner picks); Sales Pipeline is an add-on next to it (`addOn`).
  */
 function describe(organization: any, limits: PlanLimits) {
   const on = CONNECTORS.map((connector) => connector.key).filter((key) => isConnectorOn(organization, key))
   const active = activeConnectors(limits, on)
-  return CONNECTORS.map((connector) => ({ key: connector.key, enabled: active.includes(connector.key), active: active.includes(connector.key) }))
+  return CONNECTORS.map((connector) => ({ key: connector.key, enabled: active.includes(connector.key), active: active.includes(connector.key), addOn: isAddOn(connector.key) }))
 }
 
 function planInfo(billing: any, limits: PlanLimits) {
@@ -43,8 +43,9 @@ export async function GET(request: NextRequest) {
   return NextResponse.json({ connectors: describe(organization, limits), plan: planInfo(billing, limits) })
 }
 
-// POST { organizationId, key, enabled }: switch a connector on or off (organization admins). One connector at a
-// time: switching one on switches every other one off (nothing is deleted).
+// POST { organizationId, key, enabled }: switch a connector on or off (organization admins). One main connector at a
+// time: switching Front Desk or E-commerce on switches the other off (nothing is deleted); the Sales Pipeline add-on
+// switches nothing off.
 export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => ({}))
   const organizationId = String(body?.organizationId || '')
@@ -79,9 +80,12 @@ export async function POST(request: NextRequest) {
     Object.assign(organization, off)
   }
 
-  const update = key === 'ecommerce' ? { enable_commerce: enabled } : key === 'pipeline' ? { enable_pipeline: enabled } : { enabled_connectors: withConnector(organization.enabled_connectors, key, enabled) }
+  // The add-on is kept in the list (switched on by choice) and in its column (older readers)
+  const update = key === 'ecommerce' ? { enable_commerce: enabled }
+    : key === 'pipeline' ? { enable_pipeline: enabled, enabled_connectors: withConnector(organization.enabled_connectors, key, enabled) }
+    : { enabled_connectors: withConnector(organization.enabled_connectors, key, enabled) }
   const save = () => db.from('organizations').update(update).eq('id', organizationId).select('*').single()
-  const { data: saved, error: saveError } = key === 'pipeline' ? await withPipelineSchema(save) : await withSalonSchema(save)
+  const { data: saved, error: saveError } = key === 'pipeline' ? await withPipelineSchema(() => withSalonSchema(save)) : await withSalonSchema(save)
   if (saveError) return NextResponse.json({ error: saveError.message }, { status: 500 })
   return NextResponse.json({ success: true, switchedOff: switchOff, connectors: describe({ ...organization, ...saved }, limits), plan: planInfo(billing, limits) })
 }

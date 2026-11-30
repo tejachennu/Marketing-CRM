@@ -17,6 +17,8 @@ export interface TourSlide {
 
 export interface TourInput {
   connector: 'salon' | 'ecommerce' | 'pipeline' | null
+  /** The Sales Pipeline add-on is on next to Front Desk / E-commerce */
+  pipeline?: boolean
   ownWhatsApp: boolean
   website: boolean
   canManage: boolean
@@ -59,7 +61,8 @@ export function tourSlides(input: TourInput): TourSlide[] {
       points: ['Your catalog inside WhatsApp, with a cart', 'UPI, card or cash on delivery', 'Orders, delivery and GST invoices', input.website ? 'Your own online store website' : 'Offers and discount codes'],
       link: { href: '/dashboard/commerce?tab=products', label: 'Add your products' },
     })
-  } else if (input.connector === 'pipeline') {
+  }
+  if (input.connector === 'pipeline' || input.pipeline) {
     slides.push({
       id: 'pipeline', icon: 'pipeline', title: 'Sales Pipeline: never miss a follow-up',
       text: 'Every enquiry becomes a deal you can see and move.',

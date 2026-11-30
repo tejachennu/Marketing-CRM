@@ -86,7 +86,7 @@ const h2 = 'mt-2 text-[28px] sm:text-[38px] font-bold leading-[1.15] tracking-ti
 const lead = 'mt-3 text-[16px] sm:text-[17px] leading-relaxed text-[#4a5672]'
 
 export default function HomePage() {
-  // The three main plans (owner's pricing sheet, 28 Nov 2026); Starter, Pro and Ads are on /pricing
+  // The three main plans (owner's pricing sheet, 28 Nov 2026); Ads is on /pricing
   const plans = PLANS.filter((p) => ['business', 'growth', 'content'].includes(p.id))
   return (
     <div className="min-h-screen bg-white text-[#0E1B3D] overflow-x-hidden">
@@ -282,7 +282,7 @@ export default function HomePage() {
                 )
               })}
             </div>
-            <p className="mt-4 text-center text-[14.5px] text-[#4a5672]">Without your own WhatsApp from ₹300, and bigger plans with ads and videos. <Link href="/pricing" className="font-semibold text-[#008069] hover:underline">See all plans</Link></p>
+            <p className="mt-4 text-center text-[14.5px] text-[#4a5672]">Every plan uses your own WhatsApp number. Ads and bigger plans on request. <Link href="/pricing" className="font-semibold text-[#008069] hover:underline">See all plans</Link></p>
             <div className="mt-6 rounded-2xl border border-[#e3e8f2] bg-[#f4f6fa] p-6 flex flex-col md:flex-row md:items-center gap-4 justify-between">
               <div>
                 <p className="text-[17px] font-bold">Want us to run your marketing?</p>

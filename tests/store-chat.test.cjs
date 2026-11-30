@@ -75,7 +75,7 @@ test('store chat: the owner is told why the chat button is hidden', async () => 
     assert.match(await storeChatProblem(salonDb({ knowledge_base: [] }), org, 0), /Add products or Knowledge Base/)
     assert.equal(await storeChatProblem(exempt(), org, 3), null, 'AI key and products: the chat works')
     assert.equal(await storeChatProblem(paying(120), org, 3), null, 'credit left: the chat works')
-    assert.match(await storeChatProblem(paying(0), org, 3), /credits are used up/, 'credit used up: hidden, and the owner is told')
+    assert.match(await storeChatProblem(paying(0), org, 3), /AI is paused/, 'credit used up: hidden, and the owner is told in plain words (no credit shown)')
   } finally {
     if (saved === undefined) delete process.env.OPENAI_API_KEY
     else process.env.OPENAI_API_KEY = saved

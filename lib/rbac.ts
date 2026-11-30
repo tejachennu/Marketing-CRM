@@ -203,7 +203,7 @@ const PERMISSION_DENIED: Record<Permission, string> = {
   'team.grant_access': 'Only admins and managers can change teammate access.',
   'team.manage': 'Only organization admins can add, remove or change teammates.',
   'settings.manage': 'Only organization admins can change organization settings.',
-  'billing.manage': 'Only organization admins can change the plan or add AI credits.',
+  'billing.manage': 'Only organization admins can change the plan.',
   'platform.manage': 'Super admin access is required.',
 }
 
@@ -397,7 +397,7 @@ export const ROLE_CAPABILITIES: { label: string; permission: Permission }[] = [
   { label: 'Set what agents can see and do', permission: 'team.grant_access' },
   { label: 'Invite, remove and change teammates', permission: 'team.manage' },
   { label: 'WhatsApp, email and workspace settings', permission: 'settings.manage' },
-  { label: 'Plan, payments and AI credits', permission: 'billing.manage' },
+  { label: 'Plan and payments', permission: 'billing.manage' },
 ]
 
 /** The roles in the permissions table, with a stand-in account for each. */

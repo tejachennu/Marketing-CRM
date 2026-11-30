@@ -39,13 +39,15 @@ function dayLabel(iso: string, now = new Date()) {
   return d.toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })
 }
 
-export function TicketPanel({ orgId, ticket, team, stages, me, can, nextId, inline = false, onClose, onUpdated, onOpen, flash }: {
+export function TicketPanel({ orgId, ticket, team, stages, me, can, pipeline = false, nextId, inline = false, onClose, onUpdated, onOpen, flash }: {
   orgId: string
   ticket: TicketItem
   team: TicketTeamMember[]
   stages: TicketStage[]
   me: string | null
   can: { assign: boolean; write: boolean }
+  /** The Sales Pipeline add-on is on: "Make a deal" shows */
+  pipeline?: boolean
   /** The ticket below this one in the list (for "Next ticket" after solving) */
   nextId: string | null
   inline?: boolean
@@ -346,8 +348,8 @@ export function TicketPanel({ orgId, ticket, team, stages, me, can, nextId, inli
               </p>
             ))}
             {can.write && (
-              <div className="grid grid-cols-2 gap-2">
-                <button type="button" onClick={() => setMakingDeal(true)} className={secondaryButton}><Briefcase size={16} /> Make a deal</button>
+              <div className={`grid gap-2 ${pipeline ? 'grid-cols-2' : 'grid-cols-1'}`}>
+                {pipeline && <button type="button" onClick={() => setMakingDeal(true)} className={secondaryButton}><Briefcase size={16} /> Make a deal</button>}
                 <button type="button" onClick={() => setSolving(true)} className={primaryButton}><Check size={16} /> Mark solved</button>
               </div>
             )}

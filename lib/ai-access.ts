@@ -58,7 +58,9 @@ export interface AiAccess {
   reason?: string
 }
 
-export const AI_PAUSED_MESSAGE = 'AI credits are used up. Add credits in Billing to switch AI back on.'
+// AI credit is never shown to businesses (owner, 30 Nov 2026: "stay the ai credits but hide for users"): WAMA's team
+// sees it in Super Admin ("AI credit used up" under Needs attention) and adds more there.
+export const AI_PAUSED_MESSAGE = 'AI is paused for your workspace right now. Message us on WhatsApp and we will switch it back on.'
 
 /** The AI access for a workspace. `organization` may be passed when already loaded (needs openai_api_key). */
 export async function getAiAccess(db: any, organizationId: string, organization?: { openai_api_key?: string | null } | null): Promise<AiAccess> {

@@ -174,7 +174,7 @@ class SetupScreen extends StatelessWidget {
                 Card(
                   child: Column(
                     children: [
-                      if (app.whatsappOn || app.sharedWhatsApp)
+                      if (app.whatsappOn)
                         tile(Icons.chat_outlined, 'WhatsApp', takes ? 'Assistant, opening hours, reminders, feedback' : 'Assistant, opening hours, feedback', const WhatsAppSetup())
                       else
                         tile(Icons.lock_outline, 'WhatsApp', 'Locked · connect WhatsApp first', const WhatsAppLockedScreen(feature: 'WhatsApp')),

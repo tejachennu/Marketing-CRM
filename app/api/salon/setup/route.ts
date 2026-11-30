@@ -11,7 +11,7 @@ export async function GET(request: NextRequest) {
   const access = await salonAccess(request, new URL(request.url).searchParams.get('organizationId'))
   if (!access.ok) return access.response
   try {
-    // Starter (₹300) has no own WhatsApp: the booking flow and own templates come with Growth and Pro
+    // The booking flow and own templates need the business's own WhatsApp (every plan has it; Super Admin can switch it off)
     const ownWhatsApp = await billingRowFor(access.ctx.db, access.ctx.organizationId).then((row) => planAllows(billingLimits(row), 'inbox')).catch(() => true)
     return NextResponse.json({ success: true, ...(await loadSalonSetup(access.ctx.db, access.ctx.organizationId)), ownWhatsApp })
   } catch (error) {

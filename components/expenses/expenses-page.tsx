@@ -234,7 +234,7 @@ function InsightCard({ view, asking, onAsk }: { view: Overview; asking: boolean;
         )}
       </div>
       {!saved && view.canAskInsight && (
-        <p className="mt-3 text-[13px] text-[#8a94a8]">{empty ? 'Add sales or expenses for this month first.' : view.insightKind === 'so_far' ? 'You get one review while the month is going on, and the full review after it ends. It uses a little AI credit.' : 'One review per month. It uses a little AI credit.'}</p>
+        <p className="mt-3 text-[13px] text-[#8a94a8]">{empty ? 'Add sales or expenses for this month first.' : view.insightKind === 'so_far' ? 'You get one review while the month is going on, and the full review after it ends.' : 'One review per month.'}</p>
       )}
       {saved && (
         <div className="mt-4 flex flex-col gap-4">

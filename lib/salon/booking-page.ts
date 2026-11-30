@@ -3,7 +3,7 @@
  * and a free time, gives a name and phone number, and the booking lands on the Front Desk list. It uses
  * the same free times as the WhatsApp booking assistant, and the business's "accept on their own"
  * setting decides whether it is booked at once or waits as a request. A booked visit gets the usual
- * confirmation on WhatsApp (the business's own number, or WAMA's number on Starter).
+ * confirmation on WhatsApp (the business's own number).
  *
  * Links and QR codes can point at one person (?p=<id>) or one service (?s=<id>).
  *

@@ -64,7 +64,7 @@ Direct DB for auto-migrations: `POSTGRES_URL_NON_POOLING` / `POSTGRES_URL` / `DA
 WhatsApp/Meta: `WHATSAPP_*`, `META_APP_SECRET`, `META_SYSTEM_USER_TOKEN`, `NEXT_PUBLIC_META_*`.
 Twilio: `TWILIO_*`. AI: `OPENAI_API_KEY` (optional: without it the global key is the one the Super Admin saves on
 WAMA CRM's own workspace in Super Admin → Advanced, read by `platformAiKey` in `lib/ai-access.ts`), `AI_PRICE_MARKUP`, `AI_USD_INR_RATE`.
-Billing: `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, optional `RAZORPAY_PLAN_<STARTER|GROWTH|PRO_1|PRO_2|PRO_3>`, `META_PRICE_<UTILITY|…>_INR`.
+Billing: `RAZORPAY_KEY_ID`, `RAZORPAY_KEY_SECRET`, `RAZORPAY_WEBHOOK_SECRET`, optional `RAZORPAY_PLAN_<BUSINESS|GROWTH|CONTENT|PRO_1|PRO_2|PRO_3>`.
 Email: `HOSTINGER_SMTP_*`, `SENDGRID_*`. Other: `NEXT_PUBLIC_APP_URL`, `CRON_SECRET`, `SUPERADMIN_EMAILS`.
 
 ## Map of the code
@@ -98,9 +98,12 @@ Email: `HOSTINGER_SMTP_*`, `SENDGRID_*`. Other: `NEXT_PUBLIC_APP_URL`, `CRON_SEC
   `createAutoSetup` + `runMigrationSql` (advisory lock per feature) with a `withXSchema(step)` wrapper
   that retries after a missing-column error. Locks used: salon 724519002, api_keys 724519010,
   pipeline 724519011, sign-up codes 724519012. When adding columns, follow this pattern and also add a `supabase/migrations/` file.
-- **Connectors**: E-commerce (`organizations.enable_commerce`) and Sales Pipeline (`organizations.enable_pipeline`)
-  are on unless switched off; Front Desk is in the `organizations.enabled_connectors` array. Admins switch
-  them in `/dashboard/connectors`.
+- **Connectors**: one **business app** at a time (Front Desk in `organizations.enabled_connectors`, or E-commerce,
+  `organizations.enable_commerce`, on unless switched off) plus the **Sales Pipeline add-on** (`ADD_ON_CONNECTORS` in
+  `lib/connectors.ts`): off until switched on (`'pipeline'` in `enabled_connectors`), works next to either business app,
+  and when off every pipeline menu, tab, "Make a deal" button, new-chat deal and reminder is hidden or stopped. Older
+  workspaces that used only the pipeline keep it. `activeConnectors` returns [business app, 'pipeline'?],
+  `mainConnector(active)` the business app. Admins switch them in `/dashboard/connectors`.
 - **Consular Helpdesk** (a special tenant: by name, or WhatsApp via Twilio) keeps its original setup:
   no Flow Builder, Commerce, Team, Billing, Connectors, Front Desk (`lib/workspace-modules.ts`). It keeps
   the Sales Pipeline.
@@ -123,6 +126,163 @@ Email: `HOSTINGER_SMTP_*`, `SENDGRID_*`. Other: `NEXT_PUBLIC_APP_URL`, `CRON_SEC
   front_desk read/write, leads read/write.
 
 ## What has been built (recent history, newest first)
+
+- **AI credit hidden from businesses; deals never go to view-only people** (owner, 30 Nov 2026: "no free in our
+  application ... we will stick to the paid subscriptions ... strengthen the app, identify issues and fix"; then on the
+  ₹300 free AI credit: "stay the ai credits but hide for users"; the 14-day free trial stays).
+  - AI credit still works (the AI wallet charges, new workspaces still get `FREE_AI_CREDIT`, Super Admin sees "AI credit
+    used up" under Needs attention and adds credit there), but **businesses never see it**: no AI credit card / top-up on
+    web Billing (the plan card is now full width) or app Billing, no AI credit FAQ, no "credits low / used up" banner in
+    the dashboard layout, no "uses AI credit" lines (website chat, WhatsApp assistant, expenses review, template writer,
+    store chat), Settings says "It comes with your plan", More says "Plan and payments", Pro features drop "₹… of AI
+    credit every month". `AI_PAUSED_MESSAGE` (lib/ai-access.ts) and the app's chat now say "AI is paused for your
+    workspace right now. Message us on WhatsApp and we will switch it back on." `/api/billing/topup` still exists.
+  - `ownerProblem` (lib/pipeline/store.ts, used by `createLead` / `updateLead`) and `giveDeals` refuse a Viewer or an
+    agent set to "only look" as a deal's owner; the import's owner-by-name match leaves Viewers out.
+    `/api/mobile/me` always says `whatsapp.mode: 'own'` (older apps read it). Test in `tests/pipeline-team.test.cjs`.
+
+- **The ₹300 Starter plan is gone: every plan connects the business's own WhatsApp** (owner, 30 Nov 2026: "remove the
+  300 plan totally we only support the whatsapp connect").
+  - `lib/plans.ts`: no `starter` in `PlanId` / `PLANS`, no `Plan.whatsapp` field; `planIdOf('starter')` = **Business**
+    (`RETIRED_PLANS`), so a workspace still stored on Starter gets Business's limits and is asked to connect its WhatsApp
+    ("WhatsApp not connected" in Super Admin). Offered: Business, Growth, Growth + Content (+ Ads). Nothing in the
+    database was changed (no migration); `whatsapp_mode` is written as `own` on every plan change and read nowhere.
+  - **Deleted**: WAMA's shared number (`lib/shared-whatsapp.ts`, `/api/webhooks/wama-shared`, the platform webhook's
+    shared-number hand-off, `sendToCustomer`'s shared branch, `usesSharedNumber`, the store order confirmation from
+    WAMA's number, `/api/superadmin/shared-number` + its Setup panel) and the **message wallet** (`lib/message-wallet.ts`,
+    Billing card, top-ups `wallet: 'messages'` / `message_topup`, Super Admin "add message credit" and "use WAMA's
+    number", the `wallet_low` attention, and `RAZORPAY_PLAN_STARTER`, `META_PRICE_*` and `WAMA_SHARED_*` in `.env.example`). The tables
+    and columns (`shared_messages`, `message_balance`…) stay in the database, unused. Old message top-ups still show as
+    "Message wallet" in payment history.
+  - Pricing (no Starter card or wallet box; questions now say every plan uses your own number), home page line, Billing
+    FAQ, dashboard layout (no Starter home redirect or wallet banner), plan-gate / comments. Tests: billing and plan-gate
+    tests rewritten (a Starter row reads as Business; Super Admin can still switch `messaging` off); the shared-number
+    tests removed.
+  - App: welcome pages lose the "₹300 without WhatsApp" slide and Step 2 (the connector pick is the last page, with
+    "Both run on your own WhatsApp Business number…"); `finishOnboarding(connector)` no longer changes the plan; the
+    WhatsApp lock always says "Connect your WhatsApp"; More, Billing (no wallet card, new FAQ), plan cards, Front Desk
+    setup and demo data follow; plan-ended screen says "Plans from ₹999"; `release_starter_test.dart`, the demo
+    `?starter=1` mode and the `nowa` picture are gone.
+  - Owner to do in Vercel: `RAZORPAY_PLAN_STARTER` and any `WAMA_SHARED_*` / `META_PRICE_*` variables can be deleted.
+
+- **App: Team screen (people, roles, what they see, new work in turn) and a lighter Deals design** (owner, 30 Nov 2026:
+  "improve the design and admin how assign leads to team and team management and improve design its heavy need simple
+  and unique design"; read as the app, after the previous entry's screenshots).
+  - **Team screen** `mobile/lib/screens/more/team_members_screen.dart` (More → **Team members**, also from Deals → Team;
+    replaces the old link to the website): overlapping faces + "5 people · room for N more · N not signed in yet", people
+    with role and one plain line of what they see ("Only the chats and deals given to them", "Invite sent · not signed in
+    yet"); tap a person → sheet: role (Admin / Manager / Agent / Viewer with what each does; admins only), for agents
+    **Chats they see** Only theirs / All chats, **Deals they see** Only theirs / All deals, **What they can do** Reply and
+    change / Only look (managers), Send the invite again, Remove (with a plain warning). **Add person** (name, email,
+    role → email to set a password). **New work goes to**: New WhatsApp chats / New deals → switch + tick people (in turn).
+    What each role can do. Same server as the web: `/api/teammates` GET/POST/PATCH/DELETE (`?userId=&organizationId=`),
+    `/api/team/auto-assign` GET/PUT. `/api/mobile/me` `can.team` (team.grant_access) and `can.teamManage` (team.manage);
+    an older server without them falls back to `assign` / `settings`. Rules in `mobile/lib/data/team_logic.dart` (the
+    server's `getTeamChangeError`, role aliases, `seesAllChats` / `seesAllLeads` with the older `see_all`, `shareLine`,
+    `shareEvenly`); demo `mobile/lib/data/demo_team.dart` (owner, manager, agent, an agent not signed in yet, a viewer).
+  - **Deals redesign** (`pipeline_screen.dart`, `pipeline_parts.dart`, `deal_screen.dart`): white pages, no tiles or pill
+    boxes; the open value in one line + "3 late · 1 due today"; **the team as a row of faces** (`PeopleStrip`: Everyone,
+    Me, each person, No one; open-deal count on each face, red dot when one is late, green ring on the picked one) instead
+    of owner chips; WhatsApp-style tabs pinned at the top (`TabsHeader`, Follow-ups count); stages and Open / Won / Lost as
+    soft word tabs (`WordTabs`); rows like a chat list (`DealRow`: name + green flame when hot, value, deal, a small
+    `StageMeter` of steps in the List, follow-up in words red / green, owner's face). Hold a deal → quick sheet (Give to,
+    Move, WhatsApp, Call, Pick several). **Share out evenly** (`pickShare`): tick people, whoever has the fewest gets the
+    next one (shown as "Has 2 · gets 1"), chats go too; used for picked deals, deals with no one ("Waiting for someone" →
+    Share) and a person's deals (person sheet: Late / Due today / Tasks / Won / Chats, See their deals, Give all to
+    someone, Share their deals). Team tab rows: open count, value, late / today / tasks / chats in one line, a thin bar of
+    how much each carries next to the busiest. Deal page: Chat / Call / Give tiles, green section names, the stage as a
+    line of steps you tap (names under them up to 5 stages), Won / Lost / On hold as plain buttons, the follow-up as one
+    line with Change (sheet), note kinds as word tabs. Follow-ups: one Done button per deal ("Not yet, move it to later"
+    inside). New deal is the round + button.
+  - `initials` (format.dart) skips brackets in front of a word ("Kiran (accounts)" → KA, was "K(").
+  - Tests `mobile/test/team_logic_test.dart`, `pipeline_screens_test.dart` (team screen + flows), screenshots
+    `deals_person`, `team_members`, `team_person`, `team_add`, `team_share`. No new columns or locks.
+
+- **App: Sales Pipeline in the app, built around the team: who has which deal and chat** (owner, 30 Nov 2026: "mobile
+  app lo kuda sales pipeline manchi strong ga vundali in the sense of team members chat assigning").
+  - Server: `lib/pipeline/team-moves.ts`: `chatsFollowDeal` (the customer's chats, and their open tickets, go to the deal's
+    new owner; never to view-only people), `dealsFollowChat` (the customer's open deals follow a chat given in the inbox,
+    history "Given to X with the chat"), `giveDeals` (many deals to one person or nobody, one pop-up per person), `teamBoard`
+    (per person: open deals + value, follow-ups overdue / due today, hot, won this India-time month, tasks due today, chats +
+    unread; and "No owner"). Routes: `GET /api/pipeline/team` (see-all people get everyone, others their own row),
+    `POST /api/pipeline/leads/assign` ({ids ≤200, assignedTo | null, withChat}, `records.assign`); `PATCH
+    /api/pipeline/leads/[id]` takes `with_chat` (returns `chatsMoved`) and GET returns `chatOwner`; `PATCH
+    /api/conversations` takes `withDeal` (returns `dealsMoved`). The web screens send neither, so they work as before.
+    Tests `tests/pipeline-team.test.cjs`. No new columns or lock (next free lock still **724519049**).
+  - App (`mobile/lib/screens/pipeline/`, shown only while the add-on is on: `AppState.pipelineOn` from `/api/mobile/me`
+    `connectors.pipeline`): bottom-bar **Deals** tab after Chats (badge = my deals and tasks overdue or due today; when
+    Front Desk and Instagram are both there, Instagram moves to More), More → Sales Pipeline, a "deals" pop-up opens
+    Follow-ups. `pipeline_screen.dart`: tiles Open / Due / Team, views **Board** (stage chips + Move), **List** (search,
+    Open / Won / Lost / On hold, long-press to pick many → **Give to**), **Follow-ups** (deals and tasks by Overdue /
+    Today / Tomorrow / Later; Done with the next follow-up, Snooze, tick a task), **Team** (a card per person; "Nobody has
+    these yet" with Give out; menu "Give their N open deals to…"); owner chips Everyone / Mine / No owner / each person.
+    `deal_screen.dart`: **Who has it** (Give to, with the switch "Their WhatsApp chat goes too", on by default) and the
+    chat's owner ("Chat with Ravi · not the same person" → Give to the deal's owner), stage chips, Won / Lost (reasons,
+    date) / On hold / Reopen, follow-up presets, tasks, notes, products and quotes (read only), history.
+    `new_deal_screen.dart`: customer by number or name (or a new one with `PhoneField`), value, stage, owner, priority,
+    follow-up. Chat screen: giving a chat has "Their open deal goes too". Rules `data/pipeline_logic.dart`, demo answers
+    `data/demo_pipeline.dart` (3 teammates, 12 deals, tasks, chats linked). Tests `test/pipeline_logic_test.dart`,
+    `test/pipeline_screens_test.dart` (320 / 412 / large text, flows). `test/screenshots.dart` finds fonts under
+    `FLUTTER_ROOT`. Quotes are made on the website only; no import, Stages editor or Reports in the app yet.
+
+- **Sales Pipeline: past deals with their real dates, and Month by month in Reports** (owner, 30 Nov 2026: "Add
+  historical data to the sales pipeline"; read as: bring in the business's old deals, won / lost, with the days they
+  came in and closed, so the reports count them in the right month; no made-up sample data).
+  - Rules `lib/pipeline/history.ts` (pure): `pastMoment` (a day → noon India time that day; today = now; nothing
+    after today or before 2000), `closedMoment` (blank = now; never before the day it came in), `cleanPastDeal`,
+    `niceDay`, `monthlyHistory` (every month back to the first deal, ≤60, quiet months kept; won / lost by the day they
+    closed, deals in by the day they came in; win rate).
+  - **Import** (`lib/pipeline/import.ts`, ≤2,000 rows now): new columns **Won or lost** (also "Status", "Result"; Won /
+    Lost / Open words, or a stage name), **Came in on**, **Closed on**, **Lost reason**; "status" no longer means Stage.
+    No Closed on = the day it came in; closed before it came in, future dates, a Closed on for an open deal = warnings.
+    Saving (`import-store.ts`) writes `created_at`, `won_at` / `lost_at`, the reason, and history lines on those days
+    ("…came in on 2 Sep", then "Won" / "Lost: reason"); the same customer and deal name on another day is another deal
+    (one a month for repeat buyers); old won / lost deals send no pop-up. The dialog shows "N from before, since …".
+    **CSV dates are read as typed** (`XLSX.read(..., { raw: true })`): before, the reader turned 02/09/2026 into 9 Feb.
+  - **By hand**: New deal → **An old deal?** (Came in on; Still open / Won / Lost; Won on / Lost on; why lost) →
+    `POST /api/pipeline/leads { past }` → `createLead(..., past)`. Deal sheet: **Won on / Lost on** date when closing
+    (`closed_on`), **Came in on** in Details (`came_in_on`); `updateLead` checks both (history "Won on 1 Nov", "Came in on
+    15 Oct (changed)"). `logActivity` takes an optional `at`.
+  - **Reports → Month by month** (`components/pipeline/month-history.tsx`, `/api/pipeline/report` returns `history`):
+    columns of won value or deals in, one series at a time, 12 / 24 months / All, the highest and the latest month
+    labelled, hover / focus readout, and a Table view. Tests `tests/pipeline-history.test.cjs`, more in
+    `tests/pipeline-import.test.cjs`. No new columns or lock.
+
+- **Sales Pipeline as an add-on, with products and quotes, tasks and reminders, and import** (owner, 30 Nov 2026: "sales
+  pipeline ni improve chyiu and it need to be under plugin if enable only need to show"; picked "Add-on with any",
+  "Keep Connectors", and Products and quotes, Tasks and reminders, Import deals).
+  - **Add-on**: see "Connectors" above. Connectors page has "Your business app" and "Add-ons" sections; the app's
+    More → Connectors the same. `pipelineAccess` refuses when it is off; the inbox / tickets hide Make a deal
+    (`/api/tickets` meta `pipeline`), `dealForNewChat` makes nothing, the welcome tour shows the pipeline slide only when
+    it is on (`/api/onboarding` `pipeline`).
+  - **Products on a deal** (`components/pipeline/deal-products.tsx`, `GET/PUT /api/pipeline/leads/[id]/products`): lines
+    with count, price, discount %, GST (`LINE_GST_RATES`), picked from shop products and Front Desk services
+    (`GET /api/pipeline/catalog`) or typed; "Prices include GST" (default, `leads.prices_include_gst`) or GST on top;
+    "Deal value = this total". Rules `lib/pipeline/extras-rules.ts` (pure: `cleanItems`, `lineAmounts`, `itemTotals`).
+  - **Quotes**: `POST …/products {action: 'quote'|'cancel_quote'}` → `lead_quotes` (Q-0001 per workspace, a snapshot of
+    business / customer / lines / totals, valid till, note, random link `token`). Public page **`/q/<token>`** (the bill
+    layout, `InvoiceDocument` now takes children and quote stamps) with Accept / Decline + message
+    (`components/quotes/quote-answer.tsx`, `POST /api/public/quote/[token]`, 20 answers an hour per address; `{seen:true}`
+    from the page notes "The customer opened quote …" once, link previews do not count). An answer goes in the deal's
+    history and a phone pop-up to the owner. Share: send in the WhatsApp chat (24-hour window), from my WhatsApp
+    (wa.me), copy link; withdraw.
+  - **Tasks** (`components/pipeline/deal-tasks.tsx`, `GET/POST/PATCH/DELETE /api/pipeline/tasks`): title, kind (Call,
+    WhatsApp, Meeting, Email, To do), due time (India time) and person (managers give to anyone, others to themselves);
+    tick done (history "Done · …"). On the deal sheet, and mixed into the **Follow-ups** tab by time ("Tasks with no
+    time" group); the Due count includes them. Staff see their own tasks, see-all people everyone's. The layout's
+    minute check also pops up "Task due now" (`?due=1`), only while the add-on is on. No phone push for tasks (no
+    scheduler).
+  - Tables `lead_items`, `lead_quotes`, `lead_tasks` (RLS on, server only) + `leads.prices_include_gst`: lock
+    **724519048**, migration `20261221_pipeline_products_tasks.sql`, `lib/pipeline/extras-store.ts`.
+  - **Import deals** (List tab → Import, `components/pipeline/import-deals.tsx`, `POST /api/pipeline/import`, ≤500 rows):
+    headings in plain words (`DEAL_COLUMNS` in `lib/pipeline/import.ts`: Customer name or Phone needed), amounts like
+    "1.5 lakh" / "75k", dates day-first or Excel date cells, stage / owner matched by name (Won / Lost close the deal),
+    unknown stage / owner = warnings (the screen's "no stage goes to" / "no owner goes to: Me, in turn, no one").
+    Saving (`lib/pipeline/import-store.ts`): customers by phone (or the same full name when there is no phone), a deal
+    already there (same customer and name, any status) skipped, saved 100 at a time, one pop-up per owner. Sample sheet.
+  - Tests `tests/pipeline-extras.test.cjs`, `tests/pipeline-import.test.cjs`; billing / pipeline tests follow the add-on.
+    App: connectors and tickets screens only (the app has no pipeline screens). **Not tried against the real database
+    yet. Next free lock: 724519049.**
 
 - **Welcome for new sign-ups: "Our team will set it up for you" + a feature tour** (owner, 30 Nov 2026: "for new users
   who signup ask them for connect sales they will contact you for the setup and for them explain about our project
@@ -1543,6 +1703,12 @@ Email: `HOSTINGER_SMTP_*`, `SENDGRID_*`. Other: `NEXT_PUBLIC_APP_URL`, `CRON_SEC
   redesign, WhatsApp commerce (catalog sync, cart, payments, AI shopping assistant), templates manager,
   flow builder, campaigns, landing page.
 
+**Deploy of 30 Nov 2026**: the owner said "Everything now"; `v4` was moved to `d930240` (tickets rebuild + design, the
+welcome). Vercel built it, but as a **Preview**, not Production (the production branch in Vercel may no longer be `v4`,
+or production deploys are promoted by hand): the owner has to press **Promote to Production** on that deployment in
+Vercel (or set Settings → Git → Production Branch to `v4`). The add-on, products / quotes, tasks, import, past deals
+the app's Sales Pipeline (with its team routes) and the app's Team screen are on the session branch only, not on `v4`.
+
 **Deployed**: production was updated on 25 Nov 2026 (owner: "deploy it to production") by moving `v4` from `40e522f`
 to the handoff branch `ccr-7a545d5a-4kbhlw` (fast-forward, 49 commits: ₹300 Starter and plan checks on the server, trial
 lock, account deletion, the security lock-down screen, sign-up with mobile number, Expenses and the monthly AI review,
@@ -1560,9 +1726,9 @@ Before that: 14 Nov 2026 (plans and billing, WAMA's number for Starter, the book
 
 - The inbox keeps WhatsApp's green look and the landing page still has green and gradients (to be redone with the
   new brand name).
-- Ideas not yet done: WhatsApp message to a deal straight from the pipeline with a template; a deal
-  created automatically from a new WhatsApp chat; the AI summary uses its older endpoint
-  (`/api/ai/summarize`) and could be moved into the pipeline API.
+- Ideas not yet done: the AI summary uses its older endpoint (`/api/ai/summarize`) and could be moved into the
+  pipeline API; a WhatsApp template that carries the quote link (for when the 24-hour window is closed); phone
+  pushes for due tasks (needs a scheduler); public API for products, quotes and tasks.
 
 ## Testing the UI locally without the real database
 

@@ -9,6 +9,7 @@ import '../screens/chats/tickets_screen.dart';
 import '../screens/front_desk/front_desk_screen.dart';
 import '../screens/front_desk/reviews_team.dart';
 import '../screens/instagram/instagram_screen.dart';
+import '../screens/pipeline/pipeline_screen.dart';
 import '../screens/store/store_screen.dart';
 
 final navigatorKey = GlobalKey<NavigatorState>();
@@ -49,8 +50,10 @@ void openNotice(AppState app, String payload, {bool waited = false}) {
   } else if (payload == 'instagram') {
     // A new comment on a post: the Comments tab
     nav.push(MaterialPageRoute(builder: (_) => const InstagramScreen(initialTab: 1)));
+  } else if (payload == 'deals' && app.pipelineOn) {
+    // A deal given to you, a quote answered: the Deals screen, your follow-ups first
+    nav.push(MaterialPageRoute(builder: (_) => const PipelineScreen(initialView: 2)));
   }
-  // 'deals' (a deal given to you): the Sales Pipeline is on the website only, so the tap just opens the app
 }
 
 /// Opens the right screen when a phone notification is tapped, and tells the notifier when the app

@@ -11,13 +11,13 @@ import '../../ui/theme.dart';
 /// Pieces shared by sign-in, sign-up and the welcome pages: the pictures, the Google button, the
 /// 6-box code field and a plain error box.
 
-/// One of the drawn pictures in assets/images (welcome, desk, shop, nowa, team, signup, code, offline),
+/// One of the drawn pictures in assets/images (welcome, desk, shop, team, signup, code, offline),
 /// kept to its shape and never taller than [maxHeight].
 class AuthPicture extends StatelessWidget {
   const AuthPicture(this.name, {super.key, required this.aspect, this.maxHeight = 260, this.semantic});
   final String name;
 
-  /// Width ÷ height of the drawing (welcome 360/250, desk / shop / nowa 360/232, signup 360/176, code 360/150).
+  /// Width ÷ height of the drawing (welcome 360/250, desk / shop 360/232, signup 360/176, code 360/150).
   final double aspect;
   final double maxHeight;
 

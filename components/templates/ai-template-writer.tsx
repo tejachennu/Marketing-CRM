@@ -90,7 +90,7 @@ export function AiTemplateForm({ orgId, purpose, onDraft, submitLabel = 'Write i
         </button>
       </div>
       {error && <p role="alert" className="rounded-xl bg-[#fdf0f0] dark:bg-red-950/30 text-[#b91c1c] dark:text-red-300 px-4 py-2.5 text-[14px]">{error}</p>}
-      <p className="text-[12.5px] text-[#8a94a8]">Uses AI credit. You can change everything before it goes to Meta for review.</p>
+      <p className="text-[12.5px] text-[#8a94a8]">You can change everything before it goes to Meta for review.</p>
     </div>
   )
 }

@@ -33,6 +33,10 @@ import 'package:wama_mobile/screens/store/store_screen.dart';
 import 'package:wama_mobile/screens/store/website_screen.dart';
 import 'package:wama_mobile/screens/templates/auto_messages_screen.dart';
 import 'package:wama_mobile/ui/theme.dart';
+import 'package:wama_mobile/screens/pipeline/deal_screen.dart';
+import 'package:wama_mobile/screens/pipeline/new_deal_screen.dart';
+import 'package:wama_mobile/screens/pipeline/pipeline_screen.dart';
+import 'package:wama_mobile/screens/more/team_members_screen.dart';
 
 
 void main() {
@@ -40,7 +44,7 @@ void main() {
   final out = Platform.environment['SHOTS_DIR'] ?? '/tmp/shots';
   setUpAll(() async {
     // Material icons, and Telugu / Hindi letters (Noto, from the system fonts) as fallbacks
-    const fonts0 = '/opt/flutter/bin/cache/artifacts/material_fonts';
+    final fonts0 = '${Platform.environment['FLUTTER_ROOT'] ?? '/opt/flutter'}/bin/cache/artifacts/material_fonts';
     final icons = FontLoader('MaterialIcons')..addFont(Future.value(ByteData.sublistView(File('$fonts0/MaterialIcons-Regular.otf').readAsBytesSync())));
     await icons.load();
     for (final (family, files) in [
@@ -55,7 +59,7 @@ void main() {
       await loader.load();
     }
     // Text with no font family falls back to the test font: show it as Roboto, like a phone
-    const fonts = '/opt/flutter/bin/cache/artifacts/material_fonts';
+    final fonts = fonts0;
     for (final family in ['Roboto', 'Ahem', 'FlutterTest']) {
       final roboto = FontLoader(family);
       for (final f in ['Roboto-Regular.ttf', 'Roboto-Medium.ttf', 'Roboto-Bold.ttf']) {
@@ -79,9 +83,7 @@ void main() {
     'signup_code': () => const SignupScreen(demoCodeStep: true),
     'onb_desk': () => const OnboardingScreen(startPage: 1),
     'onb_shop': () => const OnboardingScreen(startPage: 2),
-    'onb_nowa': () => const OnboardingScreen(startPage: 3),
-    'onb_pick': () => const OnboardingScreen(startPage: 4),
-    'onb_whatsapp': () => const OnboardingScreen(startPage: 5),
+    'onb_pick': () => const OnboardingScreen(startPage: 3),
     'delete_account': () => const DeleteAccountScreen(),
     'expenses': () => const ExpensesScreen(),
     'expense_new': () => const ExpenseFormScreen(month: '2026-11'),
@@ -126,6 +128,21 @@ void main() {
   };
   // E-commerce, billing and shop reports, and the screens behind a tap: name → (screen, texts to tap)
   final flows = <String, (Widget Function(), List<String>)>{
+    // Sales Pipeline (deals, follow-ups, the team, one deal, giving a deal with its chat)
+    'deals_board': (() => const PipelineScreen(), const []),
+    'deals_list': (() => const PipelineScreen(initialView: 1), const []),
+    'deals_follow': (() => const PipelineScreen(initialView: 2), const []),
+    'deals_team': (() => const PipelineScreen(initialView: 3), const []),
+    'deals_give_out': (() => const PipelineScreen(initialView: 3), const ['Share']),
+    'deals_person': (() => const PipelineScreen(initialView: 3), const ['Teja (you)']),
+    'deal': (() => const DealScreen(dealId: 'd1'), const []),
+    'deal_give': (() => const DealScreen(dealId: 'd1'), const ['Give to']),
+    'team_members': (() => const TeamMembersScreen(), const []),
+    'team_person': (() => const TeamMembersScreen(), const ['Ravi']),
+    'team_add': (() => const TeamMembersScreen(), const ['Add person']),
+    'team_share': (() => const TeamMembersScreen(), const ['New WhatsApp chats']),
+    'deal_new': (() => const NewDealScreen(), const []),
+    'deals_tab': (() => const HomeShell(tab: 3), const []),
     'store': (() => const StoreScreen(), const []),
     'store_products': (() => const StoreScreen(initialTab: 1), const []),
     'store_flow': (() => const StoreScreen(initialTab: 2), const []),

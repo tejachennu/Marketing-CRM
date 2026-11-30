@@ -24,7 +24,7 @@ import { TicketPanel } from './ticket-panel'
 
 type Status = 'open' | 'resolved'
 type Sort = 'queue' | 'newest'
-interface Meta { team: TicketTeamMember[]; stages: TicketStage[]; can: { assign: boolean; write: boolean; seeAll: boolean }; me: string }
+interface Meta { team: TicketTeamMember[]; stages: TicketStage[]; can: { assign: boolean; write: boolean; seeAll: boolean }; me: string; pipeline: boolean }
 
 const PAGE = 20
 const pickedChip = 'border-[#008069] bg-[#e7f5f0] text-[#006d5b] dark:bg-emerald-950/40 dark:text-emerald-300'
@@ -116,7 +116,7 @@ export function TicketsApp() {
       setTickets(data.tickets || [])
       setMore(data.more || 0)
       setCounts(data.counts || null)
-      if (data.team) setMeta({ team: data.team, stages: data.stages || [], can: data.can, me: data.me })
+      if (data.team) setMeta({ team: data.team, stages: data.stages || [], can: data.can, me: data.me, pipeline: data.pipeline === true })
       setError('')
     } catch (err: any) {
       if (id === request.current && !quiet) setError(err.message)
@@ -362,7 +362,7 @@ export function TicketsApp() {
   )
 
   const panel = (inline: boolean) => selected && orgId ? (
-    <TicketPanel orgId={orgId} ticket={selected} team={team} stages={meta?.stages || []} me={me} can={can} nextId={nextId} inline={inline}
+    <TicketPanel orgId={orgId} ticket={selected} team={team} stages={meta?.stages || []} me={me} can={can} pipeline={meta?.pipeline === true} nextId={nextId} inline={inline}
       onClose={() => setSelected(null)}
       onUpdated={(ticket) => updated(ticket)}
       onOpen={(id) => { const t = tickets.find((x) => x.id === id); if (t) setSelected(t) }}

@@ -577,8 +577,8 @@ class _InsightCard extends StatelessWidget {
               empty
                   ? 'Add sales or expenses for this month first.'
                   : soFar
-                  ? 'One review while the month is going on, and the full review after it ends. It uses a little AI credit.'
-                  : 'One review per month. It uses a little AI credit.',
+                  ? 'One review while the month is going on, and the full review after it ends.'
+                  : 'One review per month.',
               style: const TextStyle(fontSize: 12.5, color: Brand.faint),
             ),
           ],

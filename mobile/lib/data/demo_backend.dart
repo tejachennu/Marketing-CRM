@@ -3,6 +3,8 @@ import 'demo_attendance.dart';
 import 'demo_billing.dart';
 import 'demo_commerce.dart';
 import 'demo_expenses.dart';
+import 'demo_pipeline.dart';
+import 'demo_team.dart';
 import 'demo_launch.dart';
 import 'demo_shop_extras.dart';
 import 'demo_templates.dart';
@@ -18,7 +20,7 @@ import 'format.dart';
 /// Sample data that answers like the real server, so every screen can be tried and shown
 /// without an account. Changes made in the demo stay until the app is closed.
 class DemoBackend implements Backend {
-  DemoBackend({this.offline = false, this.billing = 'trial', this.staff = false, this.whatsapp = true, this.starter = false, this.appointments = true}) {
+  DemoBackend({this.offline = false, this.billing = 'trial', this.staff = false, this.whatsapp = true, this.appointments = true}) {
     _seed();
     _seedMore();
     // Settings take any value (a saved switch, a cleared field), as the server's row does
@@ -50,8 +52,6 @@ class DemoBackend implements Backend {
   /// The business's WhatsApp number is connected (false: chats, campaigns, templates and the booking flow lock).
   final bool whatsapp;
 
-  /// On Starter (₹300): Front Desk or E-commerce, messages from WAMA's number, no own WhatsApp.
-  final bool starter;
 
   /// Like the server (lib/billing-gate.ts): once the trial has ended only Billing, sign-in and the profile answer.
   void _refuseWhenPaused(String method, String path) {
@@ -665,8 +665,9 @@ class DemoBackend implements Backend {
   @override
   Future<void> signInWithGoogle() async => _signedIn = true;
 
-  /// One connector at a time (Front Desk in the demo until switched)
+  /// One business app at a time (Front Desk in the demo until switched), and the Sales Pipeline add-on next to it
   String? _connectorOn = 'salon';
+  bool _pipelineOn = true;
   /// The business's currency (More → Currency)
   String _currency = 'INR';
 
@@ -678,7 +679,10 @@ class DemoBackend implements Backend {
     return null;
   }
   Map<String, dynamic> _connectorsAnswer() => {
-    'connectors': [for (final k in ['salon', 'ecommerce', 'pipeline']) {'key': k, 'enabled': _connectorOn == k, 'active': _connectorOn == k}],
+    'connectors': [
+      for (final k in ['salon', 'ecommerce']) {'key': k, 'enabled': _connectorOn == k, 'active': _connectorOn == k, 'addOn': false},
+      {'key': 'pipeline', 'enabled': _pipelineOn, 'active': _pipelineOn, 'addOn': true},
+    ],
     'plan': {'connectors': 1, 'only': <String>[]},
   };
 
@@ -689,6 +693,8 @@ class DemoBackend implements Backend {
   final DemoShopExtras _shopMore = DemoShopExtras();
   final DemoLaunch _launch = DemoLaunch();
   final DemoExpenses _money = DemoExpenses();
+  late final DemoPipeline _pipeline = DemoPipeline(chats: () => _conversations, staff: () => staff);
+  late final DemoTeam _team = DemoTeam(staff: () => staff);
   late final DemoFrontDesk _desk = DemoFrontDesk(setup: _setup, invoices: _invoices, contacts: _contacts, templates: _templates, id: _id);
   late final DemoAttendance _attendance = DemoAttendance(
     staff: () => [for (final s in (_setup['staff'] as List? ?? const [])) Map<String, dynamic>.from(s as Map)],
@@ -701,7 +707,7 @@ class DemoBackend implements Backend {
   Future<Map<String, dynamic>> get(String path, [Map<String, String>? query]) async {
     await _wait();
     _refuseWhenPaused('GET', path);
-    final desk = _attendance.get(path, query) ?? _money.get(path, query) ?? _launch.get(path, query) ?? _store.get(path, query) ?? _shopMore.get(path, query) ?? _billing.get(path, query) ?? _tpl.get(path, query) ?? _desk.get(path, query) ?? _camp.get(path, query);
+    final desk = _team.get(path, query) ?? _pipeline.get(path, query) ?? _attendance.get(path, query) ?? _money.get(path, query) ?? _launch.get(path, query) ?? _store.get(path, query) ?? _shopMore.get(path, query) ?? _billing.get(path, query) ?? _tpl.get(path, query) ?? _desk.get(path, query) ?? _camp.get(path, query);
     // The website settings also say what its buttons need (as the server's GET /api/salon/website)
     if (desk != null && path == '/api/salon/website') {
       final settings = _setup['settings'] as Map;
@@ -720,12 +726,12 @@ class DemoBackend implements Backend {
         return {
           'user': {'id': 'u1', 'name': 'Teja', 'email': 'owner@glowsalon.in', 'role': 'Admin'},
           'organization': {'id': 'org-demo', 'name': 'Glow Salon', 'currency': _currency},
-          'can': {'write': true, 'manage': !staff, 'campaigns': !staff, 'seeAll': !staff, 'seeAllChats': !staff, 'seeAllLeads': !staff, 'assign': !staff, 'billing': !staff, 'settings': !staff},
-          'connectors': {'frontDesk': _connectorOn == 'salon', 'ecommerce': _connectorOn == 'ecommerce', 'pipeline': _connectorOn == 'pipeline'},
+          'can': {'write': true, 'manage': !staff, 'campaigns': !staff, 'seeAll': !staff, 'seeAllChats': !staff, 'seeAllLeads': !staff, 'assign': !staff, 'billing': !staff, 'settings': !staff, 'team': !staff, 'teamManage': !staff},
+          'connectors': {'frontDesk': _connectorOn == 'salon', 'ecommerce': _connectorOn == 'ecommerce', 'pipeline': _pipelineOn},
           'frontDesk': {'appointments': (_setup['settings'] as Map)['takes_appointments'] != false},
           'instagram': {'connected': true, 'username': 'glowstore', 'replyHours': 24},
           'billing': _billingAnswer(),
-          'whatsapp': {'connected': whatsapp && !starter, 'mode': starter ? 'shared' : 'own'},
+          'whatsapp': {'connected': whatsapp, 'mode': 'own'},
         };
       case '/api/salon/setup':
         return {'success': true, ..._setup};
@@ -845,6 +851,7 @@ class DemoBackend implements Backend {
                 {'id': 'st3', 'name': 'Quote sent', 'position': 3},
               ],
               'can': {'assign': true, 'write': true, 'seeAll': true},
+              'pipeline': _pipelineOn,
             },
           };
         }
@@ -879,11 +886,16 @@ class DemoBackend implements Backend {
     }
     if (path == '/api/connectors') {
       final key = '${body['key']}';
+      if (key == 'pipeline') {
+        // The add-on switches nothing off
+        _pipelineOn = body['enabled'] == true;
+        return {'success': true, 'switchedOff': const [], ..._connectorsAnswer()};
+      }
       final off = body['enabled'] == true && _connectorOn != null && _connectorOn != key ? [_connectorOn] : const [];
       _connectorOn = body['enabled'] == true ? key : (_connectorOn == key ? null : _connectorOn);
       return {'success': true, 'switchedOff': off, ..._connectorsAnswer()};
     }
-    final desk = _attendance.send(method, path, body) ?? _money.send(method, path, body) ?? _launch.send(method, path, body) ?? _store.send(method, path, body) ?? _shopMore.send(method, path, body) ?? _billing.send(method, path, body) ?? _tpl.send(method, path, body) ?? _desk.send(method, path, body) ?? _camp.send(method, path, body);
+    final desk = _team.send(method, path, body) ?? _pipeline.send(method, path, body) ?? _attendance.send(method, path, body) ?? _money.send(method, path, body) ?? _launch.send(method, path, body) ?? _store.send(method, path, body) ?? _shopMore.send(method, path, body) ?? _billing.send(method, path, body) ?? _tpl.send(method, path, body) ?? _desk.send(method, path, body) ?? _camp.send(method, path, body);
     if (desk != null) return desk;
     if (path.startsWith('/api/knowledge?id=')) {
       _articles.removeWhere((a) => a['id'] == Uri.parse(path).queryParameters['id']);
@@ -927,12 +939,16 @@ class DemoBackend implements Backend {
         final conv = _conversations.firstWhere((c) => c['id'] == body['conversationId'], orElse: () => throw ApiException(404, 'That chat is not there any more.'));
         if (body['autoReply'] is bool) conv['auto_reply_enabled'] = body['autoReply'];
         if (body['read'] == true) conv['unread_count'] = 0;
+        var dealsMoved = 0;
         if (body.containsKey('assignedTo')) {
           if (staff) throw ApiException(403, 'Only managers and admins can give chats to the team.');
           conv['assigned_to'] = body['assignedTo'];
+          // "Their open deal goes too" (Sales Pipeline)
+          if (body['withDeal'] == true) dealsMoved = _pipeline.dealsFollowChat('${conv['id']}', body['assignedTo'] as String?);
         }
         return {
           'success': true,
+          'dealsMoved': dealsMoved,
           'conversation': {'id': conv['id'], 'auto_reply_enabled': conv['auto_reply_enabled'], 'unread_count': conv['unread_count'], 'assigned_to': conv['assigned_to']},
         };
       case '/api/ai/copilot':

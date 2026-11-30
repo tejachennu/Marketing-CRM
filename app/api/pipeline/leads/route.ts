@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { parseLeadInput } from '@/lib/pipeline/rules'
 import { pipelineAccess, serverError } from '@/lib/pipeline/server'
 import { createLead, listLeads, resolveContact } from '@/lib/pipeline/store'
+import { cleanPastDeal } from '@/lib/pipeline/history'
 
 export const runtime = 'nodejs'
 
@@ -26,16 +27,20 @@ export async function GET(request: NextRequest) {
 }
 
 // POST { organizationId, title, value, contact_id | contact {name, phone, email, company}, ... }: a new deal
+// POST { organizationId, contact_id | contact, ...fields, past?: { came_in_on, outcome: active|won|lost, closed_on, reason } }
 export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => ({}))
   const access = await pipelineAccess(request, body?.organizationId, 'records.write')
   if (!access.ok) return access.response
   const parsed = parseLeadInput(body)
   if ('error' in parsed) return NextResponse.json({ error: parsed.error, field: parsed.field }, { status: 400 })
+  // An old deal: the day it came in, and won / lost on a day (so the reports count it in the right month)
+  const past = body?.past ? cleanPastDeal(body.past) : null
+  if (past && 'error' in past) return NextResponse.json({ error: past.error, field: past.field }, { status: 400 })
   try {
     const contact = await resolveContact(access.ctx.actor, { contact_id: body?.contact_id, contact: body?.contact })
     if ('error' in contact) return NextResponse.json({ error: contact.error, field: contact.field }, { status: 400 })
-    const result = await createLead(access.ctx.actor, { ...parsed.value, contactId: contact.id })
+    const result = await createLead(access.ctx.actor, { ...parsed.value, contactId: contact.id }, undefined, past?.value)
     if (result.error) return NextResponse.json({ error: result.error, field: result.field }, { status: 400 })
     return NextResponse.json({ success: true, lead: result.lead }, { status: 201 })
   } catch (error) {

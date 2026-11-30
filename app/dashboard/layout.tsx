@@ -15,7 +15,7 @@ import { DialogProvider } from '@/lib/dialog-context'
 import { BADGES_EVENT, CONNECTOR_APPS, connectorAppAt, connectorTabFromSearch, HIDDEN_TABS_EVENT, onConnectorEvent, openConnectorTab, rememberedHiddenTabs, TAB_SHOWN_EVENT } from '@/lib/connector-nav'
 import { CONSULAR_HIDDEN_PAGES, isConsularHelpdesk } from '@/lib/workspace-modules'
 import { activeConnectors, FEATURE_NAMES, type PlanFeature, type PlanLimits } from '@/lib/plans'
-import type { ConnectorKey } from '@/lib/connectors'
+import { isConnectorOn, type ConnectorKey } from '@/lib/connectors'
 import { SUPERADMIN_TAB_EVENT, superAdminTab } from '@/lib/superadmin-nav'
 import { businessCurrency, CURRENCY_EVENT, readCurrency, setScreenCurrency } from '@/lib/money'
 
@@ -72,7 +72,7 @@ export default function DashboardLayout({
     enable_phone_calls: true,
     // Use-case connectors (lib/connectors.ts)
     enable_commerce: true,
-    enable_pipeline: true,
+    enable_pipeline: false,
     enabled_connectors: [] as string[],
   })
   const [credentialsStatus, setCredentialsStatus] = useState({
@@ -460,7 +460,8 @@ export default function DashboardLayout({
             enable_messages: org.enable_messages !== false,
             enable_phone_calls: org.enable_phone_calls !== false,
             enable_commerce: org.enable_commerce !== false,
-            enable_pipeline: org.enable_pipeline !== false,
+            // The Sales Pipeline add-on: only when switched on (lib/connectors.ts)
+            enable_pipeline: isConnectorOn(org, 'pipeline'),
             enabled_connectors: Array.isArray(org.enabled_connectors) ? org.enabled_connectors : [],
           })
 
@@ -494,11 +495,26 @@ export default function DashboardLayout({
     }
   }, [orgId])
 
-  // Follow-up reminders (Sales Pipeline): when one of my deals' follow-up time comes, a pop-up says so, once
+  // Follow-up reminders (Sales Pipeline): when one of my deals' follow-up time comes, or one of my tasks', a pop-up
+  // says so, once. Only while the Sales Pipeline add-on is on.
+  const pipelineOn = features.enable_pipeline
   useEffect(() => {
-    if (!orgId || !userId) return
+    if (!orgId || !userId || !pipelineOn) return
     let stopped = false
     const told = (() => { try { return new Set<string>(JSON.parse(sessionStorage.getItem('wama-followups-told') || '[]')) } catch { return new Set<string>() } })()
+    const remember = (key: string) => {
+      told.add(key)
+      try { sessionStorage.setItem('wama-followups-told', JSON.stringify([...told].slice(-200))) } catch {}
+    }
+    const checkTasks = async () => {
+      const res = await fetch(`/api/pipeline/tasks?organizationId=${orgId}&due=1`)
+      if (!res.ok || stopped) return
+      const task = ((await res.json()).tasks || []).find((t: any) => !told.has(`task:${t.id}:${t.due_at}`))
+      if (!task || stopped) return
+      remember(`task:${task.id}:${task.due_at}`)
+      const who = [task.deal?.contact?.name, task.deal?.title].filter(Boolean).join(' · ')
+      setTicketToast({ id: task.id, title: '⏰ Task due now', subject: task.title || 'A task', contactName: who || 'Open the deal to see it', conversationId: '', href: `/dashboard/leads?deal=${task.lead_id}`, action: 'Open deal' })
+    }
     const check = async () => {
       try {
         const now = Date.now()
@@ -508,9 +524,8 @@ export default function DashboardLayout({
           .order('next_follow_up_at').limit(5)
         if (stopped) return
         const due = (data || []).find((d: any) => !told.has(`${d.id}:${d.next_follow_up_at}`))
-        if (!due) return
-        told.add(`${due.id}:${due.next_follow_up_at}`)
-        try { sessionStorage.setItem('wama-followups-told', JSON.stringify([...told].slice(-200))) } catch {}
+        if (!due) { await checkTasks(); return }
+        remember(`${due.id}:${due.next_follow_up_at}`)
         const { data: contact } = due.contact_id ? await supabase.from('contacts').select('first_name, last_name, phone_number').eq('id', due.contact_id).maybeSingle() : { data: null as any }
         const who = contact ? `${contact.first_name || ''} ${contact.last_name || ''}`.trim() || contact.phone_number || '' : ''
         setTicketToast({ id: due.id, title: '⏰ Time to follow up', subject: due.title || 'A deal', contactName: who ? `With ${who}` : 'Open the deal to see who', conversationId: '', href: `/dashboard/leads?deal=${due.id}`, action: 'Open deal' })
@@ -519,7 +534,7 @@ export default function DashboardLayout({
     check()
     const timer = window.setInterval(check, 60_000)
     return () => { stopped = true; window.clearInterval(timer) }
-  }, [orgId, userId])
+  }, [orgId, userId, pipelineOn])
 
   useEffect(() => {
     if (ticketToast) {
@@ -815,8 +830,8 @@ export default function DashboardLayout({
     window.location.href = '/login'
   }
 
-  // The plan and AI credit: drives the Billing menu item, reminders and the paywall when a trial ends
-  const [billing, setBilling] = useState<{ exempt: boolean; hasAccess: boolean; status: string; trialDaysLeft: number | null; aiPercentLeft: number | null; aiPaused: boolean; onTrial?: boolean; plan?: { id: string; name: string; price: number }; limits?: PlanLimits; allows?: Record<PlanFeature, boolean>; messageLow?: boolean; whatsappMode?: 'own' | 'shared' } | null>(null)
+  // The plan: drives the Billing menu item, reminders and the paywall when a trial ends
+  const [billing, setBilling] = useState<{ exempt: boolean; hasAccess: boolean; status: string; trialDaysLeft: number | null; aiPercentLeft: number | null; aiPaused: boolean; onTrial?: boolean; plan?: { id: string; name: string; price: number }; limits?: PlanLimits; allows?: Record<PlanFeature, boolean> } | null>(null)
   useEffect(() => {
     if (!orgId || isSuperAdmin({ role: userRole })) return
     let cancelled = false
@@ -903,17 +918,12 @@ export default function DashboardLayout({
     return true
   }
 
-  // Starter has no inbox: its home is Front Desk
-  useEffect(() => {
-    if (billing?.whatsappMode === 'shared' && !billing.exempt && pathname === '/dashboard' && features.enabled_connectors.includes('salon')) router.replace('/dashboard/front-desk')
-  }, [billing?.whatsappMode, billing?.exempt, pathname, features.enabled_connectors, router])
-
-  // Growth and Pro run on the business's own WhatsApp number: until it is connected, the pages that need
-  // it show "Connect your WhatsApp" (Starter uses WAMA's number and never needs this)
-  const needsWhatsapp = Boolean(billing && !billing.exempt && billing.whatsappMode !== 'shared' && whatsappConnected === false && !isPlatformAdmin)
+  // Every plan runs on the business's own WhatsApp number: until it is connected, the pages that need it show
+  // "Connect your WhatsApp"
+  const needsWhatsapp = Boolean(billing && !billing.exempt && whatsappConnected === false && !isPlatformAdmin)
   const whatsappPage = (path: string) => path === '/dashboard' || ['/dashboard/campaigns', '/dashboard/templates', '/dashboard/flows', '/dashboard/tickets'].some((base) => path === base || path.startsWith(`${base}/`))
 
-  // Starter (₹300, no own WhatsApp): no Marketing Copilot (the server refuses it too)
+  // A page the plan leaves out (Super Admin can switch features off for one workspace)
   const planHas = (feature: PlanFeature) => !billing || billing.exempt || isPlatformAdmin || !billing.allows || billing.allows[feature] !== false
   const aiOnPlan = planHas('ai_replies')
 
@@ -935,16 +945,17 @@ export default function DashboardLayout({
     return null
   }
 
-  // One connector at a time (lib/plans.ts): the menu lists only the one in use; the others are switched on in Connectors
+  // One business app at a time (lib/plans.ts), plus the Sales Pipeline add-on when it is switched on: the menu lists
+  // only those; the others are switched on in Connectors
   const connectorMenu: [string, ConnectorKey][] = [['/dashboard/front-desk', 'salon'], ['/dashboard/salon', 'salon'], ['/dashboard/commerce', 'ecommerce'], ['/dashboard/leads', 'pipeline']]
   const connectorsOn = ([['salon', features.enabled_connectors.includes('salon')], ['ecommerce', features.enable_commerce], ['pipeline', features.enable_pipeline]] as [ConnectorKey, boolean][]).filter(([, enabled]) => enabled).map(([key]) => key)
-  const connectorInUse: ConnectorKey | undefined = billing?.limits
-    ? activeConnectors(billing.limits, connectorsOn)[0]
-    : (['salon', 'ecommerce', 'pipeline'] as ConnectorKey[]).find((key) => connectorsOn.includes(key))
+  const connectorsInUse: ConnectorKey[] = billing?.limits
+    ? activeConnectors(billing.limits, connectorsOn)
+    : [...(['salon', 'ecommerce'] as ConnectorKey[]).filter((key) => connectorsOn.includes(key)).slice(0, 1), ...(connectorsOn.includes('pipeline') ? ['pipeline' as ConnectorKey] : [])]
   const connectorHidden = (href: string) => {
     if (isPlatformAdmin || workspaceModules.consular) return false
     const match = connectorMenu.find(([base]) => href === base || href.startsWith(`${base}/`))
-    return Boolean(match && match[1] !== connectorInUse)
+    return Boolean(match && !connectorsInUse.includes(match[1]))
   }
 
   // The menu is ready once the person and their workspace's settings are known; until then the last menu is shown
@@ -1016,22 +1027,15 @@ export default function DashboardLayout({
             : needsWhatsapp && whatsappPage(pathname)
               ? 'whatsapp'
               : 'allowed'
-  // A short reminder above the page: trial ending, payment failed, AI credits low or used up
+  // A short reminder above the page: trial ending or payment failed. AI credit is never shown to businesses (owner,
+  // 30 Nov 2026: "stay the ai credits but hide for users"): WAMA's team watches it in Super Admin.
   const billingBanner = !billing || billing.exempt || isPlatformAdmin || pageAccess === 'billing' || pathname.startsWith('/dashboard/billing')
     ? null
     : billing.status === 'past_due'
       ? { tone: 'red', text: 'Your last payment failed. Update your payment to keep using WAMA CRM.' }
       : billing.status === 'trialing' && billing.trialDaysLeft !== null && billing.trialDaysLeft <= 5
         ? { tone: 'blue', text: `Your free trial ends in ${billing.trialDaysLeft} day${billing.trialDaysLeft === 1 ? '' : 's'}. Subscribe to keep everything running.` }
-        : billing.messageLow
-          ? { tone: 'red', text: 'Your message wallet is almost empty. Top it up so booking messages keep going out.' }
-          : billing.allows?.ai_replies === false
-            ? null
-            : billing.aiPaused
-              ? { tone: 'red', text: 'AI credits are used up, so AI replies are paused. Add credits to switch them back on.' }
-              : billing.aiPercentLeft !== null && billing.aiPercentLeft <= 15
-                ? { tone: 'amber', text: `Only ${billing.aiPercentLeft}% of your AI credits are left.` }
-                : null
+        : null
 
   if (isStandalone) {
     return (

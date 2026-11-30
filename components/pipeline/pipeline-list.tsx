@@ -3,7 +3,7 @@
 /** Every deal, open or closed: search, filter, sort, and download as a spreadsheet (CSV). */
 
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { Download, Loader2, ListFilter, Search } from 'lucide-react'
+import { Download, Loader2, ListFilter, Search, Upload } from 'lucide-react'
 import { csvCell, PRIORITIES, PRIORITY_LABEL, SOURCES, STATUS_LABEL, sourceLabel } from '@/lib/pipeline/rules'
 import { api, card, input, secondaryButton } from '../salon/ui'
 import { currencySymbol } from '@/lib/money'
@@ -19,7 +19,7 @@ const SORTS = [
 ]
 
 
-export function PipelineList({ data, onOpen, refreshKey }: { data: PipelineData; onOpen: (id: string) => void; refreshKey: number }) {
+export function PipelineList({ data, onOpen, refreshKey, onImport }: { data: PipelineData; onOpen: (id: string) => void; refreshKey: number; onImport?: () => void }) {
   const { orgId, stages, team, currency, me } = data
   const [filters, setFilters] = useState({ q: '', status: 'active', stage: '', owner: '', priority: '', source: '', sort: 'created_at' })
   const [rows, setRows] = useState<Deal[]>([])
@@ -122,6 +122,7 @@ export function PipelineList({ data, onOpen, refreshKey }: { data: PipelineData;
           <div className="flex gap-2">
             <button type="button" onClick={() => setShowFilters((v) => !v)} aria-expanded={showFilters} className={`${secondaryButton} h-10 flex-1 @xl:flex-none`}><ListFilter size={16} /> Filters{activeFilters ? ` (${activeFilters})` : ''}</button>
             <button type="button" onClick={download} disabled={!rows.length || downloading} className={`${secondaryButton} h-10 flex-1 @xl:flex-none`} title="Download every matching deal as a spreadsheet">{downloading ? <Loader2 size={16} className="animate-spin" /> : <Download size={16} />} CSV</button>
+            {onImport && !me.readOnly && <button type="button" onClick={onImport} className={`${secondaryButton} h-10 flex-1 @xl:flex-none`} title="Add deals from an Excel or CSV file"><Upload size={16} /> Import</button>}
           </div>
         </div>
         {showFilters && (

@@ -421,7 +421,7 @@ class _AiTemplateWriterState extends State<AiTemplateWriter> {
           child: Text(_error, style: const TextStyle(color: Brand.red)),
         ),
       const SizedBox(height: 6),
-      const Text('Uses AI credit. You can change everything before it goes to Meta for review.', style: TextStyle(fontSize: 12, color: Brand.muted)),
+      const Text('You can change everything before it goes to Meta for review.', style: TextStyle(fontSize: 12, color: Brand.muted)),
     ],
   );
 }

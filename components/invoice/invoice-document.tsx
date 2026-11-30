@@ -5,11 +5,13 @@
  * `sm:` up, and an A4 layout on paper (buttons hidden, no shadows).
  */
 
-import { Ban, CheckCircle2, Clock3 } from 'lucide-react'
+import type { ReactNode } from 'react'
+import { Ban, CheckCircle2, Clock3, Hourglass } from 'lucide-react'
 import { PrintButton, RateLink, ShareButton } from './invoice-actions'
 import { moneyFixed } from '@/lib/money'
 
-export type InvoiceStamp = 'paid' | 'unpaid' | 'cancelled'
+/** Bills: paid / unpaid / cancelled. Quotes (/q/<token>): accepted, declined, expired, cancelled, or waiting. */
+export type InvoiceStamp = 'paid' | 'unpaid' | 'cancelled' | 'accepted' | 'declined' | 'expired' | 'waiting'
 
 export interface InvoiceLineView {
   name: string
@@ -103,6 +105,10 @@ const STAMPS: Record<InvoiceStamp, { text: string; className: string; Icon: type
   paid: { text: 'Paid', className: 'border-[#008069] text-[#008069] bg-white', Icon: CheckCircle2 },
   unpaid: { text: 'Not paid', className: 'border-[#b91c1c] text-[#b91c1c] bg-[#fdf0f0]', Icon: Clock3 },
   cancelled: { text: 'Cancelled', className: 'border-[#b91c1c] text-[#b91c1c] bg-[#fdf0f0]', Icon: Ban },
+  accepted: { text: 'Accepted', className: 'border-[#008069] text-[#008069] bg-white', Icon: CheckCircle2 },
+  declined: { text: 'Declined', className: 'border-[#b91c1c] text-[#b91c1c] bg-[#fdf0f0]', Icon: Ban },
+  expired: { text: 'Expired', className: 'border-[#8a94a8] text-[#4a5672] bg-[#f4f6fa]', Icon: Clock3 },
+  waiting: { text: 'Open', className: 'border-[#0E1B3D] text-[#0E1B3D] bg-white', Icon: Hourglass },
 }
 
 function Stamp({ stamp }: { stamp: InvoiceStamp }) {
@@ -128,7 +134,8 @@ function AmountRows({ rows }: { rows: InvoiceAmountRow[] }) {
   )
 }
 
-export function InvoiceDocument({ view }: { view: InvoiceView }) {
+/** `children`: shown under the page and never printed (the quote's Accept / Decline box). */
+export function InvoiceDocument({ view, children }: { view: InvoiceView; children?: ReactNode }) {
   const { business } = view
   const actions = view.rateHref ? 3 : 2
   const facts = [{ label: view.numberLabel, value: view.number }, { label: 'Date', value: view.date }, ...view.facts]
@@ -286,10 +293,12 @@ export function InvoiceDocument({ view }: { view: InvoiceView }) {
             </div>
 
             <div className="min-w-0 space-y-5 sm:order-1 print:space-y-4">
-              <div className="invoice-keep">
-                <p className={label}>Amount in words</p>
-                <p className="mt-1 text-[14px] font-medium leading-relaxed">{view.amountInWords}</p>
-              </div>
+              {view.amountInWords && (
+                <div className="invoice-keep">
+                  <p className={label}>Amount in words</p>
+                  <p className="mt-1 text-[14px] font-medium leading-relaxed">{view.amountInWords}</p>
+                </div>
+              )}
               {view.taxSummary && view.taxSummary.rows.length > 0 && (
                 <div className="invoice-keep">
                   <p className={label}>GST summary</p>
@@ -351,6 +360,7 @@ export function InvoiceDocument({ view }: { view: InvoiceView }) {
           </footer>
         </div>
       </article>
+      {children && <div className="no-print mx-auto mt-4 max-w-[860px]">{children}</div>}
     </main>
   )
 }

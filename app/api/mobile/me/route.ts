@@ -44,12 +44,16 @@ export async function GET(request: NextRequest) {
       assign: can(user, 'records.assign'),
       billing: can(user, 'billing.manage'),
       settings: can(user, 'settings.manage'),
+      // The app's Team screen: managers set what agents see, admins add, remove and change roles
+      team: can(user, 'team.grant_access'),
+      teamManage: can(user, 'team.manage'),
     },
     connectors: { frontDesk: active.includes('salon'), ecommerce: active.includes('ecommerce'), pipeline: active.includes('pipeline') },
     frontDesk: { appointments: takesAppointments(deskSettings) },
     instagram: { connected: Boolean(instagram), username: instagram?.username || null, replyHours: igReplyHours() },
     // WhatsApp sender connected (Meta or Twilio): until then the app locks chats, campaigns, templates and tickets
-    whatsapp: { connected: getOrganizationCredentials(organization).messaging, mode: billing?.whatsapp_mode || 'own' },
+    // Every plan sends from the business's own number (the shared-number plan is gone): older apps read `mode`
+    whatsapp: { connected: getOrganizationCredentials(organization).messaging, mode: 'own' },
     // The free trial or plan: the app shows days left, and a "Choose a plan" page once it has ended (the server
     // refuses everything but Billing then: lib/billing-gate.ts). No billing set up = never paused.
     billing: billingFor(billing, isSuperAdmin(user)),

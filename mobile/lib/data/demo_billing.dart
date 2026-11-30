@@ -17,18 +17,10 @@ class DemoBilling {
     'cancelAtPeriodEnd': false,
     'aiPercentLeft': 72,
     'aiPaused': false,
-    'plan': _plans[1],
+    'plan': _plans[0],
     'plans': _plans,
     'pendingPlan': null,
     'allows': {'inbox': true, 'ai_replies': true, 'tickets': true, 'campaigns': true, 'templates': true, 'flows': true, 'api': true},
-    'whatsappMode': 'own',
-    'messageBalance': 145.5,
-    'messagePrices': {'utility': 0.115, 'authentication': 0.115, 'marketing': 0.7846, 'service': 0},
-    'messageTopupOptions': [200, 500, 1000, 2000],
-    'messages': [
-      {'kind': 'usage', 'amount': -0.115, 'category': 'utility', 'date': _now.subtract(const Duration(hours: 2)).toIso8601String()},
-      {'kind': 'topup', 'amount': 200, 'category': null, 'date': _now.subtract(const Duration(days: 4)).toIso8601String()},
-    ],
     'payments': [
       {'purpose': 'ai_topup', 'amount': 1000, 'date': _now.subtract(const Duration(days: 3)).toIso8601String()},
     ],
@@ -40,22 +32,6 @@ class DemoBilling {
 
   /// The same plans as lib/plans.ts on the server (the plans on offer).
   static const _plans = [
-    {
-      'id': 'starter',
-      'name': 'Starter',
-      'tagline': 'Front Desk or E-commerce without connecting WhatsApp: bills, invoices and reports',
-      'price': 300,
-      'interval': 'monthly',
-      'whatsapp': 'shared',
-      'features': [
-        'Front Desk or E-commerce: one at a time, switch any time',
-        'Bills and GST invoices, shared as a link',
-        'Sales, staff and order reports',
-        "Booking and order confirmations from WAMA CRM's WhatsApp number",
-        "WhatsApp messages at Meta's price, no extra charge",
-        'Up to 3 team members',
-      ],
-    },
     // The server's plans (lib/plans.ts, 28 Nov 2026): Business ₹999, Growth ₹1,499, Growth + Content ₹2,499
     {
       'id': 'business',
@@ -63,7 +39,6 @@ class DemoBilling {
       'tagline': 'Run your whole business from your phone',
       'price': 999,
       'interval': 'monthly',
-      'whatsapp': 'own',
       'features': [
         'Mobile app for Android and iPhone, and the web app',
         'WhatsApp inbox for your whole team (your own number)',
@@ -81,7 +56,6 @@ class DemoBilling {
       'tagline': 'Get found online and sell more',
       'price': 1499,
       'interval': 'monthly',
-      'whatsapp': 'own',
       'features': [
         'Everything in Business, plus:',
         'We build your website for you: a booking site or an online store',
@@ -97,7 +71,6 @@ class DemoBilling {
       'tagline': 'We make your posts for you',
       'price': 2499,
       'interval': 'monthly',
-      'whatsapp': 'own',
       'features': ['Everything in Growth, plus:', '3 short videos (reels) every month', '2 designed posters every month', 'Made by our team, in your brand colours', 'Priority support on WhatsApp'],
     },
   ];
@@ -169,21 +142,14 @@ class DemoBilling {
           return {'keyId': 'rzp_test_demo', 'orderId': 'order_demo', 'amount': ((body['amount'] as num?) ?? 0) * 100, 'currency': 'INR'};
         }
         final amount = (body['amount'] as num?) ?? 500;
-        if (body['wallet'] == 'messages') {
-          _state['messageBalance'] = ((_state['messageBalance'] as num?) ?? 0) + amount;
-          (_state['messages'] as List).insert(0, {'kind': 'topup', 'amount': amount, 'category': null, 'date': DateTime.now().toUtc().toIso8601String()});
-          (_state['payments'] as List).insert(0, {'purpose': 'message_topup', 'amount': amount, 'date': DateTime.now().toUtc().toIso8601String()});
-        } else {
-          _state['aiPercentLeft'] = 100;
-          (_state['payments'] as List).insert(0, {'purpose': 'ai_topup', 'amount': amount, 'date': DateTime.now().toUtc().toIso8601String()});
-        }
+        _state['aiPercentLeft'] = 100;
+        (_state['payments'] as List).insert(0, {'purpose': 'ai_topup', 'amount': amount, 'date': DateTime.now().toUtc().toIso8601String()});
         return {'success': true};
       case '/api/billing/change-plan':
         // The demo is on its free trial: the plan switches at once
         final plan = _plans.where((p) => p['id'] == body['plan']).firstOrNull;
         if (plan == null) return {'success': true};
         _state['plan'] = plan;
-        _state['whatsappMode'] = plan['whatsapp'];
         return {'kind': 'switched', 'plan': plan['id'], 'autoPayCleared': false, 'keyId': 'rzp_test_demo'};
     }
     return null;

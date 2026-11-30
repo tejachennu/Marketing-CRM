@@ -112,7 +112,7 @@ test('New chats become deals: settings, the title, one open deal per customer, t
   assert.equal(A.newChatDealTitle('', 'instagram'), 'Instagram chat with a new customer')
 
   const db = salonDb({
-    organizations: [{ id: ORG, pipeline_settings: { newChatDeal: { on: true, stageId: STAGE(2) } }, auto_assign: {} }],
+    organizations: [{ id: ORG, pipeline_settings: { newChatDeal: { on: true, stageId: STAGE(2) } }, auto_assign: {}, enabled_connectors: ['salon', 'pipeline'], enable_pipeline: true }],
     pipeline_stages: [{ id: STAGE(1), organization_id: ORG, name: 'New lead', position: 1 }, { id: STAGE(2), organization_id: ORG, name: 'Contacted', position: 2 }],
     users: [{ id: RAVI, organization_id: ORG, role: 'sales_employee', full_name: 'Ravi' }],
     leads: [], lead_activities: [],
@@ -125,6 +125,12 @@ test('New chats become deals: settings, the title, one open deal per customer, t
   assert.equal(db.tables.conversations[0].lead_id, id)
   assert.equal(db.tables.lead_activities[0].content, 'Made from a new WhatsApp chat')
   assert.equal(await A.dealForNewChat(db, ORG, db.tables.conversations[0], null), null, 'no second open deal')
+  // The add-on switched off: nothing, even with the setting on
+  db.tables.organizations[0].enabled_connectors = ['salon']
+  db.tables.conversations.push({ id: 'chat0', organization_id: ORG, contact_id: 'k0', assigned_to: null })
+  assert.equal(await A.dealForNewChat(db, ORG, db.tables.conversations[1], null), null, 'pipeline off = no deal')
+  db.tables.organizations[0].enabled_connectors = ['salon', 'pipeline']
+  db.tables.conversations.pop()
   db.tables.organizations[0].pipeline_settings = { newChatDeal: { on: false } }
   db.tables.conversations.push({ id: 'chat2', organization_id: ORG, contact_id: 'k2', assigned_to: null })
   assert.equal(await A.dealForNewChat(db, ORG, db.tables.conversations[1], null), null, 'off = nothing')

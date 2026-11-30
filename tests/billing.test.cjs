@@ -270,9 +270,9 @@ test('Razorpay: the plan is found by its notes in a shared account, or created o
     const ours = { id: 'plan_ours', period: 'monthly', item: { amount: 149900 }, notes: { app: 'wamacrm', plan: 'growth' } }
     assert.equal(await R.ensurePlan('growth', fakeFetch({ 'GET /plans?count=100': { items: [other, old, ours] } })), 'plan_ours')
     const created = fakeFetch({ 'GET /plans?count=100': { items: [other, old] }, 'POST /plans': { id: 'plan_new' } })
-    assert.equal(await R.ensurePlan('starter', created), 'plan_new')
+    assert.equal(await R.ensurePlan('business', created), 'plan_new')
     const body = JSON.parse(created.calls[1].init.body)
-    assert.deepEqual([body.period, body.item.amount, body.item.currency, body.notes.app, body.notes.plan], ['monthly', 30000, 'INR', 'wamacrm', 'starter'])
+    assert.deepEqual([body.period, body.item.amount, body.item.currency, body.notes.app, body.notes.plan], ['monthly', 99900, 'INR', 'wamacrm', 'business'])
     // A plan pinned in the environment is used as it is
     await withEnv({ RAZORPAY_PLAN_PRO_2: 'plan_pinned' }, async () => assert.equal(await R.ensurePlan('pro_2', fakeFetch({})), 'plan_pinned'))
   })
@@ -640,13 +640,17 @@ test('AI prices: speech-to-text models have their own price (US$ per million tok
 // ── Plans (lib/plans.ts) ────────────────────────────────────────────────────
 
 const P = require('../lib/plans.ts')
-const MW = require('../lib/message-wallet.ts')
 
-test('Plans: seven plans at the agreed prices (28 Nov 2026); the old ₹3,000 plan reads as Growth', () => {
-  assert.deepEqual(P.PLANS.map((p) => [p.id, p.amountPaise / 100, p.whatsapp]), [
-    ['starter', 300, 'shared'], ['business', 999, 'own'], ['growth', 1499, 'own'], ['content', 2499, 'own'],
-    ['pro_1', 6000, 'own'], ['pro_2', 9000, 'own'], ['pro_3', 12000, 'own'],
+test('Plans: six plans at the agreed prices, every one on the business\'s own WhatsApp; old plans read as new ones', () => {
+  assert.deepEqual(P.PLANS.map((p) => [p.id, p.amountPaise / 100, p.limits.messaging]), [
+    ['business', 999, true], ['growth', 1499, true], ['content', 2499, true],
+    ['pro_1', 6000, true], ['pro_2', 9000, true], ['pro_3', 12000, true],
   ])
+  // The ₹300 plan without WhatsApp is gone (owner, 30 Nov 2026): a workspace still on it reads as Business
+  assert.equal(P.isPlanId('starter'), false)
+  assert.equal(P.planIdOf('starter'), 'business')
+  assert.equal(P.getPlan('starter').name, 'Business')
+  assert.equal(P.planAllows(P.limitsOf('starter'), 'inbox'), true)
   assert.equal(P.getPlan('content').name, 'Growth + Content')
   assert.deepEqual([P.getPlan('content').limits.videos, P.getPlan('content').limits.posters], [3, 2])
   assert.equal(P.POPULAR_PLAN, 'growth')
@@ -655,22 +659,26 @@ test('Plans: seven plans at the agreed prices (28 Nov 2026); the old ₹3,000 pl
   assert.equal(P.getPlan('pro_2').limits.videos, 4)
 })
 
-test('Plans: Starter (₹300, no own WhatsApp) has no inbox or campaigns, Front Desk or E-commerce; Growth has one connector', () => {
-  const starter = P.limitsOf('starter')
-  assert.equal(P.planAllows(starter, 'campaigns'), false)
-  assert.equal(P.planAllows(starter, 'inbox'), false)
-  assert.match(P.connectorBlockReason(starter, [], 'pipeline'), /Front Desk and E-commerce only/)
-  assert.equal(P.connectorBlockReason(starter, [], 'salon'), null)
-  assert.equal(P.connectorBlockReason(starter, [], 'ecommerce'), null)
+test('Plans: every plan has the inbox and campaigns; one main connector, the Sales Pipeline beside it', () => {
+  const business = P.limitsOf('business')
+  assert.equal(P.planAllows(business, 'campaigns'), true)
+  assert.equal(P.planAllows(business, 'inbox'), true)
+  assert.equal(P.connectorBlockReason(business, [], 'pipeline'), null)
+  // Super Admin can still narrow one workspace's connectors
+  assert.match(P.connectorBlockReason({ ...business, connectorKeys: ['salon'] }, [], 'ecommerce'), /Front Desk only/)
   const growth = P.limitsOf('growth')
   assert.equal(P.planAllows(growth, 'campaigns'), true)
   // Never a refusal: switching swaps (connectorSwitch switches the other off)
   assert.equal(P.connectorBlockReason(growth, ['salon'], 'pipeline'), null)
-  // E-commerce and Sales Pipeline start switched on: on Growth only the first one counts
-  assert.deepEqual(P.activeConnectors(growth, ['ecommerce', 'pipeline']), ['ecommerce'])
-  assert.deepEqual(P.activeConnectors(starter, ['salon', 'ecommerce', 'pipeline']), ['salon'])
-  // One connector at a time on every plan (Pro too): the first that is on, until the owner picks
-  assert.deepEqual(P.activeConnectors(P.limitsOf('pro_1'), ['salon', 'ecommerce', 'pipeline']), ['salon'])
+  // Sales Pipeline is an add-on (30 Nov 2026): it works next to the one main connector
+  assert.deepEqual(P.activeConnectors(growth, ['ecommerce', 'pipeline']), ['ecommerce', 'pipeline'])
+  assert.deepEqual(P.activeConnectors({ ...business, connectorKeys: ['salon', 'ecommerce'] }, ['salon', 'ecommerce', 'pipeline']), ['salon'], 'a narrowed workspace has no pipeline')
+  // One main connector at a time on every plan (Pro too): the first that is on, until the owner picks
+  assert.deepEqual(P.activeConnectors(P.limitsOf('pro_1'), ['salon', 'ecommerce', 'pipeline']), ['salon', 'pipeline'])
+  assert.deepEqual(P.activeConnectors(growth, ['pipeline']), ['pipeline'])
+  assert.equal(P.mainConnector(['salon', 'pipeline']), 'salon')
+  assert.equal(P.mainConnector(['pipeline']), 'pipeline')
+  assert.equal(P.mainConnector([]), null)
   assert.equal(P.MAX_CONNECTORS, 1)
 })
 
@@ -682,8 +690,6 @@ test('Plans: Super Admin overrides change one workspace\'s limits; bad values ar
   assert.equal(P.limitsOf('business', { website: true }).website, true)
   assert.equal(P.limitsOf('business', { instagram: 'yes' }).instagram, false)
   assert.equal(P.limitsOf('pro_1', { team: null }).team, null)
-  // A connector number opens Starter up to every connector
-  assert.deepEqual(P.limitsOf('starter', { connectors: 2 }).connectorKeys, [])
   assert.equal(P.teamBlockReason(P.limitsOf('growth'), 4), null)
   assert.match(P.teamBlockReason(P.limitsOf('growth'), 5), /up to 5 team members/)
   assert.equal(P.teamBlockReason(P.limitsOf('pro_3'), 500), null)
@@ -696,7 +702,7 @@ test('Plans: an upgrade costs the difference for the days left, in whole rupees'
   assert.equal(P.upgradeDifferencePaise('business', 'growth', iso(15), NOW), 25000)
   assert.equal(P.upgradeDifferencePaise('pro_1', 'growth', iso(15), NOW), 0)
   assert.equal(P.upgradeDifferencePaise('growth', 'pro_1', iso(-1), NOW), 0)
-  assert.equal(P.planDirection('starter', 'growth'), 'up')
+  assert.equal(P.planDirection('business', 'growth'), 'up')
   assert.equal(P.planDirection('pro_3', 'pro_2'), 'down')
 })
 
@@ -708,53 +714,14 @@ test('Plans: the migration file is the same SQL the app runs', () => {
   assert.match(file, /UPDATE organization_billing SET plan = 'growth' WHERE plan = 'pro_monthly'/)
 })
 
-test('Billing summary: plan, limits, what is allowed and the message wallet', async () => {
+test('Billing summary: plan, limits and what is allowed; a workspace still on Starter reads as Business', async () => {
   const db = database({ organization_billing: [row({ plan: 'starter', whatsapp_mode: 'shared', message_balance: 40 })] })
   const summary = await S.billingSummary(db, 'org-1')
-  assert.equal(summary.plan.id, 'starter')
-  assert.equal(summary.allows.campaigns, false)
-  // The plans on offer only (owner, 29 Nov 2026): Starter, Business, Growth, Growth + Content
-  assert.deepEqual(summary.plans.map((p) => p.id), ['starter', 'business', 'growth', 'content'])
-  assert.equal(summary.whatsappMode, 'shared')
-  assert.equal(summary.messageBalance, 40)
-  assert.equal(summary.messageLow, true)
-})
-
-// ── Message wallet ──────────────────────────────────────────────────────────
-
-test('Message wallet: Meta\'s price with no markup, changeable in the environment', async () => {
-  assert.equal(MW.messagePrice('utility', {}), 0.115)
-  assert.equal(MW.messagePrice('service', {}), 0)
-  assert.equal(MW.messagePrice('utility', { META_PRICE_UTILITY_INR: '0.13' }), 0.13)
-  assert.equal(MW.messagePrice('utility', { META_PRICE_UTILITY_INR: 'abc' }), 0.115)
-})
-
-test('Message wallet: a message is paid once, refused when the wallet is short, refunded once', async () => {
-  await withEnv({ META_PRICE_UTILITY_INR: '0.5' }, async () => {
-    const db = database({ organization_billing: [row({ message_balance: 1 })] })
-    assert.equal(await MW.chargeMessage(db, 'org-1', 'msg-1'), true)
-    assert.equal(await MW.chargeMessage(db, 'org-1', 'msg-1'), true)
-    assert.equal(db.tables.organization_billing[0].message_balance, 0.5)
-    assert.equal(await MW.chargeMessage(db, 'org-1', 'msg-2'), true)
-    assert.equal(await MW.chargeMessage(db, 'org-1', 'msg-3'), false)
-    assert.equal(db.tables.organization_billing[0].message_balance, 0)
-    assert.equal(await MW.refundMessage(db, 'msg-1'), 0.5)
-    assert.equal(await MW.refundMessage(db, 'msg-1'), 0)
-    assert.equal(db.tables.organization_billing[0].message_balance, 0.5)
-  })
-})
-
-test('Message wallet: a top-up payment is added once', async () => {
-  await withEnv(KEYS, async () => {
-    const db = database({ organization_billing: [row({ message_balance: 0 })] })
-    const notes = { app: 'wamacrm', purpose: 'message_topup', organization_id: 'org-1' }
-    const fetcher = fakeFetch({ 'GET /payments/pay_m': { id: 'pay_m', status: 'captured', amount: 50000, notes } })
-    assert.deepEqual(await S.creditTopup(db, 'org-1', 'pay_m', fetcher, 'message_topup'), { credited: true, amount: 500, purpose: 'message_topup' })
-    await S.creditTopup(db, 'org-1', 'pay_m', fetcher, 'message_topup')
-    assert.equal(db.tables.organization_billing[0].message_balance, 500)
-    // A message top-up is not AI credit
-    await assert.rejects(S.creditTopup(db, 'org-1', 'pay_m', fetcher, 'ai_topup'), /not an AI credit top-up/)
-  })
+  assert.equal(summary.plan.id, 'business')
+  assert.equal(summary.allows.campaigns, true)
+  // The plans on offer only: Business, Growth, Growth + Content
+  assert.deepEqual(summary.plans.map((p) => p.id), ['business', 'growth', 'content'])
+  assert.equal('messageBalance' in summary, false, 'no message wallet any more')
 })
 
 // ── Changing plan ───────────────────────────────────────────────────────────
@@ -855,7 +822,7 @@ test('Change plan: an upgrade whose new auto-pay was never set up ends when the 
 })
 
 test('Plans on offer: the Pro plans are no longer offered, but a workspace already on one keeps it', async () => {
-  assert.deepEqual(P.OFFERED_PLANS.map((p) => p.id), ['starter', 'business', 'growth', 'content'])
+  assert.deepEqual(P.OFFERED_PLANS.map((p) => p.id), ['business', 'growth', 'content'])
   assert.equal(P.isOfferedPlan('pro_1'), false)
   assert.equal(P.isPlanId('pro_1'), true, 'still a plan Super Admin can set')
   await withEnv(KEYS, async () => {
@@ -863,7 +830,7 @@ test('Plans on offer: the Pro plans are no longer offered, but a workspace alrea
     await assert.rejects(S.changePlan(trial, 'org-1', 'pro_2', fakeFetch({}), NOW), /no longer offered/)
     const onPro = database({ organization_billing: [row({ plan: 'pro_1', ai_balance: 0 })] })
     const summary = await S.billingSummary(onPro, 'org-1')
-    assert.deepEqual(summary.plans.map((p) => p.id), ['starter', 'business', 'growth', 'content', 'pro_1'], 'their own plan still shows')
+    assert.deepEqual(summary.plans.map((p) => p.id), ['business', 'growth', 'content', 'pro_1'], 'their own plan still shows')
   })
 })
 
@@ -881,22 +848,23 @@ test('Monthly AI credit: each plan payment adds the plan\'s credit once', async 
   assert.equal(await S.grantMonthlyAi(db, 'org-1', 'pro_1', 'pay_9'), 500)
   await S.grantMonthlyAi(db, 'org-1', 'pro_1', 'pay_9')
   assert.equal(db.tables.organization_billing[0].ai_balance, 510)
-  assert.equal(await S.grantMonthlyAi(db, 'org-1', 'starter', 'pay_10'), 0)
+  assert.equal(await S.grantMonthlyAi(db, 'org-1', 'business', 'pay_10'), 0)
 })
 
-test('Console: set a plan, limits, WAMA\'s number and message wallet money by hand', async () => {
+test('Console: set a plan and limits by hand; the shared-number actions are gone', async () => {
   const W2 = require('../lib/superadmin-workspaces.ts')
   assert.deepEqual(W2.parseWorkspaceAction({ action: 'set_plan', plan: 'pro_3' }), { action: { action: 'set_plan', plan: 'pro_3' } })
   assert.ok('error' in W2.parseWorkspaceAction({ action: 'set_plan', plan: 'gold' }))
   assert.deepEqual(W2.parseWorkspaceAction({ action: 'set_overrides', overrides: { connectors: 9, team: '', aiMonthly: 700, ads: true } }), { action: { action: 'set_overrides', overrides: { connectors: 3, aiMonthly: 700, ads: true } } })
   assert.ok('error' in W2.parseWorkspaceAction({ action: 'set_overrides', overrides: { team: -2 } }))
-  const db = database({ organization_billing: [row({ plan: 'growth', message_balance: 0 })] })
-  await W2.applyWorkspaceAction(db, 'org-1', { action: 'set_plan', plan: 'starter' }, 'admin-1', NOW)
-  assert.deepEqual([db.tables.organization_billing[0].plan, db.tables.organization_billing[0].whatsapp_mode], ['starter', 'shared'])
-  await W2.applyWorkspaceAction(db, 'org-1', { action: 'add_message_credit', amount: 250 }, 'admin-1', NOW)
-  assert.equal(db.tables.organization_billing[0].message_balance, 250)
+  assert.ok('error' in W2.parseWorkspaceAction({ action: 'set_plan', plan: 'starter' }), 'Starter cannot be set any more')
+  assert.ok('error' in W2.parseWorkspaceAction({ action: 'add_message_credit', amount: 250 }))
+  assert.ok('error' in W2.parseWorkspaceAction({ action: 'set_whatsapp_mode', mode: 'shared' }))
+  const db = database({ organization_billing: [row({ plan: 'starter', whatsapp_mode: 'shared' })] })
+  await W2.applyWorkspaceAction(db, 'org-1', { action: 'set_plan', plan: 'business' }, 'admin-1', NOW)
+  assert.deepEqual([db.tables.organization_billing[0].plan, db.tables.organization_billing[0].whatsapp_mode], ['business', 'own'])
   const summary = W2.summarizeWorkspace({ id: 'org-1', name: 'x', slug: 'x', created_at: iso(-1) }, db.tables.organization_billing[0], 1, NOW)
-  assert.deepEqual([summary.billing.plan, summary.billing.price, summary.billing.messageBalance], ['starter', 300, 250])
+  assert.deepEqual([summary.billing.plan, summary.billing.price], ['business', 999])
 })
 
 test('Console: what needs attention on a workspace, most pressing first', () => {
@@ -908,24 +876,24 @@ test('Console: what needs attention on a workspace, most pressing first', () => 
   assert.deepEqual(kinds(connected, row({ status: 'past_due', current_period_end: iso(-1) })), ['payment_failed'])
   assert.deepEqual(kinds(connected, row({ trial_ends_at: iso(-2), ai_balance: 0 })), ['ended'])
   assert.deepEqual(kinds(connected, row({ ai_balance: 0 })), ['ai_paused'])
-  // Starter: WAMA's number sends, so no WhatsApp is needed, but the wallet must have money; it has no AI
-  assert.deepEqual(kinds(org, row({ plan: 'starter', whatsapp_mode: 'shared', message_balance: 20, ai_balance: 0 })), ['wallet_low'])
+  // A workspace still on the old Starter now needs its own WhatsApp like everyone else
+  assert.deepEqual(kinds(org, row({ plan: 'starter', whatsapp_mode: 'shared', message_balance: 20 })), ['no_whatsapp'])
   assert.deepEqual(kinds(org, row({ billing_exempt: true })), [])
 })
 
-test('Connectors: one at a time; switching one on switches the others off; Starter keeps Front Desk or E-commerce', () => {
+test('Connectors: one main connector at a time, the Sales Pipeline add-on beside it', () => {
   const growth = P.limitsOf('growth')
-  // E-commerce and Sales Pipeline start switched on: turning on Front Desk switches both off
-  assert.deepEqual(P.connectorSwitch(growth, ['ecommerce', 'pipeline'], 'salon'), { ok: true, switchOff: ['ecommerce', 'pipeline'] })
-  assert.deepEqual(P.connectorSwitch(growth, ['ecommerce', 'pipeline'], 'pipeline'), { ok: true, switchOff: ['ecommerce'] })
-  // Pro and older workspaces too: never two at once
-  assert.deepEqual(P.connectorSwitch(P.limitsOf('pro_1'), ['ecommerce', 'pipeline'], 'salon'), { ok: true, switchOff: ['ecommerce', 'pipeline'] })
+  // Turning on Front Desk switches E-commerce off; the Sales Pipeline add-on stays
+  assert.deepEqual(P.connectorSwitch(growth, ['ecommerce', 'pipeline'], 'salon'), { ok: true, switchOff: ['ecommerce'] })
+  assert.deepEqual(P.connectorSwitch(growth, ['ecommerce'], 'pipeline'), { ok: true, switchOff: [] }, 'the add-on switches nothing off')
+  // Pro and older workspaces too: never two main connectors at once
+  assert.deepEqual(P.connectorSwitch(P.limitsOf('pro_1'), ['ecommerce', 'pipeline'], 'salon'), { ok: true, switchOff: ['ecommerce'] })
   assert.deepEqual(P.connectorSwitch(P.limitsOf('growth', { connectors: 3 }), ['ecommerce'], 'salon'), { ok: true, switchOff: ['ecommerce'] })
   assert.deepEqual(P.connectorSwitch(growth, [], 'salon'), { ok: true, switchOff: [] })
-  assert.deepEqual(P.connectorSwitch(P.limitsOf('starter'), ['salon'], 'ecommerce'), { ok: true, switchOff: ['salon'] })
-  const starter = P.connectorSwitch(P.limitsOf('starter'), ['salon'], 'pipeline')
-  assert.equal(starter.ok, false)
-  assert.match(starter.reason, /Front Desk and E-commerce only/)
+  assert.deepEqual(P.connectorSwitch(P.limitsOf('business'), ['salon'], 'ecommerce'), { ok: true, switchOff: ['salon'] })
+  const narrowed = P.connectorSwitch({ ...P.limitsOf('business'), connectorKeys: ['salon', 'ecommerce'] }, ['salon'], 'pipeline')
+  assert.equal(narrowed.ok, false)
+  assert.match(narrowed.reason, /Front Desk and E-commerce only/)
 })
 
 test('Connectors: one at a time for every workspace, old ₹3,000 plan and exempt ones too', () => {

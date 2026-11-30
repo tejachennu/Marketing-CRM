@@ -196,10 +196,10 @@ export function SalonWebsite({ orgId, canEdit, canManageDomain, flash }: { orgId
           <input type="checkbox" checked={site.chat} disabled={!canEdit} onChange={(e) => set({ chat: e.target.checked })} className="mt-0.5 h-4 w-4 accent-[#008069]" />
           <span className="min-w-0 text-[13.5px]">
             <span className="block font-bold text-[#0E1B3D] dark:text-white">AI chat on your website</span>
-            <span className="block text-[#6B7894]">An "Ask us" button that answers visitors from your services and prices, timings, team, memberships and Knowledge Base{bookings ? ', shows services with Book, and checks a customer\'s booking' : ''}. Each answer uses a little of your AI credit.</span>
+            <span className="block text-[#6B7894]">An "Ask us" button that answers visitors from your services and prices, timings, team, memberships and Knowledge Base{bookings ? ', shows services with Book, and checks a customer\'s booking' : ''}.</span>
             {site.chat && meta.chatProblem && (
               <span role="alert" className="mt-2 block rounded-lg bg-[#fdf0f0] p-2 text-[12.5px] font-semibold text-[#b91c1c]">
-                The chat is hidden on your website: {meta.chatProblem}{/credit/i.test(meta.chatProblem) && <a href="/dashboard/billing" className="ml-1 underline">Open Billing</a>}
+                The chat is hidden on your website: {meta.chatProblem}
               </span>
             )}
           </span>
