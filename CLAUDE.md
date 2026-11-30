@@ -127,6 +127,16 @@ Email: `HOSTINGER_SMTP_*`, `SENDGRID_*`. Other: `NEXT_PUBLIC_APP_URL`, `CRON_SEC
 
 ## What has been built (recent history, newest first)
 
+- **Not set up yet → demo videos and free setup help** (owner, 1 Dec 2026: "for unsetup user show the demo videos and the
+  contact us for the setup"). App: `AppState.needsSetupHelp` (WhatsApp not connected, or Front Desk with no services / only
+  the starter samples) and `mobile/lib/ui/setup_help.dart` `SetupHelpCard` (a swipe row of the explainer videos with a tick
+  for watched ones, **Get free setup help** → `SetupCallScreen` for owners / admins, "Ask the owner…" for staff, WhatsApp
+  us; × hides it for a week, `store['setup_help'].hiddenUntil`, `AppState.hideSetupHelp`). Shown on Front Desk home
+  (bookings and walk-in), the Store tab while the shop is not live (`StoreSetup.complete` or WhatsApp off), the top of
+  More, and inside `WhatsAppLocked` (no ×). Web: the "Connect your WhatsApp first" card adds **See how it works** (the tour)
+  and **Get free setup help** (the setup-call form) through `WELCOME_EVENT`. Demo `?shop=1` = an E-commerce business.
+  Test `mobile/test/release_setup_help_test.dart`.
+
 - **Team access in every connector: what each agent may do, set per person; enforced on the server; web and app**
   (owner, 30 Nov 2026: "3 connectors ... sales pipeline team management perfect ... other connectors also team management
   ... how access should be, which pages to give access ... mobile app without bugs").

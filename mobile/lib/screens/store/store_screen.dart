@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:ui' as ui;
 
 import 'package:flutter/material.dart';
+
+import '../../ui/setup_help.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
@@ -563,6 +565,13 @@ class _OrdersTabState extends State<OrdersTab> with AutomaticKeepAliveClientMixi
         padding: const EdgeInsets.fromLTRB(12, 12, 12, 32),
         children: [
           StoreNotes(store: widget.store),
+          // A shop not live yet (WhatsApp, catalog or a way to pay missing): the videos and our free setup help
+          if ((!AppScope.of(context).whatsappOn || (widget.store.org != null && !StoreSetup(widget.store.org!).complete)) && !AppScope.of(context).setupHelpHidden)
+            const SetupHelpCard(
+              margin: EdgeInsets.only(bottom: 12),
+              title: 'Let us get your shop live',
+              text: 'Watch how selling on WhatsApp works. Our team then adds your products, links your catalog and turns on payments with you, free.',
+            ),
           IntrinsicHeight(
             child: Row(
             crossAxisAlignment: CrossAxisAlignment.stretch,

@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+import '../../ui/setup_help.dart';
 import 'package:intl/intl.dart';
 
 import '../../data/app_state.dart';
@@ -251,6 +253,8 @@ class _WalkIn extends StatelessWidget {
       child: ListView(
         padding: const EdgeInsets.only(bottom: 150),
         children: [
+          // Not set up yet: the videos and our free setup help (hidden for a week with ×)
+          if (AppScope.of(context).needsSetupHelp && !AppScope.of(context).setupHelpHidden) const SetupHelpCard(),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
             child: Text.rich(
@@ -415,6 +419,8 @@ class _Today extends StatelessWidget {
               ],
             ),
           ),
+          // Not set up yet: the videos and our free setup help (hidden for a week with ×)
+          if (AppScope.of(context).needsSetupHelp && !AppScope.of(context).setupHelpHidden) const SetupHelpCard(),
           _NewBookings(desk: desk, onDay: onDay),
           if (appointments.isEmpty)
             EmptyState(icon: Icons.event_available_outlined, title: desk.isToday ? 'No visits today yet' : 'No visits this day', text: 'Tap Book to add one, or New bill for a walk-in.')

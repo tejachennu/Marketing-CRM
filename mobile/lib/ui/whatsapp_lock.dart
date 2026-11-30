@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../data/app_state.dart';
+import 'setup_help.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -96,6 +97,15 @@ class WhatsAppLocked extends StatelessWidget {
           onPressed: () => open('tel:$supportPhone'),
           icon: const Icon(Icons.call_outlined),
           label: const Text('Call us · +91 83676 29608'),
+        ),
+        const SizedBox(height: 18),
+        // While waiting: what they get, in short videos, and our team setting it up with them
+        const SetupHelpCard(
+          margin: EdgeInsets.zero,
+          canHide: false,
+          whatsApp: false,
+          title: 'See how it works',
+          text: 'Short videos of what you get once your WhatsApp is connected. Or ask our team to set it all up with you, free.',
         ),
         const SizedBox(height: 14),
         Text(

@@ -5,6 +5,8 @@ import '../onboarding/setup_call_screen.dart';
 
 import 'package:flutter/material.dart';
 
+import '../../ui/setup_help.dart';
+
 import '../../data/app_state.dart';
 import '../../data/format.dart';
 import '../../data/local_store.dart';
@@ -51,6 +53,8 @@ class MoreScreen extends StatelessWidget {
             child: ListView(
               padding: const EdgeInsets.only(bottom: 24),
               children: [
+                // Not set up yet: the videos and our free setup help, at the top of More too
+                if (app.needsSetupHelp && !app.setupHelpHidden) const SetupHelpCard(margin: EdgeInsets.fromLTRB(12, 8, 12, 4)),
                 // You and your business, with the connector in use
                 Container(
                   margin: const EdgeInsets.fromLTRB(12, 8, 12, 12),
