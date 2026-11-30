@@ -72,7 +72,7 @@ class _FrontDeskScreenState extends State<FrontDeskScreen> with SingleTickerProv
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
     final desk = FrontDesk(app, date: _date);
-    final manage = app.can('manage');
+    final manage = app.allowed('desk_setup');
     if (!app.frontDeskOn) {
       return Scaffold(
         appBar: AppBar(title: const Text('Front Desk')),
@@ -309,7 +309,7 @@ class _Requests extends StatelessWidget {
         children: [
           if (requests.isEmpty) ...[
             const EmptyState(icon: Icons.mark_chat_read_outlined, title: 'No requests waiting', text: 'When customers book on WhatsApp, their requests wait here for you to approve.'),
-            if (AppScope.of(context).can('manage')) _AutoAccept(desk: desk),
+            if (AppScope.of(context).allowed('desk_setup')) _AutoAccept(desk: desk),
           ] else
             _WhatsAppBookings(desk: desk, requests: requests),
         ],
@@ -997,7 +997,7 @@ class _WhatsAppBookings extends StatelessWidget {
             ),
           ),
           for (final r in requests) _RequestCard(request: r),
-          if (app.can('manage')) _AutoAccept(desk: desk),
+          if (app.allowed('desk_setup')) _AutoAccept(desk: desk),
         ],
       ),
     );

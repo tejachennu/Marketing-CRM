@@ -336,7 +336,7 @@ class _SampleNoticeState extends State<_SampleNotice> {
 
   Future<void> _check() async {
     final app = AppScope.read(context);
-    if (!app.can('manage') || !app.online) return;
+    if (!app.allowed('desk_setup') || !app.online) return;
     try {
       final data = await app.ask('/api/salon/sample', {'action': 'preview'});
       if (!mounted) return;

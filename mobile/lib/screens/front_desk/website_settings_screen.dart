@@ -147,7 +147,7 @@ class _WebsiteSettingsScreenState extends State<WebsiteSettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
-    final canEdit = app.can('manage');
+    final canEdit = app.allowed('desk_setup');
     // Appointments off: no booking on the website (the server's answer, else the phone's setting)
     final bookings = _meta['takesAppointments'] is bool ? _meta['takesAppointments'] == true : app.takesAppointments;
     final screenTitle = bookings ? 'Website and booking' : 'Website';

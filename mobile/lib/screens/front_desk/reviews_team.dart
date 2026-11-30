@@ -15,14 +15,14 @@ String _key(String what, DateRangeChoice r) => '$what:${r.preset}${r.preset == '
 /// Nothing on the phone and the last try to load it failed: why (managers only, no internet, or the server's words),
 /// with Try again, instead of loading shapes for ever.
 Widget _loadFailed(AppState app, String what, VoidCallback retry) => EmptyState(
-  icon: app.can('manage') ? Icons.cloud_off : Icons.lock_outline,
-  title: app.can('manage') ? 'Could not load $what' : 'For managers',
-  text: !app.can('manage')
+  icon: app.allowed('desk_team') ? Icons.cloud_off : Icons.lock_outline,
+  title: app.allowed('desk_team') ? 'Could not load $what' : 'For managers',
+  text: !app.allowed('desk_team')
       ? 'Only managers and admins see $what.'
       : !app.online
       ? 'No internet. Connect and try again.'
       : (app.lastError ?? 'Something went wrong. Try again.'),
-  action: app.can('manage') ? TextButton(onPressed: retry, child: const Text('Try again')) : null,
+  action: app.allowed('desk_team') ? TextButton(onPressed: retry, child: const Text('Try again')) : null,
 );
 
 Widget _stars(num rating, {double size = 16}) => Row(

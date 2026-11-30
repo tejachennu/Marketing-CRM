@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 
 import '../../data/app_state.dart';
+import '../../data/team_access.dart';
 import '../../data/team_logic.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
@@ -351,6 +352,12 @@ class _PersonSheetState extends State<_PersonSheet> {
   late Map<String, dynamic> _p = widget.person;
   bool _busy = false;
 
+  /// The connector(s) switched on for this business: their switches show for each agent
+  List<String> _connectorsInUse(BuildContext context) {
+    final app = AppScope.of(context);
+    return [if (app.pipelineOn) 'pipeline', if (app.frontDeskOn) 'salon', if (app.storeOn) 'ecommerce'];
+  }
+
   Future<void> _save(Map<String, dynamic> change, String done) async {
     setState(() => _busy = true);
     final updated = await widget.onPatch(change, done);
@@ -467,6 +474,29 @@ class _PersonSheetState extends State<_PersonSheet> {
                 twoWay('Deals they see', 'Only theirs', 'All deals', seesAllLeads(_p), (all) => _save({'seeAllLeads': all}, all ? '$name now sees every deal.' : '$name now sees only the deals given to them.')),
                 twoWay('What they can do', 'Reply and change', 'Only look', _p['read_only'] == true, (look) => _save({'readOnly': look}, look ? '$name can now only look.' : '$name can reply and change things again.')),
                 const Text('"Only theirs" means what is given to them, by hand or in turn.', style: TextStyle(fontSize: 12.5, color: Brand.muted)),
+                // What they may do in the connector in use (server: lib/team-permissions.ts)
+                for (final connector in _connectorsInUse(context)) ...[
+                  const SizedBox(height: 16),
+                  Text('What they can do in ${connectorTeamTitles[connector]}', style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: Brand.blue)),
+                  for (final item in switchesFor(connector))
+                    SwitchListTile(
+                      contentPadding: EdgeInsets.zero,
+                      title: Text(item.label, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 15)),
+                      subtitle: Text(
+                        _p['read_only'] == true && !item.view
+                            ? '${item.help} Off while they can only look.'
+                            : personSet(_p, item.key)
+                            ? item.help
+                            : '${item.help} (Standard for agents: ${item.agentDefault ? 'on' : 'off'})',
+                      ),
+                      value: personHas(_p, item.key),
+                      onChanged: _busy || (_p['read_only'] == true && !item.view)
+                          ? null
+                          : (on) => _save({
+                              'access': {item.key: on},
+                            }, on ? '$name can now: ${item.label.toLowerCase()}.' : '$name can no longer: ${item.label.toLowerCase()}.'),
+                    ),
+                ],
               ],
             ],
             if (removeRefusal == null) ...[

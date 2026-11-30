@@ -50,7 +50,7 @@ class _ProductsTabState extends State<ProductsTab> with AutomaticKeepAliveClient
     super.initState();
     _load(1).then((_) {
       // Changes made in Commerce Manager are brought in when the list opens (quietly)
-      if (mounted && _catalogLinked && AppScope.read(context).can('manage')) unawaited(_sync(quiet: true));
+      if (mounted && _catalogLinked && AppScope.read(context).allowed('shop_products')) unawaited(_sync(quiet: true));
     });
   }
 
@@ -97,7 +97,7 @@ class _ProductsTabState extends State<ProductsTab> with AutomaticKeepAliveClient
   /// Meta processes catalog changes in the background: while some are outstanding, ask how they went.
   void _watchSending() {
     _settle?.cancel();
-    if (!AppScope.read(context).can('manage') || !_catalogLinked || ((_counts['sending'] as num?) ?? 0) == 0 || _settleTries >= 12) return;
+    if (!AppScope.read(context).allowed('shop_products') || !_catalogLinked || ((_counts['sending'] as num?) ?? 0) == 0 || _settleTries >= 12) return;
     _settle = Timer(const Duration(seconds: 30), () async {
       _settleTries++;
       try {
@@ -274,7 +274,7 @@ class _ProductsTabState extends State<ProductsTab> with AutomaticKeepAliveClient
                   icon: const Icon(Icons.send),
                   label: const Text('Send to a customer'),
                 ),
-              if (app.can('manage')) ...[
+              if (app.allowed('shop_products')) ...[
                 const SizedBox(height: 8),
                 OutlinedButton.icon(
                   onPressed: () {
@@ -306,7 +306,7 @@ class _ProductsTabState extends State<ProductsTab> with AutomaticKeepAliveClient
   Widget build(BuildContext context) {
     super.build(context);
     final app = AppScope.of(context);
-    final manage = app.can('manage');
+    final manage = app.allowed('shop_products');
     final canEdit = app.can('write');
     final products = _products;
     final notSent = (_counts['notSent'] as num?)?.toInt() ?? 0;

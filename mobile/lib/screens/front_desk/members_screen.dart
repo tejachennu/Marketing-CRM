@@ -90,7 +90,7 @@ class _MembersScreenState extends State<MembersScreen> {
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
-    final manage = app.can('manage');
+    final manage = app.allowed('desk_setup');
     final cards = (_cards ?? const <Map<String, dynamic>>[]).where((c) {
       final s = memberCardState(c);
       if (_state.isNotEmpty && !(s == _state || (_state == 'active' && s == 'expiring'))) return false;

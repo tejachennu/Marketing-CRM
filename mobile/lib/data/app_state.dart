@@ -293,6 +293,17 @@ class AppState extends ChangeNotifier {
   String get orgId => me?['organization']?['id']?.toString() ?? '';
   String get orgName => me?['organization']?['name']?.toString() ?? 'Workspace';
   bool can(String what) => me?['can']?[what] == true;
+
+  /// A connector switch for this person (server: lib/team-permissions.ts). Admins and managers have them all; an
+  /// agent has what Team allows. An older server that does not send them falls back to the role (managers
+  /// everything; others only discounts, when they can change things).
+  bool allowed(String key) {
+    final access = me?['access'];
+    if (access is Map && access.containsKey(key)) return access[key] == true;
+    if (key == 'desk_discount') return can('write');
+    return can('manage');
+  }
+
   bool get frontDeskOn => me?['connectors']?['frontDesk'] == true;
   bool get storeOn => me?['connectors']?['ecommerce'] == true;
 

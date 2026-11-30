@@ -5,6 +5,7 @@ import 'demo_commerce.dart';
 import 'demo_expenses.dart';
 import 'demo_pipeline.dart';
 import 'demo_team.dart';
+import 'team_access.dart';
 import 'demo_launch.dart';
 import 'demo_shop_extras.dart';
 import 'demo_templates.dart';
@@ -727,6 +728,8 @@ class DemoBackend implements Backend {
           'user': {'id': 'u1', 'name': 'Teja', 'email': 'owner@glowsalon.in', 'role': 'Admin'},
           'organization': {'id': 'org-demo', 'name': 'Glow Salon', 'currency': _currency},
           'can': {'write': true, 'manage': !staff, 'campaigns': !staff, 'seeAll': !staff, 'seeAllChats': !staff, 'seeAllLeads': !staff, 'assign': !staff, 'billing': !staff, 'settings': !staff, 'team': !staff, 'teamManage': !staff},
+          // Connector switches (server: lib/team-permissions.ts): staff = an agent with the standard switches
+          'access': {for (final item in accessSwitches) item.key: !staff || item.agentDefault},
           'connectors': {'frontDesk': _connectorOn == 'salon', 'ecommerce': _connectorOn == 'ecommerce', 'pipeline': _pipelineOn},
           'frontDesk': {'appointments': (_setup['settings'] as Map)['takes_appointments'] != false},
           'instagram': {'connected': true, 'username': 'glowstore', 'replyHours': 24},

@@ -1,4 +1,5 @@
 import 'backend.dart';
+import 'team_access.dart';
 import 'team_logic.dart';
 
 /// Demo answers for the Team screen, shaped like the real /api/teammates and /api/team/auto-assign: the owner, a
@@ -28,7 +29,7 @@ class DemoTeam {
   Map<String, dynamic> get _me => _people.firstWhere((p) => p['id'] == (staff() ? 'u3' : 'u1'));
 
   Map<String, dynamic>? get(String path, Map<String, String>? query) => switch (path) {
-    '/api/teammates' => {'success': true, 'teammates': [for (final p in _people) Map<String, dynamic>.from(p)], 'seatLimit': _seats},
+    '/api/teammates' => {'success': true, 'teammates': [for (final p in _people) _view(p)], 'seatLimit': _seats},
     '/api/team/auto-assign' => {
       'settings': _share,
       'team': [for (final p in _people.where(canTakeWork)) {'id': p['id'], 'name': p['full_name']}],
@@ -70,12 +71,25 @@ class DemoTeam {
       case 'PATCH':
         final target = _people.where((p) => p['id'] == body['userId']).firstOrNull;
         if (target == null) throw ApiException(404, 'Teammate not found');
-        final access = body.containsKey('seeAllChats') || body.containsKey('seeAllLeads') || body.containsKey('readOnly');
+        final access = body.containsKey('seeAllChats') || body.containsKey('seeAllLeads') || body.containsKey('readOnly') || body.containsKey('access');
         final role = body['role'] as String?;
         final refusal = teamChangeRefusal(_me, target, access: access, role: role, adminCount: adminCount(_people));
         if ((access || role != null) && refusal != null) throw ApiException(403, refusal);
         if (body['resendInvite'] == true && !isAdmin(_me)) throw ApiException(403, 'Only admins can add, remove or change teammates.');
         if (body['readOnly'] is bool) target['read_only'] = body['readOnly'];
+        // Connector switches, as the server (lib/team-permissions.ts): true / false, null = back to the standard
+        if (body['access'] is Map) {
+          final next = Map<String, dynamic>.from((target['access'] as Map?) ?? const {});
+          (body['access'] as Map).forEach((key, on) {
+            if (!accessSwitches.any((s) => s.key == key)) throw ApiException(400, 'Unknown switch: $key');
+            if (on == null) {
+              next.remove(key);
+            } else {
+              next['$key'] = on == true;
+            }
+          });
+          target['access'] = next;
+        }
         if (body['seeAllChats'] is bool || body['seeAllLeads'] is bool) {
           final chats = body['seeAllChats'] is bool ? body['seeAllChats'] as bool : seesAllChats(target);
           final leads = body['seeAllLeads'] is bool ? body['seeAllLeads'] as bool : seesAllLeads(target);
@@ -90,9 +104,10 @@ class DemoTeam {
             target['read_only'] = false;
             target['see_all_chats'] = null;
             target['see_all_leads'] = null;
+            target['access'] = <String, dynamic>{};
           }
         }
-        return {'success': true, 'teammate': Map<String, dynamic>.from(target), if (body['resendInvite'] == true) 'inviteSent': true};
+        return {'success': true, 'teammate': _view(target), if (body['resendInvite'] == true) 'inviteSent': true};
       case 'DELETE':
         final id = Uri.parse(path).queryParameters['userId'] ?? body['userId'];
         final target = _people.where((p) => p['id'] == id).firstOrNull;
@@ -106,5 +121,11 @@ class DemoTeam {
         return {'success': true};
     }
     return null;
+  }
+
+  /// A teammate as the server sends it: what they can do in the connectors with the standard filled in
+  Map<String, dynamic> _view(Map<String, dynamic> person) {
+    final copy = Map<String, dynamic>.from(person)..remove('can');
+    return {...copy, 'can': {for (final item in accessSwitches) item.key: personHas(copy, item.key)}};
   }
 }

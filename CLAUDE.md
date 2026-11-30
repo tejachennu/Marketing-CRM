@@ -127,6 +127,38 @@ Email: `HOSTINGER_SMTP_*`, `SENDGRID_*`. Other: `NEXT_PUBLIC_APP_URL`, `CRON_SEC
 
 ## What has been built (recent history, newest first)
 
+- **Team access in every connector: what each agent may do, set per person; enforced on the server; web and app**
+  (owner, 30 Nov 2026: "3 connectors ... sales pipeline team management perfect ... other connectors also team management
+  ... how access should be, which pages to give access ... mobile app without bugs").
+  - Rules `lib/team-permissions.ts` (browser-safe; mirrored in `mobile/lib/data/team_access.dart`, keep in step): Admin /
+    Owner / Manager have everything, Viewer only looks (`kind: 'view'` switches), a read-only agent changes nothing, an
+    Agent gets a standard that an admin or manager switches per person. Switches (agent standard in brackets):
+    Sales Pipeline `leads_assign` give deals (off), `leads_delete` (off), `leads_setup` stages and settings (off);
+    Front Desk `desk_discount` (on), `desk_cancel_bill` (off), `desk_team` team numbers, commission, reviews, attendance
+    (off), `desk_setup` services, staff, hours, plans, website, templates, history (off); E-commerce `shop_products`
+    (off), `shop_refunds` returns, refunds and "mark refunded" (off), `shop_reports` (off), `shop_setup` website, offers,
+    delivery, invoices, messages, Meta catalog connection (off). `hasAccess`, `accessOf`, `applyAccessChange`,
+    `accessDenied`. Kept in `users.access` JSONB (only what was set; lock **724519049**, migration
+    `20261222_team_permissions.sql`, `lib/team-permissions-store.ts` `withTeamPermissionsSchema`).
+  - Server: `verifyOrgAccess(..., { access: 'shop_refunds' })`; `salonAccess` / `pipelineAccess` take a permission or a
+    switch. No connector route asks for `automation.manage` any more (a test fails if one does). **Bugs this closed**: any
+    agent could refund an order, mark it refunded, import products and write product descriptions, give any discount;
+    deals given in bulk used the manager check only. `/api/teammates` PATCH `{ access: {key: true|false|null} }` (null =
+    back to the standard; managers and admins, agents only); GET returns each person's `access` and `can`. `/api/mobile/me`
+    returns `access` (all switches with the standard filled in). Pipeline `permissionsOf` → `canAssign`, `canDelete`,
+    `canManage` from the switches.
+  - Web: Team page → each agent has a "<connector>: N of M" button that opens the switches for the connector in use, and
+    the roles table lists them. Front Desk tabs (Reviews, Team ← `desk_team`; Setup ← `desk_setup`), cancel bill, the
+    discount part of a bill (`currentMe()` in `components/salon/ui.tsx`), membership usage report; shop Reports tab,
+    products, refunds; deal delete (`me.canDelete`) follow the switches.
+  - App: `AppState.allowed(key)` (falls back to the role on an older server); Team members → person → "What they can do in
+    <connector>" switches (`team_members_screen.dart`); Front Desk / store screens, the More list, discounts on New bill and
+    checkout (a note instead), refunds box, shop reports (app bar button for people with reports but no Store tab) use it.
+    Demo: `access` in the profile, demo team saves switches. Tests `tests/team-permissions.test.cjs`,
+    `mobile/test/team_access_test.dart`, `release_team_access_test.dart`, `release_agent_access_test.dart`.
+  - Built on top of the other session's branch `ccr-8752e0b7-joj9gm` (Pipeline in the app, Team screen, ₹300 removed),
+    merged into `ccr-7a545d5a-4kbhlw`. **Not tried against the real database yet.** Next free lock: **724519050**.
+
 - **AI credit hidden from businesses; deals never go to view-only people** (owner, 30 Nov 2026: "no free in our
   application ... we will stick to the paid subscriptions ... strengthen the app, identify issues and fix"; then on the
   ₹300 free AI credit: "stay the ai credits but hide for users"; the 14-day free trial stays).

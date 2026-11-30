@@ -6,7 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../../data/app_state.dart';
-import '../../data/format.dart' show formatWhen, showPhone;
+import '../../data/format.dart' show appCurrency, formatWhen, showPhone;
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../chats/chat_screen.dart';
@@ -66,7 +66,7 @@ class StoreScreenState extends State<StoreScreen> {
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
-    final manage = app.can('manage');
+    final manage = app.allowed('shop_setup');
     final org = this.org;
     final tabs = [
       Tab(text: 'Orders${summary != null ? ' ${summary!['total']}' : ''}'),
@@ -82,6 +82,15 @@ class StoreScreenState extends State<StoreScreen> {
         appBar: AppBar(
           automaticallyImplyLeading: !widget.asTab,
           title: const Text('E-commerce'),
+          // Shop reports for people allowed them who have no Store tab (Team → What they can do)
+          actions: [
+            if (!manage && app.allowed('shop_reports') && org != null)
+              IconButton(
+                tooltip: 'Shop reports',
+                icon: const Icon(Icons.bar_chart),
+                onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => ShopReportsScreen(currency: appCurrency))),
+              ),
+          ],
           bottom: TabBar(
             isScrollable: true,
             tabAlignment: TabAlignment.start,
@@ -124,7 +133,7 @@ class StoreNotes extends StatelessWidget {
   Widget build(BuildContext context) {
     final org = store.org!;
     final setup = StoreSetup(org);
-    final manage = AppScope.of(context).can('manage');
+    final manage = AppScope.of(context).allowed('shop_setup');
     final storeOff = org['enable_commerce'] == false && (setup.catalogLinked || setup.paymentGateway || setup.addressFlow);
     final steps = [
       (setup.whatsappConnected, 'Connect WhatsApp', 'Needed to receive orders and message customers. On the web: Settings.'),
