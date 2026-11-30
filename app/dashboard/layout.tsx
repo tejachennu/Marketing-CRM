@@ -495,11 +495,26 @@ export default function DashboardLayout({
     }
   }, [orgId])
 
-  // Follow-up reminders (Sales Pipeline): when one of my deals' follow-up time comes, a pop-up says so, once
+  // Follow-up reminders (Sales Pipeline): when one of my deals' follow-up time comes, or one of my tasks', a pop-up
+  // says so, once. Only while the Sales Pipeline add-on is on.
+  const pipelineOn = features.enable_pipeline
   useEffect(() => {
-    if (!orgId || !userId) return
+    if (!orgId || !userId || !pipelineOn) return
     let stopped = false
     const told = (() => { try { return new Set<string>(JSON.parse(sessionStorage.getItem('wama-followups-told') || '[]')) } catch { return new Set<string>() } })()
+    const remember = (key: string) => {
+      told.add(key)
+      try { sessionStorage.setItem('wama-followups-told', JSON.stringify([...told].slice(-200))) } catch {}
+    }
+    const checkTasks = async () => {
+      const res = await fetch(`/api/pipeline/tasks?organizationId=${orgId}&due=1`)
+      if (!res.ok || stopped) return
+      const task = ((await res.json()).tasks || []).find((t: any) => !told.has(`task:${t.id}:${t.due_at}`))
+      if (!task || stopped) return
+      remember(`task:${task.id}:${task.due_at}`)
+      const who = [task.deal?.contact?.name, task.deal?.title].filter(Boolean).join(' · ')
+      setTicketToast({ id: task.id, title: '⏰ Task due now', subject: task.title || 'A task', contactName: who || 'Open the deal to see it', conversationId: '', href: `/dashboard/leads?deal=${task.lead_id}`, action: 'Open deal' })
+    }
     const check = async () => {
       try {
         const now = Date.now()
@@ -509,9 +524,8 @@ export default function DashboardLayout({
           .order('next_follow_up_at').limit(5)
         if (stopped) return
         const due = (data || []).find((d: any) => !told.has(`${d.id}:${d.next_follow_up_at}`))
-        if (!due) return
-        told.add(`${due.id}:${due.next_follow_up_at}`)
-        try { sessionStorage.setItem('wama-followups-told', JSON.stringify([...told].slice(-200))) } catch {}
+        if (!due) { await checkTasks(); return }
+        remember(`${due.id}:${due.next_follow_up_at}`)
         const { data: contact } = due.contact_id ? await supabase.from('contacts').select('first_name, last_name, phone_number').eq('id', due.contact_id).maybeSingle() : { data: null as any }
         const who = contact ? `${contact.first_name || ''} ${contact.last_name || ''}`.trim() || contact.phone_number || '' : ''
         setTicketToast({ id: due.id, title: '⏰ Time to follow up', subject: due.title || 'A deal', contactName: who ? `With ${who}` : 'Open the deal to see who', conversationId: '', href: `/dashboard/leads?deal=${due.id}`, action: 'Open deal' })
@@ -520,7 +534,7 @@ export default function DashboardLayout({
     check()
     const timer = window.setInterval(check, 60_000)
     return () => { stopped = true; window.clearInterval(timer) }
-  }, [orgId, userId])
+  }, [orgId, userId, pipelineOn])
 
   useEffect(() => {
     if (ticketToast) {

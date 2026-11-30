@@ -9,6 +9,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AlarmClock, BarChart3, Flame, KanbanSquare, List, Loader2, Plus, Search, Settings2, TrendingUp, Wallet } from 'lucide-react'
 import { announceConnectorBadges, announceConnectorTab, onTabRequest } from '@/lib/connector-nav'
 import { followUpState } from '@/lib/pipeline/rules'
+import { taskState } from '@/lib/pipeline/extras-rules'
+import type { Task } from './deal-tasks'
 import { resolveRange, type DateRange } from '@/lib/salon/ranges'
 import { api, card, input, primaryButton, Toast, useToast, useWorkspace } from '../salon/ui'
 import { DealSheet } from './deal-sheet'
@@ -41,6 +43,8 @@ export function PipelineApp() {
   const [refreshKey, setRefreshKey] = useState(0)
   const [range, setRange] = useState<DateRange>(() => resolveRange('month'))
   const [boardFilter, setBoardFilter] = useState({ q: '', owner: '', priority: '' })
+  // Open tasks (mine, or everyone's for people who see every deal): the Follow-ups tab and its count
+  const [tasks, setTasks] = useState<Task[]>([])
 
   const orgId = workspace?.orgId
 
@@ -49,9 +53,17 @@ export function PipelineApp() {
     setDeals(result.leads || []); setTruncated(Boolean(result.hasMore))
   }, [])
 
+  const loadTasks = useCallback(async (org: string) => {
+    try { setTasks((await api(`/api/pipeline/tasks?organizationId=${org}&status=open`)).tasks || []) } catch {}
+  }, [])
+  const taskChanged = useCallback((task: Task | null, id: string) => {
+    setTasks((current) => current.flatMap((t) => (t.id === id ? (task && !task.done_at ? [task] : []) : [t])))
+  }, [])
+
   useEffect(() => {
     if (!orgId) return
-    (async () => {
+    loadTasks(orgId)
+    ;(async () => {
       try {
         const [boot] = await Promise.all([api(`/api/pipeline?organizationId=${orgId}`), loadDeals(orgId)])
         setData({ orgId, stages: boot.stages, team: boot.team, currency: boot.currency || 'INR', me: boot.me })
@@ -96,7 +108,8 @@ export function PipelineApp() {
 
   // Tell the bottom bar which tab is showing, and how many follow-ups are due
   useEffect(() => { announceConnectorTab('pipeline', tab) }, [tab])
-  const dueCount = useMemo(() => deals.filter((d) => ['overdue', 'today'].includes(followUpState(d.next_follow_up_at))).length, [deals])
+  const dueCount = useMemo(() => deals.filter((d) => ['overdue', 'today'].includes(followUpState(d.next_follow_up_at))).length
+    + tasks.filter((t) => ['overdue', 'today'].includes(taskState(t))).length, [deals, tasks])
   useEffect(() => { announceConnectorBadges('pipeline', { 'follow-ups': dueCount }) }, [dueCount])
 
   // A changed deal: kept on the board while open, taken off once won, lost or on hold
@@ -175,8 +188,9 @@ export function PipelineApp() {
   const canWrite = !me.readOnly
   const openValue = deals.reduce((sum, d) => sum + (Number(d.value) || 0), 0)
   const states = deals.map((d) => followUpState(d.next_follow_up_at))
-  const due = states.filter((s) => s === 'overdue' || s === 'today').length
-  const overdue = states.filter((s) => s === 'overdue').length
+  const taskStates = tasks.map((t) => taskState(t))
+  const due = states.filter((s) => s === 'overdue' || s === 'today').length + taskStates.filter((s) => s === 'overdue' || s === 'today').length
+  const overdue = states.filter((s) => s === 'overdue').length + taskStates.filter((s) => s === 'overdue').length
 
   const hot = deals.filter((d) => d.priority === 'high').length
   const tabs: { id: Tab; label: string; icon: typeof List; badge?: number }[] = [
@@ -265,12 +279,12 @@ export function PipelineApp() {
           </>
         )}
         {tab === 'list' && <PipelineList data={data} onOpen={(id) => showDeal(id)} refreshKey={refreshKey} />}
-        {tab === 'follow-ups' && <PipelineFollowUps data={data} deals={deals} onOpen={(id) => showDeal(id)} onUpdated={updated} flash={flash} />}
+        {tab === 'follow-ups' && <PipelineFollowUps data={data} deals={deals} tasks={tasks} onOpen={(id) => showDeal(id)} onUpdated={updated} onTaskChanged={taskChanged} flash={flash} />}
         {tab === 'reports' && <PipelineReports key={refreshKey} data={data} range={range} onRangeChange={setRange} />}
         {tab === 'setup' && me.canManage && <PipelineSetup orgId={data.orgId} flash={flash} onStagesChange={(stages: Stage[]) => setData({ ...data, stages })} />}
       </div>
 
-      {openDeal && <DealSheet key={openDeal} data={data} dealId={openDeal} startClosing={closingAs} onClose={() => showDeal(null)} onChanged={updated} onDeleted={removed} flash={flash} />}
+      {openDeal && <DealSheet key={openDeal} data={data} dealId={openDeal} startClosing={closingAs} onClose={() => showDeal(null)} onChanged={updated} onDeleted={removed} onTasksChanged={() => orgId && loadTasks(orgId)} flash={flash} />}
       {creating && (
         <NewDeal data={data} stageId={creating.stageId} onClose={() => setCreating(null)} flash={flash}
           onCreated={(deal) => { setCreating(null); updated(deal); showDeal(deal.id) }} />

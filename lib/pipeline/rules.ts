@@ -34,6 +34,7 @@ export type ActivityType = (typeof ACTIVITY_TYPES)[number]
 export const ACTIVITY_LABEL: Record<string, string> = {
   note: 'Note', call: 'Call', whatsapp: 'WhatsApp', meeting: 'Meeting', email: 'Email',
   creation: 'Created', stage_change: 'Stage', status_change: 'Status', follow_up: 'Follow-up', assignment: 'Owner', ai_summary: 'AI summary',
+  products: 'Products', quote: 'Quote', task: 'Task',
 }
 
 export const DEFAULT_STAGES = ['New lead', 'Contacted', 'Qualified', 'Proposal sent', 'Negotiation']

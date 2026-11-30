@@ -11,6 +11,8 @@ import { ACTIVITY_LABEL, ACTIVITY_TYPES, followUpPreset, LOST_REASONS, PRIORITIE
 import { api, Chip, dangerButton, Field, input, Modal, primaryButton, secondaryButton } from '../salon/ui'
 import { ContactActions, FollowUpBadge, customerLine, money, personName, pickedChip, plainChip, selectInput, shortDate, timeAgo, type Deal, type HistoryItem, type PipelineData } from './shared'
 import { SendTemplate } from './send-template'
+import { DealProducts } from './deal-products'
+import { DealTasks } from './deal-tasks'
 import { currencySymbol } from '@/lib/money'
 
 type Flash = (tone: 'success' | 'error', text: string) => void
@@ -33,7 +35,7 @@ export const FOLLOW_PRESETS = [
 
 interface Analysis { summary?: string; suggestions?: string; lead_rating?: string; closure_probability?: string; created_at?: string }
 
-export function DealSheet({ data, dealId, startClosing = null, onClose, onChanged, onDeleted, flash }: {
+export function DealSheet({ data, dealId, startClosing = null, onClose, onChanged, onDeleted, onTasksChanged, flash }: {
   data: PipelineData
   dealId: string
   /** Opened from the board's Lost drop: the reasons show at once */
@@ -41,6 +43,8 @@ export function DealSheet({ data, dealId, startClosing = null, onClose, onChange
   onClose: () => void
   onChanged: (deal: Deal) => void
   onDeleted: (id: string) => void
+  /** A task was added, ticked or removed (the Follow-ups tab and its count follow) */
+  onTasksChanged?: () => void
   flash: Flash
 }) {
   const { orgId, stages, team, currency, me } = data
@@ -76,6 +80,11 @@ export function DealSheet({ data, dealId, startClosing = null, onClose, onChange
   }, [dealId, orgId])
 
   useEffect(() => { load() }, [load])
+  // The history again (products saved, a quote made or sent, a task done)
+  const refreshHistory = useCallback(async () => {
+    const fresh = await api(`/api/pipeline/leads/${dealId}?organizationId=${orgId}`).catch(() => null)
+    if (fresh) setHistory(fresh.history || [])
+  }, [dealId, orgId])
   useEffect(() => {
     api(`/api/ai/summarize?leadId=${dealId}`).then((result) => setAnalysis(result.analyses?.[0] || null)).catch(() => {})
   }, [dealId])
@@ -285,6 +294,8 @@ export function DealSheet({ data, dealId, startClosing = null, onClose, onChange
             </section>
           )}
 
+          <DealTasks orgId={orgId} deal={deal} team={team} me={me} flash={flash} onChanged={() => { refreshHistory(); onTasksChanged?.() }} />
+
           {/* Note what happened */}
           {canWrite && (
             <section className="rounded-2xl border border-[#e3e8f2] dark:border-slate-700 p-3.5 space-y-2.5">
@@ -304,6 +315,9 @@ export function DealSheet({ data, dealId, startClosing = null, onClose, onChange
               </div>
             </section>
           )}
+
+          <DealProducts orgId={orgId} deal={deal} currency={currency} canWrite={canWrite} conversationId={conversationId} flash={flash}
+            onDealChanged={(lead) => { setDeal(lead); fillForm(lead); onChanged(lead) }} onHistoryChanged={refreshHistory} />
 
           {/* Details */}
           <section className="rounded-2xl border border-[#e3e8f2] dark:border-slate-700">
@@ -361,7 +375,7 @@ export function DealSheet({ data, dealId, startClosing = null, onClose, onChange
               <ol className="space-y-0">
                 {history.map((item) => (
                   <li key={item.id} className="relative pl-5 pb-3.5 border-l border-[#e3e8f2] dark:border-slate-700 ml-1.5 last:pb-0">
-                    <span className={`absolute -left-[5px] top-1.5 h-2.5 w-2.5 rounded-full ${['note', 'call', 'whatsapp', 'meeting', 'email'].includes(item.type) ? 'bg-[#008069]' : 'bg-[#c0c8d8] dark:bg-slate-600'}`} />
+                    <span className={`absolute -left-[5px] top-1.5 h-2.5 w-2.5 rounded-full ${['note', 'call', 'whatsapp', 'meeting', 'email', 'quote', 'task'].includes(item.type) ? 'bg-[#008069]' : 'bg-[#c0c8d8] dark:bg-slate-600'}`} />
                     <p className="text-[12.5px] text-[#6B7894]"><span className="font-semibold text-[#4a5672] dark:text-slate-300">{ACTIVITY_LABEL[item.type] || item.type}</span> · {item.by} · {timeAgo(item.created_at)}</p>
                     {item.content && <p className="text-[14.5px] text-[#0E1B3D] dark:text-slate-200 whitespace-pre-line [overflow-wrap:anywhere]">{item.content}</p>}
                   </li>
