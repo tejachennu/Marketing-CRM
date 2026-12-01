@@ -20,7 +20,19 @@ import 'format.dart';
 /// Sample data that answers like the real server, so every screen can be tried and shown
 /// without an account. Changes made in the demo stay until the app is closed.
 class DemoBackend implements Backend {
-  DemoBackend({this.offline = false, this.billing = 'trial', this.staff = false, this.whatsapp = true, this.appointments = true}) {
+  DemoBackend({
+    this.offline = false,
+    this.billing = 'trial',
+    this.staff = false,
+    this.whatsapp = true,
+    this.appointments = true,
+    this.viewer = false,
+    String connector = 'salon',
+    bool pipeline = true,
+  }) {
+    // The business app in use ('salon' Front Desk or 'ecommerce') and the Sales Pipeline add-on
+    _connectorOn = connector;
+    _pipelineOn = pipeline;
     _seed();
     _seedMore();
     // Settings take any value (a saved switch, a cleared field), as the server's row does
@@ -48,6 +60,9 @@ class DemoBackend implements Backend {
 
   /// Signed in as staff (cannot pay) instead of the owner.
   final bool staff;
+
+  /// Signed in as a viewer: looks only, every change refused (as the server's read-only check).
+  final bool viewer;
 
   /// The business's WhatsApp number is connected (false: chats, campaigns, templates and the booking flow lock).
   final bool whatsapp;
@@ -741,7 +756,7 @@ class DemoBackend implements Backend {
         return {
           'user': {'id': 'u1', 'name': 'Teja', 'email': 'owner@glowsalon.in', 'role': 'Admin'},
           'organization': {'id': 'org-demo', 'name': 'Glow Salon', 'currency': _currency},
-          'can': {'write': true, 'manage': !staff, 'campaigns': !staff, 'seeAll': !staff, 'seeAllChats': !staff, 'seeAllLeads': !staff, 'assign': !staff, 'billing': !staff, 'settings': !staff, 'team': !staff, 'teamManage': !staff},
+          'can': {'write': !viewer, 'manage': !staff, 'campaigns': !staff, 'seeAll': !staff, 'seeAllChats': !staff, 'seeAllLeads': !staff, 'assign': !staff, 'billing': !staff, 'settings': !staff, 'team': !staff, 'teamManage': !staff},
           'connectors': {'frontDesk': _connectorOn == 'salon', 'ecommerce': _connectorOn == 'ecommerce', 'pipeline': _pipelineOn},
           'frontDesk': {'appointments': (_setup['settings'] as Map)['takes_appointments'] != false},
           'instagram': {'connected': true, 'username': 'glowstore', 'replyHours': 24},
@@ -913,6 +928,10 @@ class DemoBackend implements Backend {
   Future<Map<String, dynamic>> send(String method, String path, Map<String, dynamic> body, {Duration? timeout}) async {
     await _wait();
     _refuseWhenPaused(method, path);
+    // A viewer changes nothing (as the server's read-only check); signing in and the phone's own set-up still work
+    if (viewer && !path.startsWith('/api/auth') && !path.startsWith('/api/mobile')) {
+      throw ApiException(403, 'Your account is read-only. Ask an admin or manager to enable editing.');
+    }
     // Paying in the demo opens the workspace again
     if (path.startsWith('/api/billing/subscribe')) billing = 'paid';
     if (path == '/api/settings/currency') {
