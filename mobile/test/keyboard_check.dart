@@ -62,8 +62,9 @@ void keyboardChecks(List<String> screens, {DemoBackend Function()? backend, int 
             final rect = tester.getRect(box);
             final visibleBottom = size.height - keyboardHeight;
             final needed = rect.top + math.min(rect.height, 40);
-            if (needed > visibleBottom + 1 || rect.bottom < 0)
+            if (needed > visibleBottom + 1 || rect.bottom < 0) {
               problems.add('"$label" is behind the keyboard (top ${rect.top.round()}, keyboard from ${visibleBottom.round()})');
+            }
           }
           // The form's bottom bar (Save, Bill, Next) rides above the keyboard; the app's tab bar may hide
           for (final scaffold in find.byType(Scaffold).evaluate()) {
