@@ -3,6 +3,8 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../config.dart';
+
 import '../../ui/theme.dart';
 
 /// WhatsApp-style pieces of a chat: day chips between days, bubbles grouped by sender, *bold* / _italic_ /
@@ -141,7 +143,11 @@ class _WaTextState extends State<WaText> {
         spans.add(TextSpan(text: part.substring(1, part.length - 1), style: const TextStyle(decoration: TextDecoration.lineThrough)));
       } else {
         final url = part.replaceAll(RegExp(r'[.,)!?]+$'), '');
-        final tap = TapGestureRecognizer()..onTap = () => launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication);
+        final tap = TapGestureRecognizer()..onTap = () {
+          // Only web links from a message are opened (never intent:, file: or other app links)
+          final link = url.startsWith('www.') ? 'https://$url' : url;
+          if (AppConfig.openableLink(link)) launchUrl(Uri.parse(link), mode: LaunchMode.externalApplication).catchError((_) => false);
+        };
         _taps.add(tap);
         spans.add(TextSpan(text: url, style: const TextStyle(color: Color(0xFF027EB5), decoration: TextDecoration.underline), recognizer: tap));
         if (url.length < part.length) spans.add(TextSpan(text: part.substring(url.length)));

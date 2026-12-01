@@ -127,6 +127,26 @@ Email: `HOSTINGER_SMTP_*`, `SENDGRID_*`. Other: `NEXT_PUBLIC_APP_URL`, `CRON_SEC
 
 ## What has been built (recent history, newest first)
 
+- **App security hardening** (owner, 1 Dec 2026: "audit the whole mobile application ... security wise also improve").
+  - The sign-in (Supabase session) is kept in the phone's locked store (Android Keystore / iOS Keychain,
+    `flutter_secure_storage`) instead of plain SharedPreferences: `mobile/lib/data/secure_store.dart`
+    `SecureSessionStorage` (an older app's session is moved over once, nobody is signed out by the update).
+  - Everything the app keeps on the phone (Hive: cache, outbox, ids) is AES-256 encrypted with a random key kept in
+    the locked store (`localDataKey`); old plain data is moved into encrypted boxes once (`LocalStore.open(key:,
+    migrated:, markMigrated:)`, `localDataMigrated`). Demo / web builds stay plain; if the locked store fails the app
+    still opens (plain). Sign-out compacts the files so removed data is gone from disk. Test `test/local_store_secure_test.dart`.
+  - Android: no cloud backup / phone-to-phone copy of app data (`allowBackup=false`, `res/xml/data_extraction_rules.xml`),
+    https only and only system certificates (`res/xml/network_security_config.xml`; debug builds may use http for a
+    local server via `src/debug/res/xml/`).
+  - In the app: `AppConfig.safeAddress` (release builds send the sign-in token only to https; a non-https sign-in
+    address from `/api/mobile/config` or the saved copy is ignored) and `AppConfig.openableLink` (links in customer
+    messages and store / website links open only for https, http, tel, mailto, sms, whatsapp; never intent:, file:,
+    content:, javascript:).
+  - CI APK build uses `--obfuscate --split-debug-info=build/symbols`.
+  - **Still for the owner**: add the release signing secrets in GitHub (without them the APK is signed with the debug
+    key); run Super Admin → Setup → Database security once on production; certificate pinning was not added (Vercel
+    renews certificates often, a wrong pin would lock everyone out).
+
 - **Not set up yet → demo videos and free setup help** (owner, 1 Dec 2026: "for unsetup user show the demo videos and the
   contact us for the setup"). App: `AppState.needsSetupHelp` (WhatsApp not connected, or Front Desk with no services / only
   the starter samples) and `mobile/lib/ui/setup_help.dart` `SetupHelpCard` (a swipe row of the explainer videos with a tick

@@ -7,6 +7,7 @@ import '../../ui/setup_help.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 
+import '../../config.dart';
 import '../../data/app_state.dart';
 import '../../data/format.dart' show appCurrency, formatWhen, showPhone;
 import '../../ui/theme.dart';
@@ -349,7 +350,7 @@ Future<void> showMessage(BuildContext context, String title, String message) => 
 );
 
 Future<void> openLink(BuildContext context, String url) async {
-  final ok = await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication).catchError((_) => false);
+  final ok = AppConfig.openableLink(url) && await launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication).catchError((_) => false);
   if (!ok && context.mounted) toast(context, 'Could not open $url');
 }
 

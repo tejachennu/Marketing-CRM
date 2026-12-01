@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -9,6 +10,7 @@ import 'data/backend.dart';
 import 'data/demo_backend.dart';
 import 'data/format.dart';
 import 'data/local_store.dart';
+import 'data/secure_store.dart';
 import 'screens/campaigns/audience.dart';
 import 'screens/campaigns/campaign_screen.dart';
 import 'screens/campaigns/campaigns_screen.dart';
@@ -71,6 +73,18 @@ import 'screens/front_desk/website_settings_screen.dart';
 import 'screens/front_desk/members_screen.dart';
 import 'screens/ai/ai_tools.dart';
 
+/// The app's data on the phone, encrypted with a key from the phone's locked store. If the locked store cannot be
+/// reached (a rare phone fault) the app still opens, unencrypted, and moves to encrypted storage on a later start.
+Future<void> _openStore(LocalStore store) async {
+  if (AppConfig.demo || kIsWeb) return store.open();
+  List<int>? key;
+  try {
+    key = await localDataKey();
+  } catch (_) {}
+  if (key == null) return store.open();
+  await store.open(key: key, migrated: localDataMigrated, markMigrated: markLocalDataMigrated);
+}
+
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   final preview = AppConfig.demo ? Uri.base.queryParameters : const <String, String>{};
@@ -80,7 +94,7 @@ Future<void> main() async {
   if (preview['screen'] == 'splash') return;
   final shown = Future<void>.delayed(Duration(milliseconds: splash ? 1300 : 0));
   final store = LocalStore();
-  await store.open();
+  await _openStore(store);
 
   final Backend backend;
   if (AppConfig.demo) {
@@ -91,7 +105,12 @@ Future<void> main() async {
       runApp(const _NeedsInternetApp());
       return;
     }
-    await Supabase.initialize(url: config.url, publishableKey: config.key);
+    // The sign-in lives in the phone's locked store (secure_store.dart), not in plain app files
+    await Supabase.initialize(
+      url: config.url,
+      publishableKey: config.key,
+      authOptions: kIsWeb ? const FlutterAuthClientOptions() : FlutterAuthClientOptions(localStorage: SecureSessionStorage(supabaseUrl: config.url)),
+    );
     backend = HttpBackend(Supabase.instance.client);
   }
   final app = AppState(backend: backend, store: store);

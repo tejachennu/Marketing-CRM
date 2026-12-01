@@ -63,7 +63,7 @@ jobs:
 
       # No keys are built in: the app reads the public sign-in settings from /api/mobile/config
       - name: Build the app
-        run: flutter build apk --release --build-number=${{ github.run_number }} --dart-define=API_BASE=https://wamacrm.magnetora.in
+        run: flutter build apk --release --build-number=${{ github.run_number }} --dart-define=API_BASE=https://wamacrm.magnetora.in --obfuscate --split-debug-info=build/symbols
 
       - name: Publish the download link
         env:

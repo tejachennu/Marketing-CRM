@@ -122,6 +122,8 @@ class HttpBackend implements Backend {
   }
 
   Future<Map<String, dynamic>> _read(Future<http.Response> Function(Map<String, String> headers) request, Duration timeout, {bool renewed = false}) async {
+    // The sign-in token only ever goes over https (config.dart safeAddress)
+    if (!AppConfig.safeAddress(AppConfig.apiBase)) throw ApiException(400, 'This app was built with an unsafe server address.');
     final headers = await _headers();
     final http.Response res;
     try {
