@@ -560,8 +560,9 @@ class _OrdersTabState extends State<OrdersTab> with AutomaticKeepAliveClientMixi
             children: [
               tile(
                 'Revenue received',
-                summary == null ? '—' : formatMoney(revenue.isEmpty ? 0 : revenue.first['amount'], revenue.isEmpty ? currency : revenue.first['currency']),
-                revenue.length > 1 ? 'Also ${revenue.skip(1).map((r) => formatMoney(r['amount'], r['currency'])).join(', ')}' : 'Paid orders, not canceled',
+                // Every order in the business's one currency (old orders carry the old "USD" default): one total, as the web
+                summary == null ? '—' : formatMoney(revenue.fold<num>(0, (sum, r) => sum + (num.tryParse('${r['amount'] ?? 0}') ?? 0)), currency),
+                'Paid orders, not canceled',
                 Icons.account_balance_wallet_outlined,
               ),
               const SizedBox(width: 8),
@@ -787,7 +788,7 @@ class _OrderScreenState extends State<OrderScreen> {
         context,
         title: 'Cancel order #$number?',
         message: _order['payment_status'] == 'paid'
-            ? 'This order is already paid. Canceling it here does not return the money: refund $total through your payment provider afterwards.'
+            ? 'This order is already paid. Canceling it does not return the money: after canceling, tap Refund below to send $total back. If a courier is booked, cancel the booking too.'
             : hasPaymentRequest(_order)
             ? 'The payment request in the customer\'s chat is withdrawn too, so they can no longer pay for it. A canceled order cannot be reopened.'
             : 'A canceled order cannot be reopened.',

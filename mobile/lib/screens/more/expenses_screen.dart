@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 
 import '../../data/app_state.dart';
+import '../../data/backend.dart' show SlowServerException;
 import '../../data/expenses_logic.dart';
 import '../../data/format.dart';
 import '../../ui/theme.dart';
@@ -720,6 +721,9 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
       // A kind typed here is kept on this phone too, so it is in the list next time (also offline)
       if (mounted) unawaited(rememberExpenseKind(AppScope.read(context), _category));
       if (mounted) Navigator.pop(context, e == null ? 'Expense added' : 'Expense saved');
+    } on SlowServerException {
+      // No answer in time, but it may have been saved: back to the list (fetched again) instead of a second Save
+      if (mounted) Navigator.pop(context, 'Taking longer than usual. Check the list before adding it again.');
     } catch (e) {
       if (mounted) setState(() => _error = plain(e));
     } finally {

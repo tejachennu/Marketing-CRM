@@ -660,7 +660,7 @@ Future<void> _editService(BuildContext context, Map<String, dynamic>? service, L
                         controller: price,
                         keyboardType: const TextInputType.numberWithOptions(decimal: true),
                         onChanged: (_) => set(() {}),
-                        decoration: InputDecoration(labelText: 'Price (₹)', errorText: priceErr, errorMaxLines: 2),
+                        decoration: InputDecoration(labelText: 'Price (${currencySymbol()})', errorText: priceErr, errorMaxLines: 2),
                       ),
                     ),
                     if (timed) ...[

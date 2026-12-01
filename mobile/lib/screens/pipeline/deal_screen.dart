@@ -240,7 +240,7 @@ class _DealScreenState extends State<DealScreen> {
                   DropdownButtonFormField<String>(
                     initialValue: owner,
                     decoration: const InputDecoration(labelText: 'For'),
-                    items: [for (final m in boot.team) DropdownMenuItem(value: '${m['id']}', child: Text(m['id'] == boot.me ? 'Me' : '${m['full_name'] ?? m['email']}'))],
+                    items: [for (final m in boot.takersWith(owner)) DropdownMenuItem(value: '${m['id']}', child: Text(m['id'] == boot.me ? 'Me' : '${m['full_name'] ?? m['email']}'))],
                     onChanged: (v) => setSheet(() => owner = v),
                   ),
                 ],
@@ -354,6 +354,19 @@ class _DealScreenState extends State<DealScreen> {
         child: ListView(
           padding: const EdgeInsets.only(bottom: 32),
           children: [
+            // The deal could not be fetched (no internet, or it was given to someone else): say so, never spin for ever
+            if (_error.isNotEmpty && !_loaded)
+              Container(
+                margin: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+                padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
+                decoration: BoxDecoration(color: Brand.redSoft, borderRadius: BorderRadius.circular(12)),
+                child: Row(
+                  children: [
+                    const Expanded(child: Text('Could not load this deal. What you see may be old.', style: TextStyle(color: Brand.red))),
+                    TextButton(onPressed: _load, child: const Text('Try again')),
+                  ],
+                ),
+              ),
             // The customer, the deal, its value; talk to them
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 4, 16, 12),
@@ -459,8 +472,10 @@ class _DealScreenState extends State<DealScreen> {
               'Tasks${openTasks.isEmpty ? '' : ' · ${openTasks.length}'}',
               trailing: boot.canWrite ? TextButton.icon(onPressed: () => _addTask(boot), icon: const Icon(Icons.add, size: 18), label: const Text('Add')) : null,
             ),
-            if (!_loaded)
+            if (!_loaded && _error.isEmpty)
               const Padding(padding: EdgeInsets.all(16), child: LinearProgressIndicator())
+            else if (!_loaded)
+              const SizedBox.shrink()
             else if (_tasks.isEmpty)
               const Padding(padding: EdgeInsets.fromLTRB(16, 0, 16, 4), child: Text('No tasks. Add one to get a reminder when it is time.', style: TextStyle(color: Brand.muted)))
             else
@@ -468,7 +483,8 @@ class _DealScreenState extends State<DealScreen> {
                 ListTile(
                   leading: IconButton(
                     tooltip: t['done_at'] == null ? 'Mark done' : 'Not done yet',
-                    onPressed: boot.canWrite ? () => _tick(t) : null,
+                    // Only a manager, the person it is for, or whoever made it (as the server)
+                    onPressed: boot.canWrite && (boot.canAssign || '${t['assigned_to']}' == boot.me || '${t['created_by']}' == boot.me) ? () => _tick(t) : null,
                     icon: Icon(t['done_at'] == null ? Icons.radio_button_unchecked : Icons.check_circle, color: Brand.blue),
                   ),
                   title: Text('${t['title']}', style: TextStyle(decoration: t['done_at'] != null ? TextDecoration.lineThrough : null, color: t['done_at'] != null ? Brand.faint : Brand.text)),
@@ -522,7 +538,7 @@ class _DealScreenState extends State<DealScreen> {
                   dense: true,
                   leading: const Icon(Icons.description_outlined),
                   title: Text('${q['number']} · ${dealMoney(q['total'])}'),
-                  subtitle: Text(q['status'] == 'accepted' ? 'Accepted' : q['status'] == 'declined' ? 'Declined' : q['viewed_at'] != null ? 'Opened by the customer' : 'Waiting for answer'),
+                  subtitle: Text(quoteState(q, DateTime.now())),
                 ),
             ],
 

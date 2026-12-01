@@ -3,7 +3,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../data/app_state.dart';
 import '../../data/pipeline_logic.dart';
-import '../../data/team_logic.dart' show firstName, shareEvenly;
+import '../../data/team_logic.dart' show canTakeWork, firstName, shareEvenly;
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../chats/chat_screen.dart';
@@ -36,10 +36,18 @@ class PipelineBoot {
   String stageName(Object? id) => '${stages.firstWhere((s) => s['id'] == id, orElse: () => const {'name': '—'})['name']}';
   int stageIndex(Object? id) => stages.indexWhere((s) => s['id'] == id);
 
-  /// Teammates who can take deals (viewers left out), you first.
+  /// Teammates who can take deals, you first: never a viewer or an agent set to "only look" (the server refuses them,
+  /// and a task given to them could never be ticked).
   List<Map<String, dynamic>> get takers {
-    final list = team.where((m) => '${m['role'] ?? ''}'.toLowerCase() != 'viewer').toList();
+    final list = team.where(canTakeWork).toList();
     list.sort((a, b) => a['id'] == me ? -1 : b['id'] == me ? 1 : 0);
+    return list;
+  }
+
+  /// [takers], plus whoever [keep] is (a picker must always hold its current choice).
+  List<Map<String, dynamic>> takersWith(Object? keep) {
+    final list = takers;
+    if (keep != null && !list.any((m) => m['id'] == keep)) list.addAll(team.where((m) => m['id'] == keep));
     return list;
   }
 }

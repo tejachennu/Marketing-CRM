@@ -142,7 +142,7 @@ List<TicketFact> ticketFacts(Map? customer, DateTime now) {
         kind: 'booking',
         label: 'Next booking',
         title: ticketWhen('${booking['startsAt']}', now),
-        line: [if (services.isNotEmpty) services.join(', '), if ('${booking['status']}' == 'request') 'Waiting for your OK'].join(' · '),
+        line: [if (services.isNotEmpty) services.join(', '), if ('${booking['status']}' == 'requested') 'Waiting for your OK'].join(' · '),
         id: '${booking['id']}',
       ),
     );

@@ -33,10 +33,6 @@ class _WebsiteScreenState extends State<WebsiteScreen> {
   String? _uploading;
   final Map<String, TextEditingController> _text = {};
   Map<String, dynamic>? _pay;
-  final _keyId = TextEditingController();
-  final _keySecret = TextEditingController();
-  final _webhookSecret = TextEditingController();
-  bool _payBusy = false;
 
   Map<String, dynamic>? _suggested;
   bool _prefilled = false;
@@ -101,9 +97,6 @@ class _WebsiteScreenState extends State<WebsiteScreen> {
 
   @override
   void dispose() {
-    _keyId.dispose();
-    _keySecret.dispose();
-    _webhookSecret.dispose();
     for (final c in _text.values) {
       c.dispose();
     }
@@ -121,7 +114,6 @@ class _WebsiteScreenState extends State<WebsiteScreen> {
       if (!mounted) return;
       setState(() {
         _pay = pay['error'] == null ? pay : null;
-        _keyId.text = '${pay['keyId'] ?? ''}';
         _s = Map<String, dynamic>.from(data['settings'] as Map);
         _s!['banners'] = [for (final b in (_s!['banners'] as List? ?? const [])) Map<String, dynamic>.from(b as Map)];
         _link = data['link'] as String?;
@@ -143,59 +135,8 @@ class _WebsiteScreenState extends State<WebsiteScreen> {
       if (!mounted) return;
       setState(() {
         _pay = pay['error'] == null ? pay : null;
-        _keyId.text = '${pay['keyId'] ?? ''}';
       });
     } catch (_) {}
-  }
-
-  Future<void> _connect() async {
-    setState(() => _payBusy = true);
-    try {
-      final data = await AppScope.read(context).ask('/api/commerce/storefront/payments', {
-        'keyId': _keyId.text.trim(),
-        'keySecret': _keySecret.text.trim(),
-        if (_webhookSecret.text.trim().isNotEmpty) 'webhookSecret': _webhookSecret.text.trim(),
-      }, method: 'PUT');
-      if (!mounted) return;
-      setState(() {
-        _pay = data;
-        _keySecret.clear();
-        _webhookSecret.clear();
-        if (_s!['payment'] == 'later' || _s!['payment'] == null) _s!['payment'] = 'both';
-      });
-      toast(context, 'Razorpay connected${data['live'] == true ? '' : ' in test mode (no real money)'}. Save the website to use it.');
-    } catch (e) {
-      if (mounted) toast(context, plain(e));
-    } finally {
-      if (mounted) setState(() => _payBusy = false);
-    }
-  }
-
-  Future<void> _disconnect() async {
-    final app = AppScope.read(context);
-    final ok = await confirmAction(
-      context,
-      title: 'Disconnect Razorpay?',
-      message: 'Customers cannot pay online with Razorpay until you connect it again, and you will need your Key Secret again.',
-      yes: 'Disconnect',
-      destructive: true,
-    );
-    if (!ok || !mounted) return;
-    setState(() => _payBusy = true);
-    try {
-      final data = await app.backend.send('DELETE', '/api/commerce/storefront/payments?organizationId=${app.orgId}', const {});
-      if (!mounted) return;
-      setState(() {
-        _pay = data;
-        _keyId.clear();
-        _s!['payment'] = 'later';
-      });
-      toast(context, 'Razorpay disconnected. Customers pay on delivery or pick up.');
-    } catch (e) {
-      if (mounted) toast(context, plain(e));
-    } finally {
-      if (mounted) setState(() => _payBusy = false);
-    }
   }
 
   Future<String?> _pickPicture(String key) async {
@@ -648,58 +589,44 @@ class _WebsiteScreenState extends State<WebsiteScreen> {
           ]),
           if (manage)
             _section(
-              'Online payment (Razorpay)',
-              subtitle: 'Customers pay by UPI, card or net banking on your website. The money goes straight to your own Razorpay account; Razorpay charges its fee (about 2%).',
+              'Online payment',
+              subtitle: 'Customers pay by UPI, card or net banking on your website. The money goes straight to your own Razorpay or Stripe account.',
               [
-                if (_pay?['connected'] == true)
-                  Row(
-                    children: [
-                      Expanded(
-                        child: Text('Connected · ${_pay!['keyId']}${_pay!['live'] == true ? '' : ' (test mode: no real money)'}', style: const TextStyle(fontWeight: FontWeight.w600)),
-                      ),
-                      TextButton(onPressed: _payBusy ? null : _disconnect, child: const Text('Disconnect')),
-                    ],
-                  )
-                else
-                  const Text('In Razorpay, open Account & Settings → API Keys → Generate key. Paste both here.', style: TextStyle(color: Brand.muted, fontSize: 13)),
-                gap(),
-                TextField(
-                  controller: _keyId,
-                  decoration: const InputDecoration(labelText: 'Key ID', hintText: 'rzp_live_…'),
-                ),
-                gap(),
-                TextField(
-                  controller: _keySecret,
-                  obscureText: true,
-                  decoration: InputDecoration(labelText: _pay?['connected'] == true ? 'Key Secret (leave empty to keep)' : 'Key Secret'),
-                ),
-                gap(),
-                TextField(
-                  controller: _webhookSecret,
-                  obscureText: true,
-                  decoration: InputDecoration(
-                    labelText: 'Webhook secret (recommended)',
-                    helperText: _pay?['webhookUrl'] != null ? 'In Razorpay → Webhooks, add ${_pay!['webhookUrl']} with payment.captured and order.paid, and the same secret.' : null,
-                    helperMaxLines: 4,
-                  ),
-                ),
-                gap(),
-                FilledButton(onPressed: _payBusy ? null : _connect, child: Text(_pay?['connected'] == true ? 'Save keys' : 'Connect Razorpay')),
-                TextButton.icon(
-                  onPressed: () async {
-                    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const OnlinePaymentsScreen()));
-                    // Only the payment accounts can change there: unsaved website edits stay
-                    _loadPay();
+                Builder(
+                  builder: (context) {
+                    final names = [for (final g in (_pay?['gateways'] as List? ?? const [])) g == 'stripe' ? 'Stripe' : 'Razorpay'];
+                    final admin = AppScope.of(context).can('settings');
+                    return Row(
+                      children: [
+                        Icon(names.isEmpty ? Icons.credit_card_off_outlined : Icons.check_circle, size: 20, color: names.isEmpty ? Brand.muted : Brand.blue),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            names.isEmpty ? (admin ? 'Not connected yet' : 'Not connected yet · the owner or an admin connects it') : 'Connected: ${names.join(' and ')}',
+                            style: const TextStyle(fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                        // Payment accounts are the owner's or an admin's to change (the server refuses managers)
+                        if (admin)
+                          TextButton(
+                            onPressed: () async {
+                              await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const OnlinePaymentsScreen()));
+                              // Only the payment accounts can change there: unsaved website edits stay
+                              _loadPay();
+                            },
+                            child: Text(names.isEmpty ? 'Connect' : 'Change'),
+                          ),
+                      ],
+                    );
                   },
-                  icon: const Icon(Icons.credit_card),
-                  label: const Text('Stripe too, and which one customers pay with'),
                 ),
                 const SizedBox(height: 14),
                 const Text('Payment options on your website', style: TextStyle(fontWeight: FontWeight.w600)),
                 const Text('Customers see only the ones switched on. Keep at least one on.', style: TextStyle(color: Brand.muted, fontSize: 13)),
                 Builder(
                   builder: (context) {
-                    final connected = _pay?['connected'] == true;
+                    // Razorpay or Stripe (as the server's own check)
+                    final connected = (_pay?['gateways'] as List? ?? const []).isNotEmpty;
                     final cod = (s['payment'] ?? 'later') != 'online';
                     final now = connected && (s['payment'] ?? 'later') != 'later';
                     void pick(bool nextCod, bool nextNow) {
@@ -721,7 +648,7 @@ class _WebsiteScreenState extends State<WebsiteScreen> {
                           value: now,
                           onChanged: connected ? (v) => pick(cod, v) : null,
                           title: const Text('Pay now'),
-                          subtitle: Text(connected ? 'UPI, card or net banking with Razorpay' : 'Connect Razorpay above first'),
+                          subtitle: Text(connected ? 'UPI, card or net banking' : 'Connect a payment account above first'),
                         ),
                       ],
                     );

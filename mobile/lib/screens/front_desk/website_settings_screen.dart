@@ -114,6 +114,7 @@ class _WebsiteSettingsScreenState extends State<WebsiteSettingsScreen> {
       final data = await AppScope.read(context).uploadFile(bytes, file.name);
       final url = '${data['url'] ?? ''}';
       if (!url.startsWith('https://')) throw Exception('The photo could not be uploaded. Try a smaller JPG or PNG.');
+      if (!mounted) return;
       if (target == 'cover') {
         _set('cover', url);
       } else {

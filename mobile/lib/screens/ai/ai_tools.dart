@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
@@ -111,6 +113,7 @@ class _AnswerGapScreen extends StatefulWidget {
 class _AnswerGapScreenState extends State<_AnswerGapScreen> {
   late final _title = TextEditingController(text: '${widget.gap['question']}');
   final _content = TextEditingController();
+  bool _answerSaved = false;
   bool _drafting = false, _saving = false;
   String _error = '';
 
@@ -149,7 +152,13 @@ class _AnswerGapScreenState extends State<_AnswerGapScreen> {
     setState(() => _saving = true);
     final app = AppScope.read(context);
     try {
-      await app.ask('/api/knowledge', {'type': 'manual', 'title': title, 'content': content});
+      // Saved once: if marking the question answered fails, Save again does not make a second answer
+      if (!_answerSaved) {
+        await app.ask('/api/knowledge', {'type': 'manual', 'title': title, 'content': content});
+        _answerSaved = true;
+        // The Knowledge base list and its count show the new answer at once
+        unawaited(app.load('knowledge', '/api/knowledge', force: true));
+      }
       await app.ask('/api/knowledge/gaps', {'id': widget.gap['id'], 'action': 'answered'});
       if (mounted) {
         toast(context, 'Saved. The AI answers this from now on.');

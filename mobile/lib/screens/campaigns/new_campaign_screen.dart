@@ -302,6 +302,8 @@ class _NewCampaignScreenState extends State<NewCampaignScreen> {
     final cannotSend = approved.length - templates.length;
     final parts = _parts;
     final list = _recipients(app);
+    final waitingForAll = !_fromSheet && app.cached('contacts:all') == null && app.isLoading('contacts:all');
+    final onlyPhoneCopy = !_fromSheet && app.cached('contacts:all') == null && !waitingForAll;
     final first = list.recipients.isEmpty ? null : list.recipients.first;
     final problem = _problem(app, list);
     final eveningPassed = istNow().hour >= 18;
@@ -565,8 +567,9 @@ class _NewCampaignScreenState extends State<NewCampaignScreen> {
               color: Colors.white,
               border: Border(top: BorderSide(color: Brand.line)),
             ),
+            // "Everyone" means every contact: not until the full list has come (the phone keeps only the newest 500)
             child: FilledButton.icon(
-              onPressed: _saving
+              onPressed: _saving || waitingForAll
                   ? null
                   : () {
                       setState(() => _tried = true);
@@ -574,7 +577,11 @@ class _NewCampaignScreenState extends State<NewCampaignScreen> {
                       _create(app, parts!, list);
                     },
               icon: Icon(_when == 0 ? Icons.send : Icons.schedule_send),
-              label: Text(_when == 0 ? 'Send to ${list.recipients.length}' : 'Schedule for ${list.recipients.length}'),
+              label: Text(
+                waitingForAll
+                    ? 'Loading all your contacts…'
+                    : '${_when == 0 ? 'Send to' : 'Schedule for'} ${list.recipients.length}${onlyPhoneCopy ? ' (contacts on this phone)' : ''}',
+              ),
             ),
           ),
         )),
@@ -734,13 +741,15 @@ class _ChoosePeopleScreenState extends State<ChoosePeopleScreen> {
     try {
       final data = await app.backend.get('/api/campaigns/participants', {'organizationId': app.orgId, 'campaignIds': missing.join(',')});
       final by = data['participantsByCampaign'] as Map? ?? const {};
+      if (!mounted) return;
       setState(() {
         for (final id in missing) {
           _participants[id] = [for (final p in (by[id] as List? ?? const [])) '$p'];
         }
       });
     } catch (e) {
-      if (mounted) toast(context, 'Could not check who got those campaigns. ${'$e'.replaceFirst('Exception: ', '')}');
+      if (!mounted) return;
+      toast(context, 'Could not check who got those campaigns. ${'$e'.replaceFirst('Exception: ', '')}');
       setState(() => _filter = _filter.copyWith(campaignIds: {}));
     } finally {
       if (mounted) setState(() => _loadingParticipants = false);

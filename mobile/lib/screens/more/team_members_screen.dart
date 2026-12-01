@@ -112,7 +112,13 @@ class _TeamMembersScreenState extends State<TeamMembersScreen> {
     );
     if (person == null || !mounted) return;
     setState(() => _team = [...?_team, person]);
-    toast(context, '${personName(person)} is added. They get an email to set a password.');
+    // The email may not have gone (the business's mail is not set up): say so, they can send it again from their page
+    toast(
+      context,
+      person['_inviteSent'] == false
+          ? '${personName(person)} is added, but the email did not go. Open them and tap Send the invite again.'
+          : '${personName(person)} is added. They get an email to set a password.',
+    );
     _load();
   }
 
@@ -150,6 +156,13 @@ class _TeamMembersScreenState extends State<TeamMembersScreen> {
     );
     if (result == null || !mounted) return;
     final next = {...?_share, kind: {'on': result.on, 'members': result.members}};
+    // The other list may still name someone removed or now set to "only look" (the server refuses the whole save):
+    // only people who can take work stay in both
+    final able = {for (final p in _team ?? const <Map<String, dynamic>>[]) if (canTakeWork(p)) '${p['id']}'};
+    for (final k in ['chats', 'leads']) {
+      final share = readShare(next[k]);
+      next[k] = {'on': share.on, 'members': [for (final m in share.members) if (able.contains(m)) m]};
+    }
     final app = AppScope.read(context);
     try {
       final data = await app.ask('/api/team/auto-assign', {'chats': next['chats'] ?? {'on': false, 'members': []}, 'leads': next['leads'] ?? {'on': false, 'members': []}}, method: 'PUT');
@@ -520,7 +533,7 @@ class _AddPersonSheetState extends State<_AddPersonSheet> {
       final data = await AppScope.read(context).ask('/api/teammates', {'fullName': name, 'email': email, 'role': _role});
       if (!mounted) return;
       final person = Map<String, dynamic>.from(data['teammate'] as Map? ?? {'id': email, 'full_name': name, 'email': email, 'role': _role});
-      Navigator.pop(context, {...person, 'invite_pending': true});
+      Navigator.pop(context, {...person, 'invite_pending': true, '_inviteSent': data['inviteSent'] != false});
     } catch (e) {
       if (mounted) setState(() => _error = '$e');
     } finally {

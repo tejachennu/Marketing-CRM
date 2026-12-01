@@ -60,7 +60,8 @@ class _BookingTryScreenState extends State<BookingTryScreen> {
   bool _done = false;
 
   late FrontDesk _desk;
-  List<Map<String, dynamic>> get _services => _desk.services.where((s) => s['active'] != false).toList();
+  // What a customer can book on WhatsApp: billing-only items are left out, as in the real flow
+  List<Map<String, dynamic>> get _services => _desk.bookServices;
   String get _names => _picked.map((s) => s['name']).join(', ');
   String _words(Map<String, dynamic> s) => stepWords(s, name: 'Priya', business: _desk.businessName, service: _names);
 

@@ -290,14 +290,19 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
           _DateBar(
             title: _day == today ? 'Today' : (_day == addDay(today, 1) ? 'Tomorrow' : (_day == addDay(today, -1) ? 'Yesterday' : dayTitle(_day))),
             subtitle: [today, addDay(today, 1), addDay(today, -1)].contains(_day) ? dayTitle(_day) : null,
-            onPrevious: () {
-              setState(() => _day = addDay(_day, -1));
-              _load(_dayKey, {'day': _day});
-            },
-            onNext: () {
-              setState(() => _day = addDay(_day, 1));
-              _load(_dayKey, {'day': _day});
-            },
+            // As far as the server keeps marks: a year back, and [maxDaysAhead] days ahead (a mark beyond is refused)
+            onPrevious: _day.compareTo(addDay(today, -365)) <= 0
+                ? null
+                : () {
+                    setState(() => _day = addDay(_day, -1));
+                    _load(_dayKey, {'day': _day});
+                  },
+            onNext: _day.compareTo(addDay(today, maxDaysAhead)) >= 0
+                ? null
+                : () {
+                    setState(() => _day = addDay(_day, 1));
+                    _load(_dayKey, {'day': _day});
+                  },
             onPick: () async {
               final now = istNow();
               final picked = await showDatePicker(
@@ -918,7 +923,8 @@ class _DateBar extends StatelessWidget {
   const _DateBar({required this.title, this.subtitle, required this.onPrevious, required this.onNext, this.onPick});
   final String title;
   final String? subtitle;
-  final VoidCallback onPrevious, onNext;
+  // Null: the arrow is off (at the first or last day that can be marked)
+  final VoidCallback? onPrevious, onNext;
   final VoidCallback? onPick;
 
   @override

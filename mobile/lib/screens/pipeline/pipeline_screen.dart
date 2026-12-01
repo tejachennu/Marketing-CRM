@@ -144,19 +144,25 @@ class _PipelineScreenState extends State<PipelineScreen> {
     }
   }
 
-  /// Send deals to people: {person id (or '' for nobody) → deal ids}, 200 at a time. Returns (deals moved, chats moved).
-  Future<(int, int)> _assign(Map<String, List<String>> plan, bool withChat) async {
+  /// Send deals to people: {person id (or '' for nobody) → deal ids}, 200 at a time. Returns (deals moved, chats moved,
+  /// what was refused). One person refused (say, set to "only look" meanwhile) never stops the others' deals.
+  Future<(int, int, String?)> _assign(Map<String, List<String>> plan, bool withChat) async {
     final app = AppScope.read(context);
     var moved = 0, chats = 0;
+    String? refused;
     for (final entry in plan.entries) {
       for (var i = 0; i < entry.value.length; i += 200) {
         final ids = entry.value.sublist(i, (i + 200).clamp(0, entry.value.length));
-        final data = await app.ask('/api/pipeline/leads/assign', {'ids': ids, 'assignedTo': entry.key.isEmpty ? null : entry.key, 'withChat': withChat});
-        moved += (data['moved'] as num?)?.toInt() ?? 0;
-        chats += (data['chats'] as num?)?.toInt() ?? 0;
+        try {
+          final data = await app.ask('/api/pipeline/leads/assign', {'ids': ids, 'assignedTo': entry.key.isEmpty ? null : entry.key, 'withChat': withChat});
+          moved += (data['moved'] as num?)?.toInt() ?? 0;
+          chats += (data['chats'] as num?)?.toInt() ?? 0;
+        } catch (e) {
+          refused ??= '$e'.replaceFirst('Exception: ', '');
+        }
       }
     }
-    return (moved, chats);
+    return (moved, chats, refused);
   }
 
   String _chatsWord(int n) => n == 0 ? '' : ', with ${n == 1 ? 'the chat' : '$n chats'}';
@@ -168,16 +174,19 @@ class _PipelineScreenState extends State<PipelineScreen> {
     final boot = PipelineBoot.of(app);
     final choice = await pickPerson(context, boot: boot, title: title, current: '', leaveOut: leaveOut, openDeals: _load(app));
     if (choice == null || !mounted) return;
-    try {
-      final (moved, chats) = await _assign({choice.to ?? '': ids}, choice.withChat);
-      if (!mounted) return;
-      final name = choice.to == null ? 'no one' : firstName(boot.who(choice.to));
-      toast(context, moved == 0 && chats == 0 ? 'Nothing changed: they were already with $name.' : '${dealsLabelShort(moved)} given to $name${_chatsWord(chats)}.');
-      setState(() => _picked = null);
-      await _refresh();
-    } catch (e) {
-      if (mounted) toast(context, '$e');
-    }
+    final (moved, chats, refused) = await _assign({choice.to ?? '': ids}, choice.withChat);
+    if (!mounted) return;
+    final name = choice.to == null ? 'no one' : firstName(boot.who(choice.to));
+    toast(
+      context,
+      refused != null
+          ? (moved == 0 ? refused : '${dealsLabelShort(moved)} given to $name. Not all: $refused')
+          : moved == 0 && chats == 0
+          ? 'Nothing changed: they were already with $name.'
+          : '${dealsLabelShort(moved)} given to $name${_chatsWord(chats)}.',
+    );
+    setState(() => _picked = null);
+    await _refresh();
   }
 
   /// Share deals between the people ticked: whoever has the fewest gets the next one.
@@ -187,17 +196,13 @@ class _PipelineScreenState extends State<PipelineScreen> {
     final boot = PipelineBoot.of(app);
     final result = await pickShare(context, boot: boot, ids: ids, load: _load(app), title: title, leaveOut: leaveOut);
     if (result == null || !mounted) return;
-    try {
-      final (moved, chats) = await _assign(result.plan, result.withChat);
-      if (!mounted) return;
-      final names = [for (final id in result.plan.keys) firstName(boot.who(id))];
-      final who = names.length == 1 ? names.first : '${names.take(names.length - 1).join(', ')} and ${names.last}';
-      toast(context, '${dealsLabelShort(moved)} shared: $who${_chatsWord(chats)}.');
-      setState(() => _picked = null);
-      await _refresh();
-    } catch (e) {
-      if (mounted) toast(context, '$e');
-    }
+    final (moved, chats, refused) = await _assign(result.plan, result.withChat);
+    if (!mounted) return;
+    final names = [for (final id in result.plan.keys) firstName(boot.who(id))];
+    final who = names.length == 1 ? names.first : '${names.take(names.length - 1).join(', ')} and ${names.last}';
+    toast(context, refused != null ? '${dealsLabelShort(moved)} shared. Not all: $refused' : '${dealsLabelShort(moved)} shared: $who${_chatsWord(chats)}.');
+    setState(() => _picked = null);
+    await _refresh();
   }
 
   /// Press and hold a deal.
@@ -229,7 +234,21 @@ class _PipelineScreenState extends State<PipelineScreen> {
 
   // ── Follow-ups: done (with the next one) or moved ──
 
+  /// Deals whose Done is being saved: a second tap on a slow network does not save a second note and follow-up.
+  final Set<String> _doneBusy = {};
+
   Future<void> _done(Map<String, dynamic> deal) async {
+    final id = '${deal['id']}';
+    if (_doneBusy.contains(id)) return;
+    _doneBusy.add(id);
+    try {
+      await _doneOnce(deal);
+    } finally {
+      _doneBusy.remove(id);
+    }
+  }
+
+  Future<void> _doneOnce(Map<String, dynamic> deal) async {
     final note = TextEditingController();
     var next = '3days';
     final go = await showModalBottomSheet<String>(
@@ -330,13 +349,22 @@ class _PipelineScreenState extends State<PipelineScreen> {
     final myTasks = boot.seeAll ? (switch (_owner) { '' => tasks, 'me' => tasks.where((t) => '${t['assigned_to']}' == boot.me).toList(), 'none' => <Map<String, dynamic>>[], _ => tasks.where((t) => '${t['assigned_to']}' == _owner).toList() }) : tasks;
     final now = DateTime.now();
     final due = dueCount(deals, myTasks, now);
-    final overdue = deals.where((d) => followUpState(d['next_follow_up_at'] as String?, now) == 'overdue').length;
-    final today = due - overdue;
+    // Late = deals and tasks whose time has passed (the "due" count has both)
+    final overdue =
+        deals.where((d) => followUpState(d['next_follow_up_at'] as String?, now) == 'overdue').length +
+        myTasks.where((t) => t['done_at'] == null && followUpState(t['due_at'] as String?, now) == 'overdue').length;
+    final today = (due - overdue).clamp(0, due);
     final openValue = deals.fold<num>(0, (sum, d) => sum + dealValue(d));
     final loading = app.isLoading('pipeline_deals');
     final picking = _picked != null;
 
-    return Scaffold(
+    // Android back while picking deals stops picking (the picked deals are not lost by leaving the screen)
+    return PopScope(
+      canPop: !picking,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop && picking) setState(() => _picked = null);
+      },
+      child: Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
         automaticallyImplyLeading: !widget.asTab && !picking,
@@ -414,6 +442,7 @@ class _PipelineScreenState extends State<PipelineScreen> {
           ],
         ),
       ),
+    ),
     );
   }
 
@@ -558,7 +587,9 @@ class _PipelineScreenState extends State<PipelineScreen> {
                       : null,
                 );
               }
-              return _TaskRow(task: item, boot: boot, onTick: boot.canWrite ? () => _tick(item) : null, onOpen: (deal) => _open(deal));
+              // Only a manager, the person it is for, or whoever made it may tick a task (as the server)
+              final mayTick = boot.canWrite && (boot.canAssign || '${item['assigned_to']}' == boot.me || '${item['created_by']}' == boot.me);
+              return _TaskRow(task: item, boot: boot, onTick: mayTick ? () => _tick(item) : null, onOpen: (deal) => _open(deal));
             },
           ),
         ],

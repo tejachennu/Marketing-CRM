@@ -31,6 +31,9 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   /// The customer's membership card used on this bill (the server takes its sessions, discount and credit).
   Map<String, dynamic>? _card;
 
+  /// The bill is on its way: a second tap does not make a second one.
+  bool _saving = false;
+
   List<Map<String, dynamic>> _lines(FrontDesk desk) => [..._booked, ..._extra.map(desk.service).whereType<Map<String, dynamic>>()];
 
   /// The lines as billed: the card's free sessions and discount taken off first, as the server does.
@@ -49,9 +52,12 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   }
 
   Future<void> _save(FrontDesk desk) async {
+    if (_saving) return;
+    setState(() => _saving = true);
     final app = AppScope.read(context);
     final a = widget.appointment;
-    final staffIds = [..._bookedWho, for (final id in _extra) _extraWho[id]];
+    // Someone booked who has since left the team is not sent (the bill goes through, that line without a name)
+    final staffIds = [for (final id in [..._bookedWho, for (final id in _extra) _extraWho[id]]) desk.knownStaff(id)];
     final billed = _billed(desk).lines;
     final who = [..._bookedWho, for (final id in _extra) if (desk.service(id) != null) _extraWho[id]];
     final items = [
@@ -208,7 +214,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         total: toCollect,
         caption: !paidBefore ? null : (toCollect <= 0 ? 'Already paid' : '${lines.length} service${lines.length == 1 ? '' : 's'} · to collect'),
         label: 'Make the bill',
-        onPressed: () => _save(desk),
+        onPressed: _saving ? null : () => _save(desk),
       )),
     );
   }

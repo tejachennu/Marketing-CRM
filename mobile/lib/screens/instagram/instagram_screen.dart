@@ -156,8 +156,12 @@ class _IgChatsState extends State<_IgChats> {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) => _check());
-    // Instagram does not always send new messages to us by itself: look every 2 minutes while this is open
-    _timer = Timer.periodic(const Duration(minutes: 2), (_) => _check());
+    // Instagram does not always send new messages to us by itself: look every 2 minutes while this is on screen (not
+    // while another tab shows or the app is in the background: Meta allows few calls, and it costs mobile data)
+    _timer = Timer.periodic(const Duration(minutes: 2), (_) {
+      if (!mounted || !Visibility.of(context) || WidgetsBinding.instance.lifecycleState != AppLifecycleState.resumed) return;
+      _check();
+    });
   }
 
   @override

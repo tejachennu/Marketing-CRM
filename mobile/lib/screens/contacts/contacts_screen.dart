@@ -185,6 +185,8 @@ class _NewContactScreenState extends State<NewContactScreen> {
   String _phone = '';
   final Set<String> _tags = {};
   bool _tried = false;
+  // A second tap while the first save is queued would add the contact twice
+  bool _saving = false;
 
   String? get _firstError => _tried ? textError(_first.text, what: 'a first name', max: 40) : null;
   String? get _phoneErr => _tried ? phoneError(_phone, required: true) : null;
@@ -260,7 +262,9 @@ class _NewContactScreenState extends State<NewContactScreen> {
             border: Border(top: BorderSide(color: Brand.line)),
           ),
           child: FilledButton.icon(
-            onPressed: () async {
+            onPressed: _saving
+                ? null
+                : () async {
               setState(() => _tried = true);
               if (_firstError != null || _phoneErr != null || _emailErr != null) return;
               // The same number twice makes two chats for one customer (compared by the last 10 digits, like the server)
@@ -268,6 +272,7 @@ class _NewContactScreenState extends State<NewContactScreen> {
               final already = contactsOf(app).cast<Map<String, dynamic>?>().firstWhere((c) => key.isNotEmpty && _phoneKey(c!['phone_number']) == key, orElse: () => null);
               if (already != null) return toast(context, '${contactName(already)} already has this number.');
               final name = '${_first.text.trim()} ${_last.text.trim()}'.trim();
+              setState(() => _saving = true);
               await app.enqueue(
                 kind: 'contact',
                 label: 'New contact: $name',

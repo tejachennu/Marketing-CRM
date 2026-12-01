@@ -225,6 +225,19 @@ class _ReviewsTabState extends State<ReviewsTab> {
                                       path: '/api/salon/feedback',
                                       body: {'organizationId': app.orgId, 'id': r['id']},
                                     );
+                                    // The phone's copy too, so it stays called back after it syncs (the list is not
+                                    // fetched again by itself)
+                                    final saved = app.cached(key);
+                                    if (saved != null) {
+                                      final at = DateTime.now().toUtc().toIso8601String();
+                                      app.store.write(key, {
+                                        ...saved,
+                                        'reviews': [
+                                          for (final x in (saved['reviews'] as List? ?? const []))
+                                            if (x is Map && x['id'] == r['id']) {...x, 'followed_up_at': at} else x,
+                                        ],
+                                      });
+                                    }
                                     toast(context, 'Marked as called back.');
                                   },
                                   child: const Text('Called back'),

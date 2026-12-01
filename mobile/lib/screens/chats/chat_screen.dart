@@ -90,7 +90,7 @@ class _ChatScreenState extends State<ChatScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       final app = AppScope.read(context);
       // No notifications for the chat on screen; new messages appear here live
-      app.openChatId = _id;
+      app.chatOpened(_id);
       _app = app;
       _reload();
       if (((_conversation(app)['unread_count'] as num?) ?? 0) > 0) {
@@ -104,7 +104,8 @@ class _ChatScreenState extends State<ChatScreen> {
 
   @override
   void dispose() {
-    if (_app?.openChatId == _id) _app!.openChatId = null;
+    // Only this screen's own entry: a chat underneath (this one was opened from a notification on top) stays open
+    _app?.chatClosed(_id);
     _text.dispose();
     _scroll.dispose();
     super.dispose();

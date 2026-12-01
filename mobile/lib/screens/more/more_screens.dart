@@ -171,7 +171,7 @@ class MoreScreen extends StatelessWidget {
                   const _Gap(),
                   const _Title('Front Desk'),
                   _Row(icon: Icons.star_outline_rounded, title: 'Reviews', subtitle: 'What customers said after their visit', onTap: () => open(const ReviewsScreen())),
-                  _Row(icon: Icons.groups_outlined, title: 'Team', subtitle: 'Sales, services and commission for each person', onTap: () => open(const TeamScreen())),
+                  _Row(icon: Icons.groups_outlined, title: 'Staff sales and commission', subtitle: 'What each person did and earned', onTap: () => open(const TeamScreen())),
                   _Row(icon: Icons.event_available_outlined, title: 'Attendance', subtitle: 'Who is in today, leave and week offs', onTap: () => open(const AttendanceScreen())),
                   _Row(
                     leading: const FrontDeskIcon(size: 24, color: Brand.textSoft),

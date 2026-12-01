@@ -10,6 +10,8 @@ import 'package:excel/excel.dart';
 /// A bare 10-digit Indian mobile number (starting 6-9) gets 91 in front; the 0 often written before
 /// one (09876543210, +91 098765 43210) is dropped.
 String phoneDigits(Object? raw) {
+  // An Instagram customer ("ig:<id>") has no phone number, however many digits the id has (as the server)
+  if ('${raw ?? ''}'.trim().toLowerCase().startsWith('ig:')) return '';
   var digits = '${raw ?? ''}'.replaceAll(RegExp(r'\D'), '');
   if (digits.startsWith('00')) digits = digits.substring(2);
   final local = RegExp(r'^(?:91)?0([6-9]\d{9})$').firstMatch(digits);

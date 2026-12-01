@@ -134,3 +134,15 @@ String dealMoney(Object? value, {bool short = false}) {
   if (n == null) return '—';
   return short ? shortRupees(n) : formatRupees(n);
 }
+
+/// A quote's state in words: Accepted, Declined, Withdrawn, Expired (past its valid-till day, India time), Opened by the
+/// customer, or Waiting for answer.
+String quoteState(Map quote, DateTime now) {
+  final status = '${quote['status'] ?? ''}';
+  if (status == 'accepted') return 'Accepted';
+  if (status == 'declined') return 'Declined';
+  if (status == 'cancelled' || status == 'canceled') return 'Withdrawn';
+  final until = '${quote['valid_until'] ?? ''}';
+  if (until.length >= 10 && until.substring(0, 10).compareTo(istDateOf(now)) < 0) return 'Expired';
+  return quote['viewed_at'] != null ? 'Opened by the customer' : 'Waiting for answer';
+}

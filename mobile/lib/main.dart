@@ -334,11 +334,25 @@ class WamaApp extends StatelessWidget {
   }
 }
 
-class _Root extends StatelessWidget {
+class _Root extends StatefulWidget {
   const _Root();
+  @override
+  State<_Root> createState() => _RootState();
+}
+
+class _RootState extends State<_Root> {
+  /// Signed out or paused when last built: screens opened on top are closed when that turns true, so a removed
+  /// teammate never keeps a customer's chat on screen, and the plan screen is never hidden under a form.
+  bool _wasLocked = false;
+
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
+    final locked = !app.signedIn || app.paused;
+    if (locked && !_wasLocked) {
+      WidgetsBinding.instance.addPostFrameCallback((_) => navigatorKey.currentState?.popUntil((route) => route.isFirst));
+    }
+    _wasLocked = locked;
     // Free trial or plan ended: only "Choose a plan" until it is paid (the server refuses the rest anyway)
     if (!app.signedIn) return const LoginScreen();
     if (app.paused) return const PlanEndedScreen();
@@ -406,7 +420,17 @@ class _HomeShellState extends State<HomeShell> {
     ];
     _tabId ??= ids[_tab.clamp(0, ids.length - 1)];
     final tab = ids.contains(_tabId) ? ids.indexOf(_tabId!) : _tab.clamp(0, pages.length - 1);
-    return Scaffold(
+    // Android back on another tab goes to the first tab first (as WhatsApp), then leaves the app
+    return PopScope(
+      canPop: tab == 0,
+      onPopInvokedWithResult: (didPop, _) {
+        if (didPop) return;
+        setState(() {
+          _tab = 0;
+          _tabId = ids.first;
+        });
+      },
+      child: Scaffold(
       body: IndexedStack(index: tab, children: pages),
       bottomNavigationBar: Column(
         mainAxisSize: MainAxisSize.min,
@@ -463,6 +487,7 @@ class _HomeShellState extends State<HomeShell> {
         ),
           ),
         ],
+      ),
       ),
     );
   }

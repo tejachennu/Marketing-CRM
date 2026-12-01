@@ -127,6 +127,7 @@ class _TemplateEditorScreenState extends State<TemplateEditorScreen> {
     try {
       final check = await app.ask('/api/whatsapp-templates', {'draft': d, 'check': true});
       final problems = [for (final p in (check['problems'] as List? ?? const [])) Map<String, dynamic>.from(p as Map)];
+      if (!mounted) return;
       if (problems.isNotEmpty) {
         setState(() {
           _problems = problems;

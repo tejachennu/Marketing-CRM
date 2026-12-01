@@ -350,7 +350,11 @@ class _BillsScreenState extends State<BillsScreen> {
           SyncBanner(cacheKey: _key),
           Expanded(
             child: RefreshIndicator(
-              onRefresh: app.syncNow,
+              // The range on screen too (This month, Last month, picked dates), not only the last 7 days
+              onRefresh: () async {
+                await app.syncNow();
+                await app.load(_key, '/api/salon/invoices', query: _range.query, force: true);
+              },
               child: app.isLoading(_key) ? const SkeletonCards() : _Bills(desk: desk, range: _range, onRange: _show),
             ),
           ),

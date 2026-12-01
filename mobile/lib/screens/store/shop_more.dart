@@ -487,7 +487,8 @@ class _ShopReportsScreenState extends State<ShopReportsScreen> {
     final labelEvery = (daily.length / 7).ceil().clamp(1, 99);
     // The chart's scale (the bars had no numbers beside them): a round top, its half and 0
     final axisTop = _showOrders ? math.max(2, (peak / 2).ceil() * 2) : _niceTop(peak);
-    String axisLabel(num n) => _showOrders ? '${n.round()}' : (widget.currency.toUpperCase() == 'INR' ? shortRupees(n) : formatMoney(n.round(), widget.currency));
+    // Short amounts for every currency ("AED 25K"): the scale column is narrow
+    String axisLabel(num n) => _showOrders ? '${n.round()}' : shortRupees(n);
     final textScale = MediaQuery.textScalerOf(context).scale(1);
     // A picked period that ends before today has no "Today"
     final endsToday = daily.isEmpty || '${daily.last['day']}' == _ymd(istNow());

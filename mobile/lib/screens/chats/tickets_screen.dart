@@ -1,6 +1,9 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../data/app_state.dart';
+import '../../data/backend.dart' show ApiException;
 import '../../data/format.dart';
 import '../../data/tickets_logic.dart';
 import '../../ui/theme.dart';
@@ -92,7 +95,17 @@ class _TicketsScreenState extends State<TicketsScreen> {
         }
       });
     } catch (e) {
-      if (mounted && ask == _ask) setState(() => _error = '$e'.replaceFirst('Exception: ', ''));
+      // Plan ended: the profile reload brings up the plan screen
+      if (e is ApiException && e.status == 402) unawaited(app.load('me', '/api/mobile/me', force: true));
+      if (mounted && ask == _ask) {
+        setState(() {
+          _error = '$e'.replaceFirst('Exception: ', '');
+          // No internet: the open tickets the phone has (never a spinner that does not stop)
+          _tickets ??= _status == 'open'
+              ? [for (final t in (app.cached('tickets')?['tickets'] as List? ?? const [])) if (t is Map && ticketOpen(t)) Map<String, dynamic>.from(t)]
+              : const [];
+        });
+      }
     } finally {
       if (mounted && ask == _ask) setState(() => _loading = false);
     }

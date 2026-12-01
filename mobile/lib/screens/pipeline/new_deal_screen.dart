@@ -185,7 +185,8 @@ class _NewDealScreenState extends State<NewDealScreen> {
               decoration: const InputDecoration(labelText: 'Who has it'),
               items: [
                 const DropdownMenuItem(value: '', child: Text('No owner')),
-                for (final m in boot.team) DropdownMenuItem(value: '${m['id']}', child: Text(m['id'] == boot.me ? '${m['full_name'] ?? 'Me'} (me)' : '${m['full_name'] ?? m['email']}')),
+                for (final m in boot.takersWith(_ownerSet ? _owner : boot.me))
+                  DropdownMenuItem(value: '${m['id']}', child: Text(m['id'] == boot.me ? '${m['full_name'] ?? 'Me'} (me)' : '${m['full_name'] ?? m['email']}')),
               ],
               onChanged: (v) => setState(() {
                 _ownerSet = true;

@@ -129,9 +129,10 @@ class _NewBillScreenState extends State<NewBillScreen> {
                     optional: true,
                     phoneError: _tried ? phoneError('${_customer['phone'] ?? ''}') : null,
                     onChanged: (c) => setState(() => _customer = c),
-                    onRepeat: (ids, staff) => setState(() {
+                    onRepeat: (ids, staff, counts) => setState(() {
                       _services = ids.where((id) => desk.service(id) != null && desk.service(id)!['billable'] != false).toList();
-                      _qty = {};
+                      // 3 × Threading last time: 3 again
+                      _qty = {for (var i = 0; i < ids.length && i < counts.length; i++) if (counts[i] > 1) ids[i]: counts[i]};
                       _who = {for (var i = 0; i < ids.length; i++) ids[i]: i < staff.length && desk.staff.any((m) => m['id'] == staff[i]) ? staff[i] : null};
                     }),
                   ),

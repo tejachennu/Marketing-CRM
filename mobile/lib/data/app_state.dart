@@ -38,8 +38,29 @@ class AppState extends ChangeNotifier {
 
   bool online = true;
 
-  /// The chat open on screen (no notification for it).
-  String? openChatId;
+  /// The chats open on screen, the top one last (a chat opened from a notification sits on top of another):
+  /// no notification for the one on top, and it is marked read as messages arrive.
+  final List<String> _openChats = [];
+  String? get openChatId => _openChats.isEmpty ? null : _openChats.last;
+  set openChatId(String? id) {
+    _openChats.clear();
+    if (id != null) _openChats.add(id);
+  }
+
+  void chatOpened(String id) {
+    _openChats.remove(id);
+    _openChats.add(id);
+  }
+
+  void chatClosed(String id) {
+    final at = _openChats.lastIndexOf(id);
+    if (at >= 0) _openChats.removeAt(at);
+  }
+
+  /// The last full refresh (every list): a resume or a sent change within a minute or two does not repeat it.
+  DateTime? _fullRefreshAt;
+  Timer? _chatsSoon;
+  Timer? _readSoon;
   Set<String>? _knownBookings;
   bool syncing = false;
   bool refreshing = false;
@@ -254,7 +275,7 @@ class AppState extends ChangeNotifier {
     _signingOut = true;
     _session++;
     backend.stopLive();
-    _knownBookings = null;
+    _forgetSession();
     try {
       await Push.instance.stop(backend, store);
       await backend.signOut();
@@ -272,7 +293,7 @@ class AppState extends ChangeNotifier {
     _signingOut = true;
     _session++;
     backend.stopLive();
-    _knownBookings = null;
+    _forgetSession();
     try {
       final userId = me?['user']?['id'];
       await Push.instance.stop(backend, store);
@@ -285,6 +306,17 @@ class AppState extends ChangeNotifier {
       _signingOut = false;
       notifyListeners();
     }
+  }
+
+  /// What belonged to the person signing out: a refresh or send still running is not waited on by the next person.
+  void _forgetSession() {
+    _knownBookings = null;
+    _refreshRun = null;
+    _flushRun = null;
+    _fullRefreshAt = null;
+    _openChats.clear();
+    _chatsSoon?.cancel();
+    _readSoon?.cancel();
   }
 
   // ── Who and where ──
@@ -374,28 +406,31 @@ class AppState extends ChangeNotifier {
   DateTime? savedAt(String key) => store.savedAt(key);
 
   /// Fetch a list from the server into the phone. Offline: keep the copy already there.
-  Future<void> load(String key, String path, {Map<String, String>? query, bool force = false, bool rethrowErrors = false}) async {
-    if (!force && !online && store.read(key) != null) return;
+  /// True when the server answered and the copy was saved.
+  Future<bool> load(String key, String path, {Map<String, String>? query, bool force = false, bool rethrowErrors = false}) async {
+    if (!force && !online && store.read(key) != null) return false;
     final session = _session;
     _loading.add(key);
     if (path == '/api/salon/invoices') _billLists[key] = query ?? const {};
     final seq = _loadSeq[key] = (_loadSeq[key] ?? 0) + 1;
     try {
       final data = await backend.get(path, {if (orgId.isNotEmpty) 'organizationId': orgId, ...?query});
-      if (session != _session) return; // signed out meanwhile: nothing of it stays on the phone
+      if (session != _session) return false; // signed out meanwhile: nothing of it stays on the phone
       // A newer fetch of this list started meanwhile (say, after a change was sent): its answer counts, not this older one
-      if (_loadSeq[key] != seq) return;
+      if (_loadSeq[key] != seq) return true;
       if (chatLists.containsValue(key)) _shortenChatMedia(data['conversations']);
       await store.write(key, data);
       _markOnline();
       notifyListeners();
+      return true;
     } on OfflineException {
       if (session == _session) _markOffline();
       if (rethrowErrors) rethrow;
+      return false;
     } on ApiException catch (e) {
       if (session != _session) {
         if (rethrowErrors) rethrow;
-        return;
+        return false;
       }
       lastError = e.message;
       // "Your account is not part of a workspace" (removed from the team): nothing here can work, so sign out
@@ -403,6 +438,7 @@ class AppState extends ChangeNotifier {
       if (key != 'me') _onPaused(e);
       notifyListeners();
       if (rethrowErrors) rethrow;
+      return false;
     } finally {
       if (_loading.remove(key)) notifyListeners();
     }
@@ -442,6 +478,21 @@ class AppState extends ChangeNotifier {
   /// Bring every list up to date. A call while one is running waits for that one.
   Future<void> refreshAll() => _refreshRun ??= _refreshAll().whenComplete(() => _refreshRun = null);
 
+  /// A full refresh unless one finished within [age] (after a sent change, or coming back to the app from a call or
+  /// WhatsApp): each one fetches about ten lists, which is heavy on mobile data.
+  Future<void> refreshIfStale(Duration age) {
+    final at = _fullRefreshAt;
+    if (at != null && DateTime.now().difference(at) < age) return Future.value();
+    return refreshAll();
+  }
+
+  /// Back in the app: send what waits, and bring the lists up to date unless that was done in the last 2 minutes.
+  Future<void> resumeSync() async {
+    if (!backend.signedIn) return;
+    await flush();
+    await refreshIfStale(const Duration(minutes: 2));
+  }
+
   Future<void> _refreshAll() async {
     refreshing = true;
     notifyListeners();
@@ -458,7 +509,9 @@ class AppState extends ChangeNotifier {
         load('contacts', '/api/contacts', query: {'limit': '500', 'fields': 'basic'}, force: true),
         loadChats('whatsapp'),
         loadChats('instagram'),
-        load('templates', '/api/whatsapp-templates', query: const {'drafts': '1'}, force: true),
+        // Templates come from Meta itself (slow, and Meta limits calls): at most every 10 minutes here; the Templates
+        // screen fetches them when it opens
+        if (_olderThan('templates', const Duration(minutes: 10))) load('templates', '/api/whatsapp-templates', query: const {'drafts': '1'}, force: true),
         if (can('campaigns')) load('campaigns', '/api/campaigns', query: {'limit': '30'}, force: true),
         load('knowledge', '/api/knowledge', force: true),
         load('tickets', '/api/tickets', force: true),
@@ -471,6 +524,7 @@ class AppState extends ChangeNotifier {
       if (online) {
         await _prefetchChats();
         lastSync = DateTime.now();
+        _fullRefreshAt = lastSync;
       }
     } finally {
       refreshing = false;
@@ -496,6 +550,11 @@ class AppState extends ChangeNotifier {
       'messages:$openChatId',
     };
     await store.removeWhere((key) => key.startsWith('messages:') && !keep.contains(key));
+  }
+
+  bool _olderThan(String key, Duration age) {
+    final at = savedAt(key);
+    return at == null || DateTime.now().difference(at) > age;
   }
 
   /// Send what is waiting, then bring every list up to date.
@@ -774,7 +833,8 @@ class AppState extends ChangeNotifier {
     }
     if (sent > 0) {
       lastSync = DateTime.now();
-      unawaited(refreshAll());
+      // What a change touched is fetched by its own screen; the rest at most once a minute
+      unawaited(refreshIfStale(const Duration(minutes: 1)));
     }
   }
 
@@ -782,12 +842,22 @@ class AppState extends ChangeNotifier {
   /// on, the bills lists), then take them out of the outbox.
   Future<void> _settle(List<OutboxItem> settled, Set<String> days, bool bills) async {
     final today = istToday();
-    await Future.wait([
+    final fetched = await Future.wait([
       for (final day in {today, ...days})
         if (day == today || store.read(AppState.dayKey(day)) != null) load(AppState.dayKey(day), '/api/salon/appointments', query: {'date': day}, force: true),
       if (bills)
         for (final entry in {'invoices': const {'preset': 'week'}, ..._billLists}.entries) load(entry.key, '/api/salon/invoices', query: entry.value, force: true),
     ]);
+    // A list that did not come back (the internet dropped) would lose the new bill or booking from the screen, and the
+    // cashier would make it again: they stay laid over the lists and are sent again next time (the server does each
+    // once and answers with the first result)
+    if (fetched.contains(false)) {
+      for (final item in settled) {
+        item.state = OutboxState.waiting;
+        await store.putOutbox(item);
+      }
+      return;
+    }
     for (final item in settled) {
       await store.removeOutbox(item.id);
     }
@@ -908,9 +978,10 @@ extension LiveUpdates on AppState {
     }
     final instagram = listKey == AppState.chatLists['instagram'];
     if (listKey == null) {
-      // A new chat: bring both lists up to date (it lands in the right one)
-      unawaited(loadChats('whatsapp'));
-      unawaited(loadChats('instagram'));
+      // A chat not in this person's lists: a new customer (bring the lists up to date, once for a burst) or, for
+      // someone who sees only their own chats, someone else's chat (nothing to do). A campaign writes one message per
+      // person: only customers' messages count, never one reload per message.
+      if (fromCustomer && can('seeAllChats')) _reloadChatsSoon();
     } else {
       final conv = convs.removeAt(index);
       conv['last_message'] = {'body': row['body'], 'sender_type': row['sender_type'], 'created_at': row['created_at'], 'media_url': AppState._shortMedia(row['media_url'])};
@@ -922,7 +993,10 @@ extension LiveUpdates on AppState {
     changed();
 
     if (fromCustomer) {
-      if (openChatId != convId) {
+      // The chat on screen stays read on the server too (else it shows unread again after a refresh)
+      if (openChatId == convId) _markReadSoon(convId);
+      // Only chats this person may see: an agent who sees only their own chats never gets other customers' words
+      if (openChatId != convId && (listKey != null || can('seeAllChats'))) {
         final conv = index < 0 ? null : convs.first;
         final media = '${row['media_url'] ?? ''}'.isNotEmpty;
         final body = '${row['body'] ?? ''}'.trim();
@@ -947,20 +1021,49 @@ extension LiveUpdates on AppState {
   }
 
   void _onConversation(Map<String, dynamic> row) {
+    final myId = '${me?['user']?['id'] ?? ''}';
+    final seesAll = can('seeAllChats');
     for (final key in AppState.chatLists.values) {
       final listData = cached(key);
       if (listData == null) continue;
       final convs = [for (final c in (listData['conversations'] as List? ?? const [])) Map<String, dynamic>.from(c)];
       final index = convs.indexWhere((c) => c['id'] == row['id']);
       if (index < 0) continue;
-      for (final field in ['unread_count', 'auto_reply_enabled', 'last_message_at', 'assigned_to']) {
-        if (row.containsKey(field)) convs[index][field] = row[field];
+      // Given to someone else, for a person who sees only their own chats: it leaves their list (the server would
+      // refuse to show or answer it now)
+      if (!seesAll && row.containsKey('assigned_to') && '${row['assigned_to'] ?? ''}' != myId && openChatId != row['id']) {
+        convs.removeAt(index);
+      } else {
+        for (final field in ['unread_count', 'auto_reply_enabled', 'last_message_at', 'assigned_to']) {
+          if (row.containsKey(field)) convs[index][field] = row[field];
+        }
+        if (openChatId == row['id']) convs[index]['unread_count'] = 0;
       }
-      if (openChatId == row['id']) convs[index]['unread_count'] = 0;
       unawaited(store.write(key, {...listData, 'conversations': convs}));
       changed();
       return;
     }
+    // A chat just given to this person that is not on the phone yet: bring the lists up to date
+    if (myId.isNotEmpty && '${row['assigned_to'] ?? ''}' == myId) _reloadChatsSoon();
+  }
+
+  /// Bring both chat lists up to date a few seconds from now: many changes at once make one reload.
+  void _reloadChatsSoon() {
+    if (_chatsSoon?.isActive == true) return;
+    _chatsSoon = Timer(const Duration(seconds: 6), () {
+      if (!backend.signedIn) return;
+      unawaited(loadChats('whatsapp'));
+      unawaited(loadChats('instagram'));
+    });
+  }
+
+  /// Mark the chat on screen read on the server, once for a burst of messages.
+  void _markReadSoon(String conversationId) {
+    _readSoon?.cancel();
+    _readSoon = Timer(const Duration(seconds: 3), () {
+      if (!backend.signedIn || openChatId != conversationId) return;
+      unawaited(backend.send('PATCH', '/api/conversations', {'conversationId': conversationId, 'read': true}).then((_) {}, onError: (_) {}));
+    });
   }
 
   /// New booking requests (and bookings confirmed on their own) since last time: notify.

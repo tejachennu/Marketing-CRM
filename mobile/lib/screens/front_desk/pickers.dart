@@ -23,7 +23,8 @@ class CustomerPicker extends StatefulWidget {
   final String? nameError;
 
   /// "Same as last time": the services and who did them on their last visit.
-  final void Function(List<String> serviceIds, List<String?> staffIds)? onRepeat;
+  /// "Same as last time": the services, who did each, and how many of each (lined up; an older server sends no counts).
+  final void Function(List<String> serviceIds, List<String?> staffIds, List<int> quantities)? onRepeat;
   @override
   State<CustomerPicker> createState() => _CustomerPickerState();
 }
@@ -158,7 +159,11 @@ class _CustomerPickerState extends State<CustomerPicker> {
           Padding(
             padding: const EdgeInsets.only(top: 8),
             child: OutlinedButton.icon(
-              onPressed: () => widget.onRepeat!([for (final id in last['service_ids'] as List) '$id'], [for (final id in (last['staff_ids'] as List? ?? const [])) id == null ? null : '$id']),
+              onPressed: () => widget.onRepeat!(
+                [for (final id in last['service_ids'] as List) '$id'],
+                [for (final id in (last['staff_ids'] as List? ?? const [])) id == null ? null : '$id'],
+                [for (final q in (last['quantities'] as List? ?? const [])) (q is num ? q.toInt() : int.tryParse('$q') ?? 1).clamp(1, 99)],
+              ),
               icon: const Icon(Icons.replay, size: 18),
               label: Text('Same as last time: ${(last['services'] as List? ?? const []).join(', ')}', overflow: TextOverflow.ellipsis),
             ),
@@ -530,7 +535,7 @@ class DiscountPicker extends StatelessWidget {
             );
             if (typed == null) return;
             if (typed <= 0 || (max != null && typed > max!)) {
-              if (context.mounted) toast(context, max != null && typed > max! ? 'The discount cannot be more than the bill (${formatRupees(max)}).' : 'Enter an amount above ₹0.');
+              if (context.mounted) toast(context, max != null && typed > max! ? 'The discount cannot be more than the bill (${formatRupees(max)}).' : 'Enter an amount above ${currencySymbol()}0.');
               return;
             }
             onChanged({'type': 1, 'value': typed});

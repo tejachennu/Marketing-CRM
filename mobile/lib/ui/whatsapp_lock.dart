@@ -63,7 +63,10 @@ class WhatsAppLocked extends StatelessWidget {
         ),
         const SizedBox(height: 8),
         Text(
-          'Your WhatsApp Business number is not connected yet. Our team connects it for you, usually the same day. Message or call us and we will set it up.',
+          // Staff cannot connect it: they ask their owner (only owners and admins talk to us about it)
+          app.can('settings')
+              ? 'Your WhatsApp Business number is not connected yet. Our team connects it for you, usually the same day. Message or call us and we will set it up.'
+              : 'Your business\'s WhatsApp number is not connected yet. Ask your owner to connect it; then chats, campaigns and templates open here.',
           textAlign: TextAlign.center,
           style: TextStyle(color: Brand.textSoft, height: 1.45, fontSize: 15),
         ),
@@ -84,19 +87,21 @@ class WhatsAppLocked extends StatelessWidget {
           ),
         ),
         const SizedBox(height: 20),
-        FilledButton.icon(
-          style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
-          onPressed: () => open('https://wa.me/$supportWhatsApp?text=$text'),
-          icon: const Icon(Icons.chat),
-          label: const Text('WhatsApp us to connect'),
-        ),
-        const SizedBox(height: 10),
-        OutlinedButton.icon(
-          style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(50)),
-          onPressed: () => open('tel:$supportPhone'),
-          icon: const Icon(Icons.call_outlined),
-          label: const Text('Call us · +91 83676 29608'),
-        ),
+        if (app.can('settings')) ...[
+          FilledButton.icon(
+            style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+            onPressed: () => open('https://wa.me/$supportWhatsApp?text=$text'),
+            icon: const Icon(Icons.chat),
+            label: const Text('WhatsApp us to connect'),
+          ),
+          const SizedBox(height: 10),
+          OutlinedButton.icon(
+            style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(50)),
+            onPressed: () => open('tel:$supportPhone'),
+            icon: const Icon(Icons.call_outlined),
+            label: const Text('Call us · +91 83676 29608'),
+          ),
+        ],
         const SizedBox(height: 14),
         Text(
           app.storeOn ? 'Your orders, products and contacts keep working meanwhile.' : 'Your bills, bookings and contacts keep working meanwhile.',

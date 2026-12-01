@@ -49,6 +49,12 @@ class FrontDesk {
   List<Map<String, dynamic>> get bookServices => services.where(takesTime).toList();
   List<Map<String, dynamic>> get staff => [for (final s in (_setup['staff'] as List? ?? const [])) Map<String, dynamic>.from(s)].where((s) => s['active'] != false).toList();
 
+  /// Everyone on the team list (switched off too): a person removed since a visit was booked is not sent with a bill.
+  Set<String> get staffIds => {for (final s in (_setup['staff'] as List? ?? const [])) if (s is Map) '${s['id']}'};
+
+  /// [id] when that person is still on the team list, else null (the line is billed without a name).
+  String? knownStaff(String? id) => id != null && staffIds.contains(id) ? id : null;
+
   /// Categories in the business's order (Setup → Categories), then any others a service uses.
   List<String> get categories {
     final out = <String>[];

@@ -101,6 +101,7 @@ class _CampaignsScreenState extends State<CampaignsScreen> {
     setState(() => _loadingMore = true);
     try {
       final data = await app.backend.get('/api/campaigns', {..._query, 'organizationId': app.orgId, 'page': '${_page + 1}', 'summary': 'false'});
+      if (!mounted) return;
       setState(() {
         _page++;
         _more.addAll([for (final c in (data['campaigns'] as List? ?? const [])) Map<String, dynamic>.from(c)]);

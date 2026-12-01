@@ -383,6 +383,9 @@ class SellMembershipScreen extends StatefulWidget {
 }
 
 class _SellMembershipScreenState extends State<SellMembershipScreen> {
+  /// The same for every try on this screen: a sale whose answer was lost (slow network) and is sent again sells one
+  /// card, not two (the server does each reference once).
+  final String _ref = AppState.newLocalId();
   Map<String, dynamic> _customer = const {};
   late String _planId = '${widget.plans.first['id']}';
   String? _payment = 'upi';
@@ -452,6 +455,7 @@ class _SellMembershipScreenState extends State<SellMembershipScreen> {
                     setState(() => _busy = true);
                     try {
                       final r = await AppScope.read(context).ask('/api/salon/act', {
+                        'client_ref': _ref,
                         'action': {'type': 'sell_membership', 'customer': {'contact_id': _customer['contact_id'], 'name': name, 'phone': _customer['phone']}, 'plan_id': _planId, 'payment_method': _payment, 'send_whatsapp': _send},
                       });
                       if (!context.mounted) return;
@@ -565,9 +569,13 @@ class _PlanScreenState extends State<PlanScreen> {
     final days = int.tryParse(_days.text.trim()) ?? 0;
     final discount = num.tryParse(_discount.text.trim()) ?? 0;
     final credit = num.tryParse(_credit.text.trim()) ?? 0;
+    // Sessions of services not shown here (switched off for now, like a seasonal one) stay in the plan as they were
+    final shown = {for (final s in services) '${s['id']}'};
     final sessions = [
       for (final s in services)
         if ((_sessions['${s['id']}'] ?? 0) > 0) {'service_id': s['id'], 'name': s['name'], 'count': _sessions['${s['id']}']},
+      for (final s in (widget.plan?['sessions'] as List? ?? const []))
+        if (s is Map && !shown.contains('${s['service_id']}')) Map<String, dynamic>.from(s),
     ];
     final problem = name.length < 2
         ? 'Give the plan a name, like Gold or Bridal.'

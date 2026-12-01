@@ -202,6 +202,8 @@ class _StepsEditorState extends State<StepsEditor> {
     });
     try {
       final data = await app.ask('/api/salon/booking-flow/draft', {'description': _describe.text.trim()});
+      // Closed while the AI was writing: nothing to put the steps into
+      if (!mounted) return;
       final draft = Map<String, dynamic>.from(data['draft'] as Map);
       widget.onChanged([for (final s in draft['steps'] as List) Map<String, dynamic>.from(s)]);
       widget.onDraft('${draft['welcome'] ?? ''}'.isEmpty ? null : '${draft['welcome']}', draft['language'] as String?);
@@ -211,6 +213,7 @@ class _StepsEditorState extends State<StepsEditor> {
         _noteIsError = false;
       });
     } catch (e) {
+      if (!mounted) return;
       setState(() {
         _note = '$e'.replaceFirst('Exception: ', '');
         _noteIsError = true;

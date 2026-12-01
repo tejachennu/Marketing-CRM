@@ -256,7 +256,7 @@ class DemoCommerce {
           'link': 'https://shop.glowstore.in',
         };
       case '/api/commerce/storefront/payments':
-        return {'connected': true, 'keyId': 'rzp_live_Ab12Cd34Ef', 'live': true, 'webhook': false, 'webhookUrl': 'https://wamacrm.magnetora.in/api/public/store/glow-store/razorpay-webhook'};
+        return {'connected': true, 'gateways': ['razorpay'], 'keyId': 'rzp_live_Ab12Cd34Ef', 'live': true, 'webhook': false, 'webhookUrl': 'https://wamacrm.magnetora.in/api/public/store/glow-store/razorpay-webhook'};
       case '/api/commerce/storefront':
         return {
           'settings': website,

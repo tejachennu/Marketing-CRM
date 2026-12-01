@@ -59,7 +59,16 @@ class TicketScreen extends StatefulWidget {
 
 class _TicketScreenState extends State<TicketScreen> {
   late Map<String, dynamic> _t = Map<String, dynamic>.from(widget.ticket);
-  late TicketMeta _meta = widget.meta ?? const TicketMeta();
+  // Opened from a chat (no list): what this person may do comes from their profile until the team list arrives, so a
+  // viewer never sees buttons the server would refuse
+  late TicketMeta _meta = widget.meta ?? _fromProfile(AppScope.read(context));
+  bool _loadFailed = false;
+
+  static TicketMeta _fromProfile(AppState app) => TicketMeta(
+    can: {'write': app.can('write'), 'assign': app.can('assign'), 'seeAll': app.can('seeAllChats')},
+    me: app.me?['user']?['id']?.toString(),
+    pipeline: app.pipelineOn,
+  );
   Map<String, dynamic>? _customer;
   List<Map<String, dynamic>>? _messages;
   final _reply = TextEditingController();
@@ -91,10 +100,16 @@ class _TicketScreenState extends State<TicketScreen> {
               if (data['ticket'] is Map) _t = Map<String, dynamic>.from(data['ticket'] as Map);
               _customer = data['customer'] is Map ? Map<String, dynamic>.from(data['customer'] as Map) : const {};
               _error = '';
+              _loadFailed = false;
             });
           })
           .catchError((Object e) {
-            if (mounted) setState(() => _error = '$e'.replaceFirst('Exception: ', ''));
+            if (!mounted) return;
+            setState(() {
+              _error = '$e'.replaceFirst('Exception: ', '');
+              _loadFailed = true;
+              _customer ??= const {};
+            });
           }),
       if (conversation.isNotEmpty)
         app.backend
@@ -104,7 +119,13 @@ class _TicketScreenState extends State<TicketScreen> {
               setState(() => _messages = [for (final m in (data['messages'] as List? ?? const [])) Map<String, dynamic>.from(m)]);
             })
             .catchError((Object _) {
-              if (mounted) setState(() => _messages ??= const []);
+              // The chat could not be fetched (no internet): the phone's own copy, else nothing (never "No messages yet")
+              if (!mounted) return;
+              final saved = app.cached('messages:$conversation');
+              setState(() {
+                _loadFailed = true;
+                _messages ??= saved == null ? null : [for (final m in (saved['messages'] as List? ?? const [])) Map<String, dynamic>.from(m)];
+              });
             }),
       // Opened from a chat: the team and what this person may do
       if (meta)
@@ -136,7 +157,8 @@ class _TicketScreenState extends State<TicketScreen> {
       final data = await app.ask('/api/tickets', {'ticketId': _t['id'], ...body}, method: 'PATCH');
       if (!mounted) return;
       if (data['ticket'] is Map) setState(() => _t = {..._t, ...Map<String, dynamic>.from(data['ticket'] as Map)});
-      toast(context, done);
+      // "The AI answers again" only when the server switched it back on (a setting can keep it off)
+      toast(context, body['status'] == 'resolved' && data['aiBackOn'] != true ? 'Ticket solved.' : done);
       app.load('tickets', '/api/tickets', force: true);
       _load();
     } catch (e) {
@@ -169,25 +191,31 @@ class _TicketScreenState extends State<TicketScreen> {
     if (!ok && mounted) toast(context, 'Could not start a call. The number is +$digits.');
   }
 
+  /// Through the phone's outbox, like the chat: offline it waits, and a send whose answer was lost is never sent twice
+  /// (the outbox looks for it in the chat first).
   Future<void> _send() async {
     final words = _reply.text.trim();
     if (words.isEmpty || _sending) return;
     final app = AppScope.read(context);
     setState(() => _sending = true);
     try {
-      await app.ask('/api/messages/send', {
-        'conversationId': _t['conversation_id'],
-        'organizationId': app.orgId,
-        'phoneNumber': (_t['contacts'] as Map?)?['phone_number'],
-        'message': words,
-        'channel': _ig ? 'instagram' : 'whatsapp',
-      });
+      await app.enqueue(
+        kind: 'message',
+        label: 'Message to $_name: ${words.split('\n').first}',
+        path: '/api/messages/send',
+        body: {
+          'conversationId': _t['conversation_id'],
+          'organizationId': app.orgId,
+          'phoneNumber': (_t['contacts'] as Map?)?['phone_number'],
+          'message': words,
+          'channel': _ig ? 'instagram' : 'whatsapp',
+        },
+      );
       _reply.clear();
       if (!mounted) return;
-      toast(context, 'Sent to $_name.');
-      _load();
-    } catch (e) {
-      if (mounted) toast(context, '$e'.replaceFirst('Exception: ', ''));
+      toast(context, app.online ? 'Sending to $_name…' : 'Saved on the phone. It goes when the internet is back.');
+      await app.flush();
+      if (mounted) _load();
     } finally {
       if (mounted) setState(() => _sending = false);
     }
@@ -402,6 +430,11 @@ class _TicketScreenState extends State<TicketScreen> {
                   padding: EdgeInsets.symmetric(vertical: 6),
                   child: Text('Looking up their bookings, bills and orders…', style: TextStyle(color: Brand.faint)),
                 )
+              else if (facts.isEmpty && _loadFailed)
+                const Padding(
+                  padding: EdgeInsets.symmetric(vertical: 6),
+                  child: Text('Could not look them up just now. Pull down to try again.', style: TextStyle(color: Brand.muted)),
+                )
               else if (facts.isEmpty)
                 Padding(
                   padding: const EdgeInsets.symmetric(vertical: 6),
@@ -415,7 +448,12 @@ class _TicketScreenState extends State<TicketScreen> {
               'The chat',
               trailing: TextButton(onPressed: _openChat, child: const Text('Open the chat')),
             ),
-            if (messages == null)
+            if (messages == null && _loadFailed)
+              const Padding(
+                padding: EdgeInsets.symmetric(vertical: 6),
+                child: Text('Could not load the chat. Pull down to try again, or open the chat.', style: TextStyle(color: Brand.muted)),
+              )
+            else if (messages == null)
               const Padding(
                 padding: EdgeInsets.all(20),
                 child: Center(child: CircularProgressIndicator()),
@@ -490,7 +528,8 @@ class _TicketScreenState extends State<TicketScreen> {
                   ],
                 ),
               )
-            else if (!solved && loaded)
+            // Only judged from a chat that loaded: a failed load says nothing about the 24 hours
+            else if (!solved && loaded && !_loadFailed)
               Padding(
                 padding: const EdgeInsets.only(bottom: 8),
                 child: Text(
@@ -788,7 +827,8 @@ class _TicketToDealScreenState extends State<TicketToDealScreen> {
             spacing: 6,
             runSpacing: 6,
             children: [
-              for (final u in widget.team)
+              // Never a viewer or someone set to "only look" (the server refuses them as a deal's owner)
+              for (final u in widget.team.where((u) => u['canReply'] != false))
                 ChoiceChip(label: Text('${u['name']}'), selected: _owner == u['id'], onSelected: (_) => setState(() => _owner = '${u['id']}')),
             ],
           ),

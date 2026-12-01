@@ -95,6 +95,8 @@ class SkeletonCards extends StatelessWidget {
     return Pulse(
       child: ListView(
         padding: const EdgeInsets.all(16),
+        // Sized to its cards, so it also fits inside a page that scrolls (Templates while it loads)
+        shrinkWrap: true,
         physics: const NeverScrollableScrollPhysics(),
         children: [
           if (tiles)

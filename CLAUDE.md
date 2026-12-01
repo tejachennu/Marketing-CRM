@@ -127,6 +127,50 @@ Email: `HOSTINGER_SMTP_*`, `SENDGRID_*`. Other: `NEXT_PUBLIC_APP_URL`, `CRON_SEC
 
 ## What has been built (recent history, newest first)
 
+- **Release check of the whole app in 10 variations; 62 of 72 problems fixed** (owner, 1 Dec 2026: "check every
+  functionality deeply ... in 10 variations ... can it sustain if we release ... sales perspective ... design simple").
+  - **How**: 4 line-by-line reviews (core/sign-in/billing/More; chats/tickets/campaigns/templates; Front Desk; Store +
+    Pipeline), each finding confirmed in the code before fixing, plus **`mobile/test/variations/`**: every preview screen
+    (read from `lib/main.dart`) opened in 10 workspace kinds (owner with appointments, walk-in, E-commerce, pipeline off,
+    agent, viewer, no WhatsApp, trial ending, plan ended, offline) by `test/variation_check.dart` (fails on a crash,
+    overflow or raw error words; a preview that needs demo data a kind lacks is skipped, printed). `DemoBackend` takes
+    `connector`, `pipeline`, `viewer` (a viewer's changes are refused like the server).
+  - **Server**: campaigns made once per `client_ref` (reusing `salon_action_log` via `claimClientRef`, key
+    `campaign:<ref>`); a claim with no result after 3 min answers "did not finish, look first" (`unfinishedMessage`);
+    chat pop-ups for a chat nobody has go only to people who see every chat (`sendPush` `chatForAll`), and pushes carry
+    their `tag`; `teamOf` returns `read_only` (pipeline import uses `isReadOnly`); Front Desk bills drop staff no longer
+    on the team (`loadStaffMembers(..., forBill)`; bookings still refuse), the card is checked before a walk-in visit is
+    saved, the visit gets `invoice_id` before `recordCardUse`, `walkInStart` never before IST midnight, "same as last
+    time" returns aligned `service_ids` / `staff_ids` / `quantities`, `bookingMessage` never "Hi Walk-in". Tests
+    `tests/release-fixes.test.cjs`, push / salon / ticket tests updated.
+  - **App, data layer** (`app_state.dart`): open chats are a stack (`chatOpened` / `chatClosed`), the chat on screen is
+    marked read as messages arrive (`_markReadSoon`), live messages for unknown chats reload the lists at most once per
+    6 s and only for see-all people (`_reloadChatsSoon`), pop-ups only for chats the person may see, a chat given away
+    leaves an only-theirs agent's list and one given to you is fetched; full refresh at most once a minute after a send
+    and every 2 min on resume (`refreshIfStale`, `resumeSync`), templates (Meta) at most every 10 min; `load` returns
+    whether it worked and `_settle` keeps counter actions laid over the lists until they reload; sign-out forgets runs
+    and timers (`_forgetSession`). `_Root` closes pushed screens when signed out or paused; Android back on another tab
+    goes to the first; the Templates loading box no longer breaks (`SkeletonCards` shrink-wraps).
+  - **App, screens**: ticket page uses the profile until meta loads, says when it could not load, replies through the
+    outbox, never offers viewers as deal owners; tickets list keeps the phone's copy offline and brings up the plan
+    screen on 402; Try the AI sends history like the web; Instagram check pauses off screen; campaign Send waits for all
+    contacts; Team share save drops people who cannot take work, invite email failure is said; connectors say "Deals
+    tab"; expense save after a slow answer goes back to the list; pipeline takers = `canTakeWork` (`takersWith`), give /
+    share continue per batch and always refresh, Done guarded, late count includes tasks, task ticks only for who may,
+    quote words (`quoteState`: Withdrawn, Expired), deal page error strip, back while picking; Website "Online payment"
+    is one row that opens `OnlinePaymentsScreen` (Razorpay or Stripe, admins only); revenue is one total; sizes save
+    only edited stock; Front Desk: Make the bill / Book guarded, removed staff not sent (`knownStaff`), "same as last
+    time" bookable services only and counts kept, card sale `client_ref`, plan sessions of hidden services kept, Called
+    back written to the phone's copy, Bills pull-to-refresh for the range, attendance arrows limited, bill GSTIN from the
+    bill, Try it uses `bookServices`, currency symbols; plain words (Staff sales and commission, staff WhatsApp lock).
+  - **Still open** (in the report): customer files stored as base64 in messages (move to storage), pipeline 500-deal
+    window, discard of a refused offline booking drops its bill, new shop order dedupe, members search 300, booking on a
+    holiday, Google sign-in back, Team sheet errors behind the sheet. **Blocks a public release**: the server deploy (the
+    live site lacked `/api/onboarding`, `/api/pipeline/team`, `/api/pipeline/tasks`, `/api/team/auto-assign` on 1 Dec),
+    notifications untried on a phone, no crash reporting. Recommended: deploy, closed test with 3–5 shops, then release.
+    Market research (prices, gaps such as WhatsApp Business app coexistence, click-to-WhatsApp ads, payment links, a
+    scheduler, yearly plans) is in the published report.
+
 - **Tickets the same for every business app, with a ticket page in the app** (owner, 1 Dec 2026: "tickets for all 3
   common build it in the mobile app").
   - Server: `lib/tickets/customer.ts` `ticketCustomer(db, user, ticket)` (+ `connectorsInUse`, same rule as

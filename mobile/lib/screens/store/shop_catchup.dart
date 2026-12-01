@@ -84,7 +84,16 @@ class _ProductOptionsScreenState extends State<ProductOptionsScreen> {
     }
     setState(() { _saving = true; _error = ''; });
     try {
-      final d = await AppScope.read(context).ask('/api/commerce/products/options', {'productId': widget.productId, 'options': options, 'variants': _variants}, method: 'PUT');
+      // Stock only for the sizes whose stock box was changed here: an order taken since this screen opened keeps its
+      // count (the server keeps the saved stock of a size sent without one)
+      final sent = [
+        for (final v in _variants)
+          {
+            for (final e in v.entries)
+              if (e.key != '_stockEdited' && (e.key != 'stock' || v['_stockEdited'] == true)) e.key: e.value,
+          },
+      ];
+      final d = await AppScope.read(context).ask('/api/commerce/products/options', {'productId': widget.productId, 'options': options, 'variants': sent}, method: 'PUT');
       if (!mounted) return;
       _fill(d);
       if (mounted) toast(context, options.isEmpty ? 'Options removed.' : 'Saved. Set the price and stock of each below.');
@@ -131,7 +140,10 @@ class _ProductOptionsScreenState extends State<ProductOptionsScreen> {
                         Expanded(child: Text('${v['name']}', style: const TextStyle(fontWeight: FontWeight.w600))),
                         SizedBox(width: 84, child: TextFormField(initialValue: v['price'] == null ? '' : '${v['price']}', keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Price', hintText: 'Same'), onChanged: (x) => v['price'] = x.trim().isEmpty ? null : num.tryParse(x))),
                         const SizedBox(width: 8),
-                        SizedBox(width: 72, child: TextFormField(initialValue: v['stock'] == null ? '' : '${v['stock']}', keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Stock'), onChanged: (x) => v['stock'] = x.trim().isEmpty ? null : int.tryParse(x))),
+                        SizedBox(width: 72, child: TextFormField(initialValue: v['stock'] == null ? '' : '${v['stock']}', keyboardType: TextInputType.number, decoration: const InputDecoration(labelText: 'Stock'), onChanged: (x) {
+                          v['stock'] = x.trim().isEmpty ? null : int.tryParse(x);
+                          v['_stockEdited'] = true;
+                        })),
                         Checkbox(value: v['active'] != false, onChanged: (x) => setState(() => v['active'] = x == true)),
                       ]),
                     ),

@@ -24,6 +24,7 @@ class _NewBookingScreenState extends State<NewBookingScreen> {
   int? _dayOffset;
   String? _time;
   bool _tried = false;
+  bool _saving = false;
   final _notes = TextEditingController();
 
   /// Today when the screen opened: the day chips and the picked day count from it, so a booking made just after
@@ -88,6 +89,9 @@ class _NewBookingScreenState extends State<NewBookingScreen> {
     final minutes = _services.map(desk.service).fold<int>(0, (s, x) => s + ((x?['duration_minutes'] as num?)?.toInt() ?? 30));
     final localId = AppState.newLocalId();
     final day = '${_day.year}-${_day.month.toString().padLeft(2, '0')}-${_day.day.toString().padLeft(2, '0')}';
+    // One tap books once (a quick second tap on a slow phone made two bookings and two WhatsApps)
+    if (_saving) return;
+    setState(() => _saving = true);
     await app.counterAction(
       kind: 'booking',
       label: 'Booking for ${name.isEmpty ? _customer['phone'] : name} · ${formatDay(_day)}, ${_label(_time!)}',
@@ -139,12 +143,14 @@ class _NewBookingScreenState extends State<NewBookingScreen> {
                     phoneError: _tried ? phoneError('${_customer['phone'] ?? ''}') : null,
                     nameError: _tried && '${_customer['name'] ?? ''}'.trim().isEmpty && '${_customer['phone'] ?? ''}'.isEmpty ? 'Give a name or a mobile number.' : null,
                     onChanged: (c) => setState(() => _customer = c),
-                    onRepeat: (ids, staff) => setState(() {
+                    onRepeat: (ids, staff, _) => setState(() {
+                      // Only what can be booked (a billing-only item was on the last bill, not in this list) and people
+                      // still on the team
                       _services = [
                         for (final id in ids)
-                          if (desk.service(id) != null) id,
+                          if (desk.bookServices.any((s) => s['id'] == id)) id,
                       ];
-                      final who = staff.whereType<String>().toSet();
+                      final who = staff.map(desk.knownStaff).whereType<String>().toSet();
                       _staff = who.length == 1 ? who.first : _staff;
                     }),
                   ),
@@ -218,7 +224,7 @@ class _NewBookingScreenState extends State<NewBookingScreen> {
             color: Colors.white,
             border: Border(top: BorderSide(color: Brand.line)),
           ),
-          child: FilledButton.icon(onPressed: () => _save(desk), icon: const Icon(Icons.event_available), label: Text(_time == null ? 'Book' : 'Book ${formatDay(_day)}, ${_label(_time!)}')),
+          child: FilledButton.icon(onPressed: _saving ? null : () => _save(desk), icon: const Icon(Icons.event_available), label: Text(_time == null ? 'Book' : 'Book ${formatDay(_day)}, ${_label(_time!)}')),
         ),
       )),
     );

@@ -150,7 +150,7 @@ class _ChatTicketsScreenState extends State<ChatTicketsScreen> {
                     ),
                   ),
                   if (_team.isEmpty)
-                    const Text('No team members found. Add people from Team on the web.', style: TextStyle(color: Brand.muted))
+                    const Text('No team members yet. Add people in More → Team members.', style: TextStyle(color: Brand.muted))
                   else
                     Card(
                       child: Column(

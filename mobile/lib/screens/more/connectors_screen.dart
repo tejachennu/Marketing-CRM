@@ -42,7 +42,7 @@ const _connectors = [
     'Deals by stage, follow-ups due today',
     'WhatsApp a lead in one tap',
     'Won, lost and win rate by person',
-  ], ''),
+  ], 'Deals tab'),
 ];
 
 class _ConnectorsScreenState extends State<ConnectorsScreen> {

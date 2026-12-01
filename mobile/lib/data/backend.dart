@@ -75,6 +75,9 @@ class HttpBackend implements Backend {
     '/api/commerce/products/import': 65,
     '/api/commerce/shipping/ship': 65,
     '/api/ai/': 40,
+    // Many deals with their chats, and a big campaign's audience, take longer than a usual change
+    '/api/pipeline/leads/assign': 65,
+    '/api/campaigns': 90,
     '/api/whatsapp-templates/ai-draft': 40,
     '/api/salon/booking-flow/': 40,
     '/api/knowledge/gaps': 40,

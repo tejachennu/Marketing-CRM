@@ -201,7 +201,8 @@ class _BillScreenState extends State<BillScreen> {
                                   ),
                                 ),
                                 Text(
-                                  desk.hasGst ? 'TAX INVOICE' : 'BILL',
+                                  // The bill's own GSTIN (as it was when made), not today's setting
+                                  '${(i['business'] as Map?)?['gstin'] ?? ''}'.trim().isNotEmpty || (i['business'] == null && desk.hasGst) ? 'TAX INVOICE' : 'BILL',
                                   style: TextStyle(fontSize: 11, letterSpacing: 1.3, fontWeight: FontWeight.w700, color: status == 'void' ? Brand.muted : Colors.white70),
                                 ),
                               ],

@@ -76,7 +76,9 @@ class Push {
           final kind = '${message.data['kind'] ?? ''}';
           final open = '${message.data['open'] ?? ''}';
           final note = message.notification;
-          if (note == null || (kind == 'message' && open.startsWith('chat:'))) return;
+          // A chat given to you is not a customer's message: it shows (and the chat lists catch up by themselves)
+          final given = '${message.data['tag'] ?? ''}'.startsWith('assign:');
+          if (note == null || (kind == 'message' && open.startsWith('chat:') && !given)) return;
           Notifier.instance.notify(Notice(title: note.title ?? 'WAMA CRM', body: note.body ?? '', bookings: open == 'bookings', open: open == 'bookings' ? null : open));
         });
         // The app was closed and a notification opened it (the tap waits until the screens are ready)

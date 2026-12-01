@@ -17,7 +17,8 @@ final navigatorKey = GlobalKey<NavigatorState>();
 /// Opens what a notification is about: the chat, or the Front Desk with the booking requests.
 void openNotice(AppState app, String payload, {bool waited = false}) {
   // Signed out (an old notification from before): nothing of it to open
-  if (!app.signedIn) return;
+  // Paused (trial or plan ended): only the plan screen shows, never a customer's chat over it
+  if (!app.signedIn || app.paused) return;
   final nav = navigatorKey.currentState;
   if (nav == null) {
     // The notification opened the app and its screens are not up yet: open it once they are
@@ -80,7 +81,8 @@ class _NoticeHostState extends State<NoticeHost> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     Notifier.instance.inForeground = state == AppLifecycleState.resumed;
-    if (state == AppLifecycleState.resumed) unawaited(widget.app.syncNow());
+    // Back from a call, WhatsApp or a payment page: send what waits; the lists only if the last refresh is old
+    if (state == AppLifecycleState.resumed) unawaited(widget.app.resumeSync());
   }
 
   @override

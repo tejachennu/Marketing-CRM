@@ -32,6 +32,12 @@ class _AssistantScreenState extends State<AssistantScreen> {
     final app = AppScope.read(context);
     final text = question.trim();
     if (text.isEmpty || _busy) return;
+    // What came before this question, as the website sends it: not the question itself (the server adds it) and not
+    // the error lines, so the answer is the one a customer would get on WhatsApp
+    final history = [
+      for (final m in _chat)
+        if (m['role'] == 'user' || m['role'] == 'assistant') {'role': m['role'], 'content': m['content']},
+    ];
     setState(() {
       _chat.add({'role': 'user', 'content': text});
       _busy = true;
@@ -42,9 +48,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
         'action': 'send_message',
         'sessionId': _session,
         'message': text,
-        'chatHistory': [
-          for (final m in _chat) {'role': m['role'], 'content': m['content']},
-        ],
+        'chatHistory': history,
       });
       _session = '${data['sessionId'] ?? _session}';
       // Closed while the AI was answering: nothing left to show it on
