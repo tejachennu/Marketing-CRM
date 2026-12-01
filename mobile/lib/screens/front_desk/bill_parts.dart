@@ -52,7 +52,32 @@ class BillStep extends StatelessWidget {
   );
 }
 
-/// How they paid: four big tiles (Cash, UPI, Card, Pay later). null = pay later.
+/// No way of paying picked yet: the tiles start empty (a ready-picked UPI was saved by mistake when the customer paid
+/// cash), and Save asks (`askHowPaid`).
+const notPicked = '-';
+
+/// Asked on Save when no tile was picked: "How did they pay ₹700?" with the four tiles. A record = picked (method null =
+/// pay later); null = closed without picking (nothing is saved).
+Future<({String? method})?> askHowPaid(BuildContext context, String amount) => showModalBottomSheet<({String? method})>(
+  context: context,
+  showDragHandle: true,
+  builder: (sheet) => SafeArea(
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text('How did they pay $amount?', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+          const SizedBox(height: 14),
+          PaymentTiles(value: notPicked, onChanged: (v) => Navigator.pop(sheet, (method: v))),
+        ],
+      ),
+    ),
+  ),
+);
+
+/// How they paid: four big tiles (Cash, UPI, Card, Pay later). null = pay later; [notPicked] = none lit yet.
 class PaymentTiles extends StatelessWidget {
   const PaymentTiles({super.key, required this.value, required this.onChanged});
   final String? value;

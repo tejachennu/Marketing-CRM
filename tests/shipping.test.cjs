@@ -249,6 +249,26 @@ test('cancel: only before the courier has it; the AWB is cleared from the order'
   await assert.rejects(S.cancelShipment(db, orgRow(), { ...db.tables.commerce_shipments[0], status: 'in_transit' }, fetcher), /already has this parcel/)
 })
 
+test('cancelling an order calls off its courier bookings the courier has not picked up (fixes all, 1 Dec 2026)', async () => {
+  const db = salonDb({ organizations: [orgRow()], commerce_orders: [order()], commerce_shipments: [
+    { id: 'sh1', organization_id: ORG, order_id: ORDER, provider: 'shiprocket', provider_order_id: '16161616', awb: 'A1', status: 'pickup_scheduled', created_at: '2026-11-17T07:00:00Z' },
+    { id: 'sh2', organization_id: ORG, order_id: ORDER, provider: 'shiprocket', provider_order_id: '17171717', awb: 'A2', status: 'in_transit', created_at: '2026-11-17T08:00:00Z' },
+    { id: 'sh3', organization_id: ORG, order_id: ORDER, provider: 'shiprocket', provider_order_id: '18181818', awb: 'A3', status: 'cancelled', created_at: '2026-11-17T06:00:00Z' },
+  ] })
+  const fetcher = fakeFetch(SR_ROUTES)
+  const out = await S.cancelOpenShipments(db, ORG, ORDER, fetcher)
+  assert.deepEqual(out, { cancelled: 1, withCourier: 1, failed: 0 })
+  assert.equal(db.tables.commerce_shipments.find((s) => s.id === 'sh1').status, 'cancelled')
+  assert.equal(db.tables.commerce_shipments.find((s) => s.id === 'sh2').status, 'in_transit', 'the parcel already with the courier is left')
+  assert.equal(fetcher.calls.filter((c) => c.path.endsWith('/orders/cancel')).length, 1)
+  // The courier refuses: reported, never thrown
+  const refused = salonDb({ organizations: [orgRow()], commerce_orders: [order()], commerce_shipments: [{ id: 'sh4', organization_id: ORG, order_id: ORDER, provider: 'shiprocket', provider_order_id: '1', awb: 'A4', status: 'booked' }] })
+  const failing = fakeFetch({ ...SR_ROUTES, '/orders/cancel': { status: 500, body: { message: 'down' } } })
+  assert.deepEqual(await S.cancelOpenShipments(refused, ORG, ORDER, failing), { cancelled: 0, withCourier: 0, failed: 1 })
+  // No bookings: nothing to do
+  assert.deepEqual(await S.cancelOpenShipments(salonDb({ organizations: [orgRow()], commerce_shipments: [] }), ORG, ORDER, fetcher), { cancelled: 0, withCourier: 0, failed: 0 })
+})
+
 test('settings: view never shows the password or tokens; ready only with a pickup place', () => {
   const view = S.shippingView(orgRow(), 'https://wamacrm.magnetora.in')
   const json = JSON.stringify(view)

@@ -47,7 +47,8 @@ class _NewBillScreenState extends State<NewBillScreen> {
 
   /// Paid from the card's credit (up to the bill's total).
   num _fromCard(num total) => _card == null ? 0 : (num.tryParse('${_card!['credit_balance'] ?? ''}') ?? 0).clamp(0, total);
-  String? _payment = 'upi';
+  String? _payment = notPicked;
+  String? get _method => _payment == notPicked ? null : _payment;
   bool _whatsapp = true;
   bool _saving = false;
   bool _tried = false;
@@ -57,6 +58,14 @@ class _NewBillScreenState extends State<NewBillScreen> {
     setState(() => _tried = true);
     if (phoneError('${_customer['phone'] ?? ''}') != null) return toast(context, 'Check the mobile number.');
     if (_services.isEmpty) return toast(context, 'Choose at least one service.');
+    if (_saving) return;
+    // Nothing picked under "Paid by": ask now (the money is what the business counts at night)
+    final due = _total(desk) - _fromCard(_total(desk));
+    if (_payment == notPicked && due > 0) {
+      final picked = await askHowPaid(context, formatRupees(due));
+      if (picked == null || !mounted) return;
+      setState(() => _payment = picked.method);
+    }
     setState(() => _saving = true);
     final name = '${_customer['name'] ?? ''}'.trim();
     final phone = '${_customer['phone'] ?? ''}'.trim();
@@ -83,7 +92,7 @@ class _NewBillScreenState extends State<NewBillScreen> {
         'staff_id': oneStaff,
         'staff_ids': staffIds,
         'discount': ?discountBody(_discount),
-        'payment_method': _payment,
+        'payment_method': _method,
         'membership_id': ?_card?['id'],
         'send_whatsapp': _whatsapp,
       },
@@ -92,8 +101,8 @@ class _NewBillScreenState extends State<NewBillScreen> {
         'customer_phone': phone.isEmpty ? null : phone,
         'total': total,
         'membership_paid': fromCard,
-        'status': covered || _payment != null ? 'paid' : 'unpaid',
-        'payment_method': covered ? 'membership' : _payment,
+        'status': covered || _method != null ? 'paid' : 'unpaid',
+        'payment_method': covered ? 'membership' : _method,
         'issued_at': DateTime.now().toUtc().toIso8601String(),
         'items': items,
       },

@@ -17,6 +17,9 @@ test('A walk-in visit starts at its length before now, never before midnight Ind
   const midday = Date.parse('2026-12-01T06:30:00Z')
   assert.equal(A.walkInStart(midday, 45), '2026-12-01T05:45:00.000Z')
   assert.equal(A.walkInStart(midday, 0), '2026-12-01T06:30:00.000Z')
+  // Just after midnight the visit keeps its full length (it ends a little after now, still today)
+  assert.deepEqual(A.walkInTimes(justAfterMidnight, 30), { starts_at: '2026-11-30T18:30:00.000Z', ends_at: '2026-11-30T19:00:00.000Z' })
+  assert.deepEqual(A.walkInTimes(midday, 45), { starts_at: '2026-12-01T05:45:00.000Z', ends_at: '2026-12-01T06:30:00.000Z' })
 })
 
 test('"Same as last time": services, who did them and how many line up (a card line and a paid line are one service)', () => {
@@ -58,4 +61,19 @@ test('An action that never finished says so after 3 minutes instead of "still be
   const done = await L.claimClientRef(db, ORG, 'ref-done-001')
   assert.deepEqual(done, { fresh: false, result: { success: true } })
   assert.deepEqual(await L.claimClientRef(db, ORG, 'ref-brand-new'), { fresh: true })
+})
+
+test('a new shop order sent twice (lost answer) is made once: the orders route claims the app\'s reference', () => {
+  const fs = require('fs')
+  const path = require('path')
+  const route = fs.readFileSync(path.join(__dirname, '..', 'app/api/commerce/orders/route.ts'), 'utf8')
+  assert.match(route, /isClientRef\(body\?\.client_ref\) \? `order:\$\{body\.client_ref\}`/)
+  const create = route.slice(route.indexOf("if (action === 'create')"))
+  assert.ok(create.indexOf('claimClientRef') < create.indexOf('createManualOrder('), 'claimed before the order is made')
+  assert.match(create, /saveClientResult\(supabase, organizationId, clientRef, answer\)/)
+  assert.match(create, /releaseClientRef/)
+  const app = fs.readFileSync(path.join(__dirname, '..', 'mobile/lib/screens/store/new_order_screen.dart'), 'utf8')
+  assert.match(app, /'client_ref': _ref/)
+  // Cancelling an order calls off the courier
+  assert.match(route, /cancelOpenShipments\(supabase, organizationId, orderId\)/)
 })

@@ -673,8 +673,8 @@ class _AppointmentRow extends StatelessWidget {
         ? null
         : switch (status) {
             'booked' => small('Arrived', () => step('Marked arrived', 'arrived')),
-            'arrived' => small('Start', () => step('Started', 'in_service')),
-            'in_service' => small(
+            // Arrived → Bill in one tap (Start stays on the visit's own page, for shops that track it)
+            'arrived' || 'in_service' => small(
               'Bill',
               () => Navigator.push(
                 context,

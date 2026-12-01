@@ -521,23 +521,52 @@ class _ItemCard extends StatelessWidget {
                   Expanded(
                     child: OutlinedButton(
                       onPressed: () async {
-                        // Gone for good (with anything that depends on it), and it sits next to Try again: ask first
-                        final ok = await showDialog<bool>(
+                        // Gone for good (with anything that depends on it), and it sits next to Try again: ask first.
+                        // Say what goes with it; a bill made after a refused booking can stay as a walk-in bill.
+                        final after = app.dependentsOf(item);
+                        final bills = [for (final o in after) if (walkInFromCheckout(item.body, o.body, item.localId ?? '', '') != null) o];
+                        final others = [for (final o in after) if (!bills.contains(o)) o];
+                        final what = await showDialog<String>(
                           context: context,
                           builder: (d) => AlertDialog(
                             title: const Text('Discard this change?'),
-                            content: const Text('It will not be saved. This cannot be undone.'),
+                            content: Column(
+                              mainAxisSize: MainAxisSize.min,
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                const Text('It will not be saved. This cannot be undone.'),
+                                if (bills.isNotEmpty) ...[
+                                  const SizedBox(height: 12),
+                                  Text(
+                                    bills.length == 1 ? 'You billed this visit on the phone: ${bills.first.label}. Keep the bill as a walk-in bill?' : 'You billed this visit on the phone (${bills.length} bills). Keep them as walk-in bills?',
+                                    style: const TextStyle(fontWeight: FontWeight.w600),
+                                  ),
+                                ],
+                                if (others.isNotEmpty) ...[
+                                  const SizedBox(height: 12),
+                                  Text('These need it and go too:', style: const TextStyle(fontWeight: FontWeight.w600)),
+                                  for (final o in others.take(4)) Text('• ${o.label}', maxLines: 2, overflow: TextOverflow.ellipsis),
+                                  if (others.length > 4) Text('and ${others.length - 4} more'),
+                                ],
+                              ],
+                            ),
                             actions: [
-                              TextButton(onPressed: () => Navigator.pop(d, false), child: const Text('Keep')),
+                              TextButton(onPressed: () => Navigator.pop(d), child: const Text('Keep')),
+                              if (bills.isNotEmpty)
+                                TextButton(
+                                  onPressed: () => Navigator.pop(d, 'all'),
+                                  style: TextButton.styleFrom(foregroundColor: Brand.red),
+                                  child: const Text('Discard all'),
+                                ),
                               TextButton(
-                                onPressed: () => Navigator.pop(d, true),
-                                style: TextButton.styleFrom(foregroundColor: Brand.red),
-                                child: const Text('Discard'),
+                                onPressed: () => Navigator.pop(d, bills.isNotEmpty ? 'keep_bill' : 'all'),
+                                style: bills.isNotEmpty ? null : TextButton.styleFrom(foregroundColor: Brand.red),
+                                child: Text(bills.isNotEmpty ? 'Keep the bill' : 'Discard'),
                               ),
                             ],
                           ),
                         );
-                        if (ok == true) await app.discard(item);
+                        if (what != null) await app.discard(item, keepBills: what == 'keep_bill');
                       },
                       child: const Text('Discard'),
                     ),

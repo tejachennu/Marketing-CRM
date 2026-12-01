@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -65,6 +67,40 @@ class _MembersScreenState extends State<MembersScreen> {
   String _state = '';
   String _error = '';
 
+  /// The list holds the newest 300 cards: a search also asks the server, so an older card is found too
+  List<Map<String, dynamic>>? _found;
+  String _foundFor = '';
+  Timer? _searchSoon;
+
+  @override
+  void dispose() {
+    _searchSoon?.cancel();
+    super.dispose();
+  }
+
+  void _search(String value) {
+    setState(() => _q = value);
+    _searchSoon?.cancel();
+    final q = value.trim();
+    if (q.length < 2 || (_cards?.length ?? 0) < 300) {
+      if (_found != null) setState(() => _found = null);
+      return;
+    }
+    _searchSoon = Timer(const Duration(milliseconds: 400), () async {
+      final app = AppScope.read(context);
+      try {
+        final data = await app.backend.get('/api/salon/memberships', {'organizationId': app.orgId, 'view': 'cards', 'q': q});
+        if (!mounted || _q.trim() != q) return;
+        setState(() {
+          _found = [for (final c in (data['cards'] as List? ?? const [])) Map<String, dynamic>.from(c as Map)];
+          _foundFor = q;
+        });
+      } catch (_) {
+        // Offline or slow: the cards on the phone are still searched
+      }
+    });
+  }
+
   @override
   void initState() {
     super.initState();
@@ -91,11 +127,18 @@ class _MembersScreenState extends State<MembersScreen> {
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
     final manage = app.can('manage');
-    final cards = (_cards ?? const <Map<String, dynamic>>[]).where((c) {
+    // The server's answer for this search joins the cards on the phone (each card once)
+    final server = _found != null && _foundFor == _q.trim() ? _found! : const <Map<String, dynamic>>[];
+    final known = {for (final c in _cards ?? const <Map<String, dynamic>>[]) '${c['id']}'};
+    final cards = [...?_cards, for (final c in server) if (!known.contains('${c['id']}')) c].where((c) {
       final s = memberCardState(c);
       if (_state.isNotEmpty && !(s == _state || (_state == 'active' && s == 'expiring'))) return false;
       final q = _q.trim().toLowerCase();
-      return q.isEmpty || '${c['customer_name']} ${c['card_number']} ${c['customer_phone']}'.toLowerCase().contains(q);
+      // The server already matched its cards (a phone typed with spaces too)
+      if (!known.contains('${c['id']}')) return true;
+      final digits = q.replaceAll(RegExp(r'\D'), '');
+      final words = '${c['customer_name']} ${c['card_number']} ${c['customer_phone']}'.toLowerCase();
+      return q.isEmpty || words.contains(q) || (digits.length >= 4 && '${c['customer_phone']}'.replaceAll(RegExp(r'\D'), '').contains(digits));
     }).toList();
     return DefaultTabController(
       length: 2,
@@ -134,7 +177,7 @@ class _MembersScreenState extends State<MembersScreen> {
                     child: ListView(
                       padding: const EdgeInsets.only(bottom: 96),
                       children: [
-                        SearchField(hint: 'Name, phone or card number', onChanged: (v) => setState(() => _q = v)),
+                        SearchField(hint: 'Name, phone or card number', onChanged: _search),
                         FilterChips(
                           children: [
                             for (final (value, label) in const [('', 'All'), ('active', 'Active'), ('expiring', 'Ending soon'), ('expired', 'Expired')])

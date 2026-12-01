@@ -61,19 +61,21 @@ class _TeamMembersScreenState extends State<TeamMembersScreen> {
     return p == null ? 'Someone' : personName(p);
   }
 
-  Future<void> _patch(Map<String, dynamic> person, Map<String, dynamic> change, String done) async {
+  /// Save a change to one person; the error in words, or null when it was saved. The person's sheet shows the answer
+  /// inside itself (a toast would sit behind the sheet).
+  Future<String?> _patch(Map<String, dynamic> person, Map<String, dynamic> change) async {
     final app = AppScope.read(context);
     try {
       final data = await app.ask('/api/teammates', {'userId': person['id'], ...change}, method: 'PATCH');
-      if (!mounted) return;
+      if (!mounted) return null;
       final updated = data['teammate'] is Map ? Map<String, dynamic>.from(data['teammate'] as Map) : null;
       setState(() {
         final i = _team!.indexWhere((p) => p['id'] == person['id']);
         if (i >= 0 && updated != null) _team![i] = {..._team![i], ...updated};
       });
-      toast(context, done);
+      return null;
     } catch (e) {
-      if (mounted) toast(context, '$e');
+      return '$e';
     }
   }
 
@@ -132,9 +134,9 @@ class _TeamMembersScreenState extends State<TeamMembersScreen> {
         person: person,
         me: _meIn(app, _team!),
         team: _team!,
-        onPatch: (change, done) async {
-          await _patch(person, change, done);
-          return _team!.firstWhere((p) => p['id'] == person['id'], orElse: () => person);
+        onPatch: (change) async {
+          final error = await _patch(person, change);
+          return (person: _team!.firstWhere((p) => p['id'] == person['id'], orElse: () => person), error: error);
         },
         onRemove: () {
           Navigator.pop(context);
@@ -354,7 +356,7 @@ class _PersonSheet extends StatefulWidget {
   final Map<String, dynamic> person;
   final Map<String, dynamic>? me;
   final List<Map<String, dynamic>> team;
-  final Future<Map<String, dynamic>> Function(Map<String, dynamic> change, String done) onPatch;
+  final Future<({Map<String, dynamic> person, String? error})> Function(Map<String, dynamic> change) onPatch;
   final VoidCallback onRemove;
   @override
   State<_PersonSheet> createState() => _PersonSheetState();
@@ -364,13 +366,27 @@ class _PersonSheetState extends State<_PersonSheet> {
   late Map<String, dynamic> _p = widget.person;
   bool _busy = false;
 
+  /// What happened to the last change, shown at the top of the sheet: saved (green) or why not (red)
+  String? _note;
+  bool _noteBad = false;
+
+  void _say(String text, {bool bad = false}) => setState(() {
+    _note = text;
+    _noteBad = bad;
+  });
+
   Future<void> _save(Map<String, dynamic> change, String done) async {
-    setState(() => _busy = true);
-    final updated = await widget.onPatch(change, done);
+    setState(() {
+      _busy = true;
+      _note = null;
+    });
+    final answer = await widget.onPatch(change);
     if (mounted) {
       setState(() {
-        _p = updated;
+        _p = answer.person;
         _busy = false;
+        _note = answer.error ?? done;
+        _noteBad = answer.error != null;
       });
     }
   }
@@ -425,6 +441,19 @@ class _PersonSheetState extends State<_PersonSheet> {
                 ),
               ],
             ),
+            if (_note != null)
+              Container(
+                margin: const EdgeInsets.only(top: 12),
+                padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
+                decoration: BoxDecoration(color: _noteBad ? Brand.redSoft : Brand.bubble, borderRadius: BorderRadius.circular(10)),
+                child: Row(
+                  children: [
+                    Icon(_noteBad ? Icons.error_outline : Icons.check_circle_outline, size: 20, color: _noteBad ? Brand.red : Brand.blue),
+                    const SizedBox(width: 8),
+                    Expanded(child: Text(_note!, style: TextStyle(color: _noteBad ? Brand.red : Brand.navy, fontWeight: FontWeight.w600))),
+                  ],
+                ),
+              ),
             if (_p['invite_pending'] == true) ...[
               const SizedBox(height: 12),
               Row(
@@ -452,7 +481,7 @@ class _PersonSheetState extends State<_PersonSheet> {
                 onChanged: (v) {
                   if (v == null || _busy || v == assignableRole(_p)) return;
                   final refusal = teamChangeRefusal(widget.me, _p, role: v, adminCount: admins);
-                  if (refusal != null) return toast(context, refusal);
+                  if (refusal != null) return _say(refusal, bad: true);
                   final label = teamRoles.firstWhere((r) => r.$1 == v).$2;
                   _save({'role': v}, '$name is now ${label == 'Admin' || label == 'Agent' ? 'an' : 'a'} $label.');
                 },
@@ -598,6 +627,7 @@ class _ShareSheet extends StatefulWidget {
 class _ShareSheetState extends State<_ShareSheet> {
   late bool _on = widget.current.on;
   late final Set<String> _members = {...widget.current.members};
+  String? _error;
 
   @override
   Widget build(BuildContext context) {
@@ -619,17 +649,25 @@ class _ShareSheetState extends State<_ShareSheet> {
               for (final p in widget.people)
                 CheckboxListTile(
                   value: _members.contains(p['id']),
-                  onChanged: (v) => setState(() => v == true ? _members.add('${p['id']}') : _members.remove(p['id'])),
+                  onChanged: (v) => setState(() {
+                    v == true ? _members.add('${p['id']}') : _members.remove(p['id']);
+                    _error = null;
+                  }),
                   secondary: Avatar(personName(p), size: 36),
                   title: Text(personName(p)),
                   subtitle: Text(roleLabel(p)),
                 ),
             ],
+            if (_error != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                child: Text(_error!, style: const TextStyle(color: Brand.red, fontWeight: FontWeight.w600)),
+              ),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
               child: FilledButton(
                 onPressed: () {
-                  if (_on && _members.isEmpty) return toast(context, 'Tick at least one person.');
+                  if (_on && _members.isEmpty) return setState(() => _error = 'Tick at least one person.');
                   // Kept in the team's order
                   final order = [for (final p in widget.people) '${p['id']}'].where(_members.contains).toList();
                   Navigator.pop(context, (on: _on, members: order));

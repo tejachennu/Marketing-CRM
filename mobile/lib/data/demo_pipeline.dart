@@ -140,6 +140,8 @@ class DemoPipeline {
       list = dealsOf(list, switch (q['owner'] ?? '') { 'me' => 'me', 'none' => 'none', final o => o }, _me);
       final words = (q['q'] ?? '').trim().toLowerCase();
       if (words.isNotEmpty) list = list.where((d) => '${d['title']} ${dealCustomer(d)} ${(d['contact'] as Map?)?['phone'] ?? ''}'.toLowerCase().contains(words)).toList();
+      // follow=due: a follow-up today or before (like the server)
+      if (q['follow'] == 'due') list = list.where((d) => const ['overdue', 'today'].contains(followUpState(d['next_follow_up_at'] as String?, DateTime.now()))).toList();
       list.sort((a, b) => '${b['created_at']}'.compareTo('${a['created_at']}'));
       final offset = int.tryParse(q['offset'] ?? '') ?? 0;
       final limit = int.tryParse(q['limit'] ?? '') ?? 50;

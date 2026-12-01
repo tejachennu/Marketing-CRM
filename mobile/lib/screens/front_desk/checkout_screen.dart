@@ -25,7 +25,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   late final List<String?> _bookedWho = [for (final s in _booked) (s['staff_id'] ?? widget.appointment['staff_id']) as String?];
   Map<String, String?> _extraWho = {};
   Map<String, num>? _discount;
-  String? _payment = 'upi';
+  String? _payment = notPicked;
+  String? get _method => _payment == notPicked ? null : _payment;
   bool _whatsapp = true;
 
   /// The customer's membership card used on this bill (the server takes its sessions, discount and credit).
@@ -53,6 +54,14 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
 
   Future<void> _save(FrontDesk desk) async {
     if (_saving) return;
+    // Nothing picked under "Paid by": ask now
+    final (card, advance) = _paidBefore(_total(desk));
+    final due = _total(desk) - card - advance;
+    if (_payment == notPicked && due > 0) {
+      final picked = await askHowPaid(context, formatRupees(due));
+      if (picked == null || !mounted) return;
+      setState(() => _payment = picked.method);
+    }
     setState(() => _saving = true);
     final app = AppScope.read(context);
     final a = widget.appointment;
@@ -77,7 +86,7 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         'extra_service_ids': _extra,
         'staff_ids': staffIds,
         'discount': ?discountBody(_discount),
-        'payment_method': _payment,
+        'payment_method': _method,
         'membership_id': ?_card?['id'],
         'send_whatsapp': _whatsapp,
       },
@@ -87,8 +96,8 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
         'total': total,
         'membership_paid': fromCard,
         'advance_paid': fromAdvance,
-        'status': covered || _payment != null ? 'paid' : 'unpaid',
-        'payment_method': covered ? (fromAdvance > 0 && fromAdvance >= fromCard ? 'online' : 'membership') : _payment,
+        'status': covered || _method != null ? 'paid' : 'unpaid',
+        'payment_method': covered ? (fromAdvance > 0 && fromAdvance >= fromCard ? 'online' : 'membership') : _method,
         'issued_at': DateTime.now().toUtc().toIso8601String(),
         'items': items,
       },

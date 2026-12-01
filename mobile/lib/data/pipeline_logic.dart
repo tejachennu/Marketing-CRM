@@ -146,3 +146,15 @@ String quoteState(Map quote, DateTime now) {
   if (until.length >= 10 && until.substring(0, 10).compareTo(istDateOf(now)) < 0) return 'Expired';
   return quote['viewed_at'] != null ? 'Opened by the customer' : 'Waiting for answer';
 }
+
+/// The board's newest open deals plus those due (today or late) that are older than them, each deal once.
+List<Map<String, dynamic>> mergeDeals(List? newest, List? due) {
+  final out = <Map<String, dynamic>>[];
+  final seen = <String>{};
+  for (final d in [...?newest, ...?due]) {
+    if (d is! Map) continue;
+    final deal = Map<String, dynamic>.from(d);
+    if (seen.add('${deal['id']}')) out.add(deal);
+  }
+  return out;
+}

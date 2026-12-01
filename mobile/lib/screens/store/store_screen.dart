@@ -788,7 +788,7 @@ class _OrderScreenState extends State<OrderScreen> {
         context,
         title: 'Cancel order #$number?',
         message: _order['payment_status'] == 'paid'
-            ? 'This order is already paid. Canceling it does not return the money: after canceling, tap Refund below to send $total back. If a courier is booked, cancel the booking too.'
+            ? 'This order is already paid. Canceling it does not return the money: after canceling, tap Refund below to send $total back. A courier booked for it is called off too.'
             : hasPaymentRequest(_order)
             ? 'The payment request in the customer\'s chat is withdrawn too, so they can no longer pay for it. A canceled order cannot be reopened.'
             : 'A canceled order cannot be reopened.',
@@ -814,7 +814,8 @@ class _OrderScreenState extends State<OrderScreen> {
     }, status);
     if (data == null || !mounted) return;
     final label = statusLabel(status);
-    final withdrawn = status == 'canceled' && data['paymentRequestCanceled'] == true ? ' The payment request in their chat was withdrawn.' : '';
+    final courier = status == 'canceled' && '${data['courierNote'] ?? ''}'.isNotEmpty ? ' ${data['courierNote']}' : '';
+    final withdrawn = '${status == 'canceled' && data['paymentRequestCanceled'] == true ? ' The payment request in their chat was withdrawn.' : ''}$courier';
     if (!_notify) {
       toast(context, 'Order #$number is now “$label”.$withdrawn');
     } else if (data['notified'] == true) {

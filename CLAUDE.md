@@ -127,6 +127,51 @@ Email: `HOSTINGER_SMTP_*`, `SENDGRID_*`. Other: `NEXT_PUBLIC_APP_URL`, `CRON_SEC
 
 ## What has been built (recent history, newest first)
 
+- **The release check's open problems fixed, crash reporting of our own, three simpler screens** (owner, 1 Dec 2026:
+  "fix all issues").
+  - **Customer files from WhatsApp are real files now**: the webhook saves the downloaded photo / voice note / PDF in
+    the `media-attachments` bucket under `whatsapp/<workspace>/<sha1 of Meta's media id>.<ending>` (`lib/chat-files.ts`
+    `keepChatFile`, `fileEnding`, `chatFilePath`; same id = same file) and keeps the base64 `data:` link only when storage
+    refuses (old messages keep their data links; web and app show both). Tests `tests/chat-files.test.cjs`.
+  - **Shop orders**: a new order from the app carries `client_ref` (`order:<ref>` in `salon_action_log`, the campaign
+    pattern), so a save sent again after a lost answer gives back the same order. **Cancelling an order calls off its
+    courier bookings** the courier has not picked up (`cancelOpenShipments` in `lib/commerce/shipping.ts`; a parcel with
+    the courier is left; a refusal is reported) and the answer has `couriers` + `courierNote` (shown by web and app).
+  - **Walk-in visit times**: `walkInTimes` (actions.ts) keeps a walk-in visit's full length just after midnight India
+    time (starts at midnight, ends a little after now); `walkInStart` stays for older callers.
+  - **App, Deals**: also loads `pipeline_due` (`/api/pipeline/leads?status=active&follow=due&limit=500`) and merges it
+    (`mergeDeals` in `pipeline_logic.dart`), so follow-ups on deals older than the newest 500 show (Follow-ups, the Deals
+    badge); a person's sheet counts from the team numbers and **Give all / Share their deals** fetch all their open deals
+    from the server (`_openDealsOf`, 500 a page). Demo answers `follow=due`.
+  - **App, outbox**: discarding a refused booking lists what goes with it (`dependentsOf`); a bill made on the phone
+    after it can be kept as a walk-in bill (**Keep the bill**: `discard(item, keepBills: true)` →
+    `walkInFromCheckout`: booked services + extras, who did each, discount, payment, card; new `client_ref`).
+  - **App, Front Desk**: Members search also asks the server (`q`) when the phone holds 300 cards, and matches a phone
+    typed with spaces; New booking can book a closed day or shop holiday with a red warning (the counter may book a
+    special visit; the server never refused), and says when the picked person is on leave / absent / week off / half
+    day that day (the day's list is fetched for its attendance).
+  - **App, sign-in**: Google sign-in stops waiting 10 s after the person is back in the app without signing in (it
+    used to spin for 4 minutes); `AppLifecycleListener` in `HttpBackend.signInWithGoogle`.
+  - **App, Team screen**: a person's sheet shows "Saved" / the refusal inside itself (toasts sat behind the sheet);
+    the share sheet says "Tick at least one person" inside too.
+  - **Crash reporting in our own hands**: the app (`lib/data/crash_report.dart`, installed in `main()` unless demo)
+    catches Flutter errors and uncaught ones and posts them to **`POST /api/mobile/errors`** (signed in or not; 30 an
+    hour per person, 10 per address; open after a plan ends). Not sent: no internet, the server's refusals (`ApiException`,
+    `OfflineException`…); the same error once per 10 min, 20 a run; the screen's file comes from the stack. Server
+    `lib/app-errors.ts`: `cleanAppError` (emails, phone numbers, long digit runs and tokens blanked), `errorFingerprint`
+    (message without numbers + the app's own code lines), `saveAppError` (one row per problem per workspace, `count`
+    raised), table **`app_errors`** (lock **724519049**, migration `20261222_app_errors.sql`), **Super Admin → App
+    problems** (`components/superadmin/app-problems.tsx`, `GET/DELETE /api/superadmin/app-errors`; red dot = in the last
+    24 hours; "Fixed, remove it"). App version from `--dart-define=APP_VERSION` (default `1.0.0+1`; keep it in step with
+    pubspec). Tests `tests/app-errors.test.cjs`, `mobile/test/crash_report_test.dart`.
+  - **Simpler screens (app)**: New bill and Make the bill start with **no payment picked** (`notPicked`); Save asks
+    "How did they pay ₹…?" (`askHowPaid` in `bill_parts.dart`) when money is due, so UPI is no longer saved for a cash
+    sale by default. A visit that has **Arrived shows Bill** (Start is on the visit's page). **Tickets**: the tiles and
+    search stay; the view and date chips moved into one **Filter** button (sheet with Show / When, Clear, Show tickets)
+    with a removable "Urgent · Last 7 days" chip.
+  - Tests `mobile/test/fix_all_test.dart`, flows in `screens_test.dart` (Filter, Save bill asks, Make the bill asks).
+    **Next free lock: 724519050.**
+
 - **Release check of the whole app in 10 variations; 62 of 72 problems fixed** (owner, 1 Dec 2026: "check every
   functionality deeply ... in 10 variations ... can it sustain if we release ... sales perspective ... design simple").
   - **How**: 4 line-by-line reviews (core/sign-in/billing/More; chats/tickets/campaigns/templates; Front Desk; Store +
@@ -163,11 +208,11 @@ Email: `HOSTINGER_SMTP_*`, `SENDGRID_*`. Other: `NEXT_PUBLIC_APP_URL`, `CRON_SEC
     time" bookable services only and counts kept, card sale `client_ref`, plan sessions of hidden services kept, Called
     back written to the phone's copy, Bills pull-to-refresh for the range, attendance arrows limited, bill GSTIN from the
     bill, Try it uses `bookServices`, currency symbols; plain words (Staff sales and commission, staff WhatsApp lock).
-  - **Still open** (in the report): customer files stored as base64 in messages (move to storage), pipeline 500-deal
+  - **Still open then** (all fixed the same day, see the entry above): customer files stored as base64 in messages (move to storage), pipeline 500-deal
     window, discard of a refused offline booking drops its bill, new shop order dedupe, members search 300, booking on a
     holiday, Google sign-in back, Team sheet errors behind the sheet. **Blocks a public release**: the server deploy (the
     live site lacked `/api/onboarding`, `/api/pipeline/team`, `/api/pipeline/tasks`, `/api/team/auto-assign` on 1 Dec),
-    notifications untried on a phone, no crash reporting. Recommended: deploy, closed test with 3–5 shops, then release.
+    notifications untried on a phone, no crash reporting (now built, see above). Recommended: deploy, closed test with 3–5 shops, then release.
     Market research (prices, gaps such as WhatsApp Business app coexistence, click-to-WhatsApp ads, payment links, a
     scheduler, yearly plans) is in the published report.
 

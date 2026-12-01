@@ -255,10 +255,13 @@ export async function bookShipment(db: any, org: any, loaded: { order: any; item
   return shipment
 }
 
+/** The courier already has the parcel: it cannot be cancelled, only returned. */
+const WITH_COURIER = ['picked_up', 'in_transit', 'out_for_delivery', 'undelivered', 'returning']
+
 /** Cancel a booked shipment with the courier; the order goes back to "To ship". */
 export async function cancelShipment(db: any, org: any, shipment: any, fetcher?: Fetcher) {
   if (FINAL_SHIPMENT_STATUSES.includes(shipment.status)) throw new ShippingError('This shipment is already finished and cannot be cancelled.')
-  if (['picked_up', 'in_transit', 'out_for_delivery', 'undelivered', 'returning'].includes(shipment.status)) {
+  if (WITH_COURIER.includes(shipment.status)) {
     throw new ShippingError('The courier already has this parcel. Ask the courier for a return (RTO) from their panel instead.')
   }
   if (shipment.provider === 'shiprocket') await shiprocketFor(db, org, fetcher).cancel(String(shipment.provider_order_id))
@@ -272,6 +275,31 @@ export async function cancelShipment(db: any, org: any, shipment: any, fetcher?:
     await db.from('commerce_orders').update({ shipping_address: shipping, updated_at: new Date().toISOString() }).eq('id', order.id)
   }
   return data
+}
+
+/**
+ * An order was cancelled: cancel its courier bookings that the courier has not picked up yet, so no one comes for
+ * a parcel that will not go. A parcel already with the courier is left (the team asks for a return); a refusal from
+ * the courier is reported, never a failure of the cancel itself.
+ */
+export async function cancelOpenShipments(db: any, organizationId: string, orderId: string, fetcher?: Fetcher): Promise<{ cancelled: number; withCourier: number; failed: number }> {
+  const out = { cancelled: 0, withCourier: 0, failed: 0 }
+  let shipments: any[] = []
+  try { shipments = await shipmentsForOrder(db, organizationId, orderId) } catch { return out }
+  const open = shipments.filter((s: any) => !FINAL_SHIPMENT_STATUSES.includes(s.status))
+  if (!open.length) return out
+  const { data: org } = await db.from('organizations').select(SHIPPING_ORG_COLUMNS).eq('id', organizationId).maybeSingle()
+  for (const shipment of open) {
+    if (WITH_COURIER.includes(shipment.status)) { out.withCourier += 1; continue }
+    try {
+      if (!org) throw new Error('no workspace')
+      await cancelShipment(db, org, shipment, fetcher)
+      out.cancelled += 1
+    } catch {
+      out.failed += 1
+    }
+  }
+  return out
 }
 
 /**

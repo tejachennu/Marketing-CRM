@@ -101,6 +101,9 @@ void main() {
       ('tickets', ['Bill not received']),
       ('tickets', ['Solved 2']),
       ('tickets', ['Need a reply']),
+      // One Filter button holds the lists and the dates (fix all, 1 Dec 2026)
+      ('tickets', ['Filter']),
+      ('tickets', ['Filter', 'Urgent', 'Show tickets']),
       ('tickets', ['Bill not received', 'Make a deal']),
       ('tickets', ['Bill not received', 'Mark solved']),
       ('ticket', ['Change']),
@@ -120,6 +123,9 @@ void main() {
       ('shop_messages', ['Edit wording', 'Use the suggestion']),
       ('shop_messages', ['Use one I already have']),
       ('new_bill', ['Haircut (Men)', 'Gold facial']),
+      // Nothing picked under Paid by: Save asks how they paid
+      ('new_bill', ['Haircut (Men)', 'Save bill']),
+      ('checkout', ['Make the bill']),
       ('new_booking', ['Haircut (Men)']),
       ('checkout', ['Ravi', 'Lakshmi']),
       ('bill_paid', ['Cancel this bill']),

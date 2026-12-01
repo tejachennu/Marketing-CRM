@@ -248,7 +248,8 @@ export function OrdersTab({ orgId, canEdit, collectsAddress, currency, onSummary
     if (!data) return
 
     const label = ORDER_STATUS_LABELS[status]
-    const withdrawn = status === 'canceled' && data.paymentRequestCanceled ? ' The payment request in their chat was withdrawn.' : ''
+    const withdrawn = (status === 'canceled' && data.paymentRequestCanceled ? ' The payment request in their chat was withdrawn.' : '')
+      + (status === 'canceled' && data.courierNote ? ` ${data.courierNote}` : '')
     if (!notifyCustomer) showToast('success', `Order #${order.order_number} is now “${label}”.${withdrawn}`)
     else if (data.notified) showToast('success', `Order #${order.order_number} is now “${label}”. The customer was told on WhatsApp.${withdrawn}`)
     else showToast('error', `Order #${order.order_number} is now “${label}”, but the customer was not told: ${data.notifyError || 'WhatsApp did not accept the message.'}`)

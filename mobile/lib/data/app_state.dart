@@ -518,6 +518,7 @@ class AppState extends ChangeNotifier {
         if (pipelineOn) ...[
           load('pipeline', '/api/pipeline', force: true),
           load('pipeline_deals', '/api/pipeline/leads', query: const {'status': 'active', 'limit': '500'}, force: true),
+          load('pipeline_due', '/api/pipeline/leads', query: const {'status': 'active', 'follow': 'due', 'limit': '500'}, force: true),
           load('pipeline_tasks', '/api/pipeline/tasks', query: const {'status': 'open'}, force: true),
         ],
       ]);
@@ -913,15 +914,32 @@ class AppState extends ChangeNotifier {
     await flush();
   }
 
-  Future<void> discard(OutboxItem item) async {
+  /// Changes made on this phone that need this one first (they use the id it was going to get).
+  List<OutboxItem> dependentsOf(OutboxItem item) =>
+      item.localId == null ? const [] : [for (final other in store.outbox()) if (other.id != item.id && other.body.toString().contains(item.localId!)) other];
+
+  /// Discard a change and what needs it. With [keepBills], a bill made after a refused booking is kept as a walk-in bill
+  /// (same customer, services, people, discount and payment) instead of being lost with the booking.
+  Future<void> discard(OutboxItem item, {bool keepBills = false}) async {
     await store.removeOutbox(item.id);
+    var kept = false;
     // Changes that were waiting on it can never be sent either
     if (item.localId != null) {
       for (final other in store.outbox()) {
-        if (other.body.toString().contains(item.localId!)) await store.removeOutbox(other.id);
+        if (!other.body.toString().contains(item.localId!)) continue;
+        await store.removeOutbox(other.id);
+        final asBill = keepBills ? walkInFromCheckout(item.body, other.body, item.localId!, _uuid.v4()) : null;
+        if (asBill != null) {
+          kept = true;
+          await store.putOutbox(OutboxItem(
+            id: _uuid.v4(), kind: 'bill', label: other.label, method: other.method, path: other.path, body: asBill,
+            createdAt: other.createdAt, localId: other.localId, resultIdPath: other.resultIdPath,
+          ));
+        }
       }
     }
     notifyListeners();
+    if (kept) unawaited(flush());
   }
 }
 
@@ -1137,4 +1155,38 @@ class AppScope extends InheritedNotifier<AppState> {
 
   static AppState of(BuildContext context) => context.dependOnInheritedWidgetOfExactType<AppScope>()!.notifier!;
   static AppState read(BuildContext context) => context.getInheritedWidgetOfExactType<AppScope>()!.notifier!;
+}
+
+
+/// A bill made on the phone after a booking that the server then refused: the same bill as a walk-in bill (the booked
+/// services and the extras, with who did each), so discarding the booking does not lose the money taken. Null when
+/// [checkoutBody] is not that booking's bill.
+Map<String, dynamic>? walkInFromCheckout(Map<String, dynamic> bookingBody, Map<String, dynamic> checkoutBody, String bookingLocalId, String newRef) {
+  final booking = bookingBody['action'];
+  final bill = checkoutBody['action'];
+  if (booking is! Map || bill is! Map) return null;
+  if (booking['type'] != 'create_appointment' || bill['type'] != 'complete_and_bill' || '${bill['appointment_id']}' != bookingLocalId) return null;
+  final services = [for (final id in [...(booking['service_ids'] as List? ?? const []), ...(bill['extra_service_ids'] as List? ?? const [])]) '$id'];
+  if (services.isEmpty) return null;
+  final who = bill['staff_ids'] as List? ?? const [];
+  final staff = [for (var i = 0; i < services.length; i++) i < who.length ? who[i] : booking['staff_id']];
+  final customer = Map<String, dynamic>.from(booking['customer'] as Map? ?? const {});
+  final name = '${customer['name'] ?? ''}'.trim();
+  final phone = '${customer['phone'] ?? ''}'.trim();
+  return {
+    ...checkoutBody,
+    'client_ref': newRef,
+    'action': {
+      'type': 'walk_in_bill',
+      'customer': {'contact_id': customer['contact_id'], 'name': name.isEmpty && phone.isEmpty ? 'Walk-in customer' : name, 'phone': phone.isEmpty ? null : phone},
+      'service_ids': services,
+      'quantities': [for (final _ in services) 1],
+      'staff_id': staff.toSet().length == 1 ? staff.first : null,
+      'staff_ids': staff,
+      'discount': ?bill['discount'],
+      'payment_method': bill['payment_method'],
+      'membership_id': ?bill['membership_id'],
+      'send_whatsapp': bill['send_whatsapp'] == true,
+    },
+  };
 }

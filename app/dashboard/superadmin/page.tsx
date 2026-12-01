@@ -14,6 +14,7 @@ import { authSessionManager } from '@/lib/auth-context'
 import { useConfirm } from '@/lib/dialog-context'
 import { getRoleDisplay, toStoredRole } from '@/lib/rbac'
 import { PlatformEmailSettings } from '@/components/superadmin/platform-email-settings'
+import { AppProblems } from '@/components/superadmin/app-problems'
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 
@@ -82,7 +83,7 @@ interface Person {
   organization?: { name: string; slug: string } | null
 }
 
-type Tab = 'overview' | 'workspaces' | 'people' | 'setup' | 'email'
+type Tab = 'overview' | 'workspaces' | 'people' | 'setup' | 'problems' | 'email'
 type Filter = WorkspaceFilter
 
 // ── Helpers ───────────────────────────────────────────────────────────────────
@@ -407,7 +408,7 @@ function SuperAdminConsole() {
         )}
 
         <div className="flex md:hidden gap-1 overflow-x-auto border-b border-[#e3e8f2] dark:border-slate-800">
-          {([['overview', 'Overview'], ['workspaces', `Workspaces (${workspaces.length})`], ['people', `People (${people.length})`], ['setup', 'Setup'], ['email', 'Platform email']] as [Tab, string][]).map(([id, label]) => (
+          {([['overview', 'Overview'], ['workspaces', `Workspaces (${workspaces.length})`], ['people', `People (${people.length})`], ['setup', 'Setup'], ['problems', 'App problems'], ['email', 'Platform email']] as [Tab, string][]).map(([id, label]) => (
             <button key={id} type="button" onClick={() => setTab(id)} className={`px-4 h-11 text-[14.5px] font-semibold whitespace-nowrap border-b-2 -mb-px cursor-pointer ${tab === id ? 'border-[#008069] text-[#008069]' : 'border-transparent text-[#6B7894] hover:text-[#0E1B3D] dark:hover:text-white'}`}>{label}</button>
           ))}
           <Link href="/dashboard/superadmin/advanced" className="ml-auto px-3 h-11 inline-flex items-center gap-1.5 text-[14px] font-semibold text-[#6B7894] hover:text-[#0E1B3D] dark:hover:text-white whitespace-nowrap"><Settings2 size={15} /> Advanced</Link>
@@ -468,6 +469,8 @@ function SuperAdminConsole() {
               {filteredPeople.length > 300 && <p className="px-5 py-3 text-[13px] text-[#6B7894]">Showing the first 300. Search or pick a workspace to narrow it down.</p>}
             </div>
           </div>
+        ) : tab === 'problems' ? (
+          <AppProblems api={api} />
         ) : (
           <PlatformEmailSettings />
         )}

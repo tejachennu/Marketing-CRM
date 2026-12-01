@@ -890,6 +890,7 @@ export default function DashboardLayout({
     { href: '/dashboard/superadmin?tab=workspaces', label: 'Workspaces', icon: Briefcase },
     { href: '/dashboard/superadmin?tab=people', label: 'People', icon: Users },
     { href: '/dashboard/superadmin?tab=setup', label: 'Setup', icon: Settings },
+    { href: '/dashboard/superadmin?tab=problems', label: 'App problems', icon: AlertTriangle },
     { href: '/dashboard/superadmin?tab=email', label: 'Platform email', icon: Key },
     { href: '/dashboard/superadmin/advanced', label: 'Workspace keys and AI', icon: Shield },
   ]

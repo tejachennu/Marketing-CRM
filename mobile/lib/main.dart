@@ -38,6 +38,7 @@ import 'screens/pipeline/deal_screen.dart';
 import 'screens/pipeline/new_deal_screen.dart';
 import 'screens/pipeline/pipeline_screen.dart';
 import 'screens/more/team_members_screen.dart';
+import 'data/crash_report.dart';
 import 'data/pipeline_logic.dart';
 import 'screens/more/more_screens.dart';
 import 'screens/store/new_order_screen.dart';
@@ -74,6 +75,10 @@ import 'screens/ai/ai_tools.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // Errors the app runs into go to our server (Super Admin → App problems); not in demo mode
+  if (!AppConfig.demo) {
+    CrashReporter.install(token: () => Supabase.instance.client.auth.currentSession?.accessToken);
+  }
   final preview = AppConfig.demo ? Uri.base.queryParameters : const <String, String>{};
   // The opening animation while the app gets ready (not on demo screenshots of other screens)
   final splash = preview['screen'] == null || preview['screen'] == 'splash';
@@ -397,7 +402,7 @@ class _HomeShellState extends State<HomeShell> {
     final me = '${app.me?['user']?['id'] ?? ''}';
     final myDue = deals
         ? dueCount(
-            dealsOf([for (final d in (app.cached('pipeline_deals')?['leads'] as List? ?? const [])) Map<String, dynamic>.from(d as Map)], 'me', me),
+            dealsOf(mergeDeals(app.cached('pipeline_deals')?['leads'] as List?, app.cached('pipeline_due')?['leads'] as List?), 'me', me),
             [for (final t in (app.cached('pipeline_tasks')?['tasks'] as List? ?? const [])) if ('${(t as Map)['assigned_to']}' == me) Map<String, dynamic>.from(t)],
             DateTime.now(),
           )

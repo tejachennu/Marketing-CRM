@@ -151,6 +151,114 @@ class _TicketsScreenState extends State<TicketsScreen> {
     await _openTicket(fresh ?? next);
   }
 
+  /// How many filters are on (a list other than "All open", dates other than "Any day").
+  int get _filterCount => (_status == 'open' && _view != 'all' ? 1 : 0) + (_range != 'all' ? 1 : 0);
+
+  /// "Urgent · Last 7 days"
+  String get _filterWords => [
+    if (_status == 'open' && _view != 'all') ticketViews.firstWhere((v) => v.$1 == _view, orElse: () => ticketViews.first).$2,
+    if (_range != 'all') _rangeWords,
+  ].join(' · ');
+
+  String get _rangeWords => switch (_range) {
+    'today' => 'Today',
+    '7' => 'Last 7 days',
+    '30' => 'Last 30 days',
+    'custom' when _custom != null => '${formatDay(_custom!.start)} – ${formatDay(_custom!.end)}',
+    _ => 'Any day',
+  };
+
+  /// One sheet with the lists (open tickets) and the dates; the list reloads when it closes.
+  Future<void> _filters() async {
+    final before = (_view, _range, _custom);
+    await showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (sheet) => StatefulBuilder(
+        builder: (sheet, setSheet) {
+          void set(VoidCallback change) {
+            setState(change);
+            setSheet(() {});
+          }
+
+          Widget heading(String text) => Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 6),
+            child: Text(text, style: const TextStyle(fontSize: 13.5, fontWeight: FontWeight.w700, color: Brand.blue)),
+          );
+          return SafeArea(
+            child: ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: MediaQuery.sizeOf(sheet).height * 0.85),
+              child: ListView(
+                shrinkWrap: true,
+                children: [
+                  if (_status == 'open') ...[
+                    heading('Show'),
+                    Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 16),
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          for (final (id, label) in ticketViews)
+                            if (id != 'unassigned' || _seeAll) ChoiceChip(label: Text(label), selected: _view == id, onSelected: (_) => set(() => _view = id)),
+                        ],
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                  ],
+                  heading('When'),
+                  Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 16),
+                    child: Wrap(
+                      spacing: 8,
+                      runSpacing: 8,
+                      children: [
+                        for (final (id, label) in [('all', 'Any day'), ('today', 'Today'), ('7', 'Last 7 days'), ('30', 'Last 30 days')])
+                          ChoiceChip(label: Text(label), selected: _range == id, onSelected: (_) => set(() => _range = id)),
+                        ChoiceChip(
+                          avatar: const Icon(Icons.date_range, size: 16),
+                          label: Text(_range == 'custom' && _custom != null ? _rangeWords : 'Pick dates'),
+                          selected: _range == 'custom',
+                          onSelected: (_) async {
+                            final now = DateTime.now();
+                            final picked = await showDateRangePicker(context: sheet, firstDate: DateTime(now.year - 3), lastDate: now, initialDateRange: _custom);
+                            if (picked == null) return;
+                            set(() {
+                              _custom = picked;
+                              _range = 'custom';
+                            });
+                          },
+                        ),
+                      ],
+                    ),
+                  ),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                    child: Row(
+                      children: [
+                        TextButton(
+                          onPressed: () => set(() {
+                            _view = 'all';
+                            _range = 'all';
+                          }),
+                          child: const Text('Clear'),
+                        ),
+                        const Spacer(),
+                        FilledButton(onPressed: () => Navigator.pop(sheet), child: const Text('Show tickets')),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          );
+        },
+      ),
+    );
+    if (mounted && (_view, _range, _custom) != before) _load();
+  }
+
   @override
   Widget build(BuildContext context) {
     final tickets = _tickets;
@@ -232,62 +340,54 @@ class _TicketsScreenState extends State<TicketsScreen> {
                 _load();
               },
             ),
-            FilterChips(
-              children: [
-                ChoiceChip(
-                  label: Text('Open ${_counts['open'] ?? ''}'.trim()),
-                  selected: openList,
-                  onSelected: (_) => _pick('open', _view),
-                ),
-                ChoiceChip(
-                  label: Text('Solved ${_counts['resolved'] ?? ''}'.trim()),
-                  selected: !openList,
-                  onSelected: (_) => _pick('resolved'),
-                ),
-              ],
-            ),
-            if (openList)
-              FilterChips(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+            // Open | Solved, and one Filter button for the lists and dates (the tiles above are the quick ways in)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(0, 0, 8, 0),
+              child: Row(
                 children: [
-                  for (final (id, label) in ticketViews)
-                    if (id != 'unassigned' || _seeAll)
-                      ChoiceChip(
-                        label: Text(label),
-                        selected: _view == id,
-                        onSelected: (_) => _pick('open', id),
-                      ),
+                  Expanded(
+                    child: FilterChips(
+                      children: [
+                        ChoiceChip(
+                          label: Text('Open ${_counts['open'] ?? ''}'.trim()),
+                          selected: openList,
+                          onSelected: (_) => _pick('open', _view),
+                        ),
+                        ChoiceChip(
+                          label: Text('Solved ${_counts['resolved'] ?? ''}'.trim()),
+                          selected: !openList,
+                          onSelected: (_) => _pick('resolved'),
+                        ),
+                      ],
+                    ),
+                  ),
+                  TextButton.icon(
+                    onPressed: _filters,
+                    icon: const Icon(Icons.tune, size: 20),
+                    label: Text(_filterCount == 0 ? 'Filter' : 'Filter · $_filterCount'),
+                  ),
                 ],
               ),
-            FilterChips(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
-              children: [
-                for (final (id, label) in [('all', 'Any day'), ('today', 'Today'), ('7', 'Last 7 days'), ('30', 'Last 30 days')])
-                  ChoiceChip(
-                    label: Text(label),
-                    selected: _range == id,
-                    onSelected: (_) {
-                      setState(() => _range = id);
+            ),
+            if (_filterCount > 0)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: InputChip(
+                    label: Text(_filterWords, maxLines: 1, overflow: TextOverflow.ellipsis),
+                    onPressed: _filters,
+                    onDeleted: () {
+                      setState(() {
+                        _view = 'all';
+                        _range = 'all';
+                      });
                       _load();
                     },
+                    deleteButtonTooltipMessage: 'Clear',
                   ),
-                ChoiceChip(
-                  avatar: const Icon(Icons.date_range, size: 16),
-                  label: Text(_range == 'custom' && _custom != null ? '${formatDay(_custom!.start)} – ${formatDay(_custom!.end)}' : 'Pick dates'),
-                  selected: _range == 'custom',
-                  onSelected: (_) async {
-                    final now = DateTime.now();
-                    final picked = await showDateRangePicker(context: context, firstDate: DateTime(now.year - 3), lastDate: now, initialDateRange: _custom);
-                    if (picked == null) return;
-                    setState(() {
-                      _custom = picked;
-                      _range = 'custom';
-                    });
-                    _load();
-                  },
                 ),
-              ],
-            ),
+              ),
             if (_error.isNotEmpty)
               Padding(
                 padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),

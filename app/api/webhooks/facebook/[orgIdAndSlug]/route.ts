@@ -32,6 +32,7 @@ import {
   handleInboundPaymentConfirmation,
 } from '@/lib/commerce/commerce-webhook-handler'
 import { shareNewChat } from '@/lib/team-access'
+import { keepChatFile } from '@/lib/chat-files'
 import { dealForNewChat } from '@/lib/pipeline/auto-deal'
 
 function getSupabaseClient() {
@@ -48,7 +49,8 @@ function getSupabaseClient() {
 async function downloadFacebookMedia(
   mediaId: string,
   whatsappApiToken: string,
-  whatsappGraphApiVersion: string
+  whatsappGraphApiVersion: string,
+  keep?: { db: any; organizationId: string }
 ): Promise<string | null> {
   try {
     // Step 1: Retrieve Media URL from Graph API
@@ -100,7 +102,11 @@ async function downloadFacebookMedia(
     const arrayBuffer = await mediaRes.arrayBuffer()
     const buffer = Buffer.from(arrayBuffer)
 
-    // Convert to base64 data URL to store persistently in DB and avoid Vercel filesystem constraints
+    // A real file in storage (whatsapp/<workspace>/…); the base64 data link only when storage refuses
+    if (keep) {
+      const kept = await keepChatFile(keep.db, keep.organizationId, mediaId, buffer, contentType)
+      if (kept) return kept
+    }
     const base64 = buffer.toString('base64')
     const dataUrl = `data:${contentType};base64,${base64}`
     console.log(`[Facebook Webhook] Media downloaded and converted to data URL, size: ${dataUrl.length}`)
@@ -438,7 +444,8 @@ async function processEvent(
       const downloadedPath = await downloadFacebookMedia(
         mediaId,
         whatsappApiToken,
-        whatsappGraphApiVersion
+        whatsappGraphApiVersion,
+        { db: supabase, organizationId: orgId }
       )
       if (downloadedPath) {
         if (contentType) {

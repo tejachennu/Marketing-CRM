@@ -2,6 +2,7 @@ import 'dart:typed_data';
 import 'dart:async';
 import 'dart:convert';
 
+import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:http/http.dart' as http;
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -216,6 +217,22 @@ class HttpBackend implements Backend {
         if (!done.isCompleted) done.completeError(ApiException(401, e is AuthException ? e.message : 'Signing in with Google did not finish. Please try again.'));
       },
     );
+    // Back in the app without signing in (the browser closed, Back pressed): stop waiting after a short while, so the
+    // button works again at once instead of spinning for minutes. The sign-in's own return lands well within it.
+    Timer? giveUp;
+    var away = false;
+    final lifecycle = AppLifecycleListener(
+      onHide: () => away = true,
+      onResume: () {
+        if (!away || done.isCompleted) return;
+        giveUp?.cancel();
+        giveUp = Timer(const Duration(seconds: 10), () {
+          if (!done.isCompleted && client.auth.currentSession == null) {
+            done.completeError(ApiException(499, 'Google sign-in was not finished. Tap Continue with Google to try again.'));
+          }
+        });
+      },
+    );
     try {
       final opened = await client.auth.signInWithOAuth(
         OAuthProvider.google,
@@ -236,6 +253,8 @@ class HttpBackend implements Backend {
     } catch (_) {
       throw OfflineException('Signing in needs the internet.');
     } finally {
+      giveUp?.cancel();
+      lifecycle.dispose();
       await sub.cancel();
     }
   }

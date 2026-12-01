@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../data/app_state.dart';
@@ -27,6 +29,15 @@ class _NewBookingScreenState extends State<NewBookingScreen> {
   bool _saving = false;
   final _notes = TextEditingController();
 
+  @override
+  void initState() {
+    super.initState();
+    // The first open day may not be today: its list (with who is in) is fetched
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _loadDay();
+    });
+  }
+
   /// Today when the screen opened: the day chips and the picked day count from it, so a booking made just after
   /// midnight still lands on the day that was tapped.
   final DateTime _today = istNow();
@@ -50,6 +61,31 @@ class _NewBookingScreenState extends State<NewBookingScreen> {
     final date = '${day.year}-${day.month.toString().padLeft(2, '0')}-${day.day.toString().padLeft(2, '0')}';
     final holiday = holidayOn(date, _settings['holidays']);
     return holiday == null ? null : '${holiday['name']}';
+  }
+
+  String get _date => '${_day.year}-${_day.month.toString().padLeft(2, '0')}-${_day.day.toString().padLeft(2, '0')}';
+
+  /// The picked day's counter list carries who is in that day (attendance): fetched when another day is picked.
+  void _loadDay() {
+    final app = AppScope.read(context);
+    final key = AppState.dayKey(_date);
+    if (app.cached(key) == null && app.online) unawaited(app.load(key, '/api/salon/appointments', query: {'date': _date}));
+  }
+
+  /// "Ravi is on leave on this day": the person picked is not in (attendance), or null.
+  String? _awayNote(FrontDesk desk) {
+    final id = _staff;
+    if (id == null || id.isEmpty) return null;
+    final status = FrontDesk(AppScope.of(context), date: _date).attendance[id];
+    if (status == null) return null;
+    final name = desk.staffName(id);
+    final who = name.isEmpty ? 'This person' : name;
+    return switch (status) {
+      'half_day' => '$who works half a day on this day. Check the time.',
+      'leave' => '$who is on leave on this day. Pick someone else, or Anyone.',
+      'week_off' => '$who has a week off on this day. Pick someone else, or Anyone.',
+      _ => '$who is marked absent on this day. Pick someone else, or Anyone.',
+    };
   }
 
   /// The picked day, or the first open day from today.
@@ -161,7 +197,17 @@ class _NewBookingScreenState extends State<NewBookingScreen> {
                 ),
                 FormSection(
                   title: 'With',
-                  child: StaffPicker(desk: desk, value: _staff, onChanged: (v) => setState(() => _staff = v)),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      StaffPicker(desk: desk, value: _staff, onChanged: (v) => setState(() => _staff = v)),
+                      if (_awayNote(desk) case final note?)
+                        Padding(
+                          padding: const EdgeInsets.only(top: 8),
+                          child: Text(note, style: const TextStyle(color: Brand.red, fontWeight: FontWeight.w600)),
+                        ),
+                    ],
+                  ),
                 ),
                 FormSection(
                   title: 'Day',
@@ -177,10 +223,13 @@ class _NewBookingScreenState extends State<NewBookingScreen> {
                             today: i == 0,
                             closed: _closedOn(i),
                             holiday: _holidayOn(i) != null,
-                            onTap: () => setState(() {
-                              _dayOffset = i;
-                              _time = null;
-                            }),
+                            onTap: () {
+                              setState(() {
+                                _dayOffset = i;
+                                _time = null;
+                              });
+                              _loadDay();
+                            },
                           ),
                       ],
                     ),
@@ -188,20 +237,29 @@ class _NewBookingScreenState extends State<NewBookingScreen> {
                 ),
                 FormSection(
                   title: 'Time',
-                  child: _closedOn(_offset)
-                      ? Text(
-                          _holidayOn(_offset) != null
-                              ? 'This day is a shop holiday (${_holidayOn(_offset)}). Pick another day.'
-                              : 'You are closed on this day (Setup → Hours). Pick another day.',
-                          style: const TextStyle(color: Brand.muted),
-                        )
-                      : times.isEmpty
-                      ? Text(_offset == 0 ? 'No times left today. Pick another day.' : 'No times on this day. Pick another day.', style: const TextStyle(color: Brand.muted))
-                      : Wrap(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if (_closedOn(_offset))
+                        Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: Text(
+                            _holidayOn(_offset) != null
+                                ? 'This day is a shop holiday (${_holidayOn(_offset)}). You can still book it, for a special visit.'
+                                : 'You are closed on this day (Setup → Hours). You can still book it, for a special visit.',
+                            style: const TextStyle(color: Brand.red, fontWeight: FontWeight.w600),
+                          ),
+                        ),
+                      if (times.isEmpty)
+                        Text(_offset == 0 ? 'No times left today. Pick another day.' : 'No times on this day. Pick another day.', style: const TextStyle(color: Brand.muted))
+                      else
+                        Wrap(
                           spacing: 8,
                           runSpacing: 8,
                           children: [for (final t in times) ChoiceChip(label: Text(_label(t)), selected: _time == t, onSelected: (_) => setState(() => _time = t))],
                         ),
+                    ],
+                  ),
                 ),
                 FormSection(
                   title: 'Note (optional)',
@@ -236,7 +294,7 @@ class _DayChip extends StatelessWidget {
   final DateTime day;
   final bool selected, today;
 
-  /// The business is closed that day: greyed out, and it cannot be picked.
+  /// The business is closed that day: greyed out (it can still be picked: the counter may book a special visit).
   final bool closed;
 
   /// Closed for a shop holiday: says "Holiday" instead of "Closed"
@@ -248,7 +306,7 @@ class _DayChip extends StatelessWidget {
     return Padding(
       padding: const EdgeInsets.only(right: 8),
       child: InkWell(
-        onTap: closed ? null : onTap,
+        onTap: onTap,
         borderRadius: BorderRadius.circular(14),
         child: Container(
           width: 56,

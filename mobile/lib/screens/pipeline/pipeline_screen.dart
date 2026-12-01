@@ -60,6 +60,8 @@ class _PipelineScreenState extends State<PipelineScreen> {
     await Future.wait([
       app.load('pipeline', '/api/pipeline', force: true),
       app.load('pipeline_deals', '/api/pipeline/leads', query: const {'status': 'active', 'limit': '500'}, force: true),
+      // Follow-ups due on deals older than the newest 500 (a business with many deals still sees every one due)
+      app.load('pipeline_due', '/api/pipeline/leads', query: const {'status': 'active', 'follow': 'due', 'limit': '500'}, force: true),
       app.load('pipeline_tasks', '/api/pipeline/tasks', query: const {'status': 'open'}, force: true),
     ]);
     if (!mounted || !views) return;
@@ -67,7 +69,7 @@ class _PipelineScreenState extends State<PipelineScreen> {
     if (_view == 3) _loadTeam();
   }
 
-  List<Map<String, dynamic>> _deals(AppState app) => [for (final d in (app.cached('pipeline_deals')?['leads'] as List? ?? const [])) Map<String, dynamic>.from(d as Map)];
+  List<Map<String, dynamic>> _deals(AppState app) => mergeDeals(app.cached('pipeline_deals')?['leads'] as List?, app.cached('pipeline_due')?['leads'] as List?);
   List<Map<String, dynamic>> _tasks(AppState app) => [for (final t in (app.cached('pipeline_tasks')?['tasks'] as List? ?? const [])) Map<String, dynamic>.from(t as Map)];
 
   /// Open deals each person has now (for "Has 3" in the pickers).
@@ -686,8 +688,10 @@ class _PipelineScreenState extends State<PipelineScreen> {
   /// One person: their numbers in words, and what a manager can do with their deals.
   Future<void> _personSheet(PipelineBoot boot, Map<String, dynamic> p, List<Map<String, dynamic>> deals) async {
     final id = '${p['id']}';
-    final theirs = [for (final d in deals.where((d) => '${d['assigned_to']}' == id)) '${d['id']}'];
+    var theirs = [for (final d in deals.where((d) => '${d['assigned_to']}' == id)) '${d['id']}'];
     int n(String key) => (p[key] as num?)?.toInt() ?? 0;
+    // The board holds the newest 500 open deals: the team numbers count all of them
+    final count = n('open') > theirs.length ? n('open') : theirs.length;
     final name = id == boot.me ? '${p['name']} (you)' : '${p['name']}';
     final what = await showModalBottomSheet<String>(
       context: context,
@@ -717,15 +721,24 @@ class _PipelineScreenState extends State<PipelineScreen> {
             ),
             const Divider(height: 1),
             ListTile(leading: const Icon(Icons.list), title: const Text('See their deals'), onTap: () => Navigator.pop(sheet, 'see')),
-            if (boot.canAssign && theirs.isNotEmpty) ...[
-              ListTile(leading: const Icon(Icons.person_add_alt), title: Text('Give all ${theirs.length} to someone'), subtitle: const Text('When they are on leave or have left'), onTap: () => Navigator.pop(sheet, 'give')),
-              if (theirs.length > 1) ListTile(leading: const Icon(Icons.call_split), title: Text('Share their ${theirs.length} deals'), subtitle: const Text('Evenly between the people you tick'), onTap: () => Navigator.pop(sheet, 'share')),
+            if (boot.canAssign && count > 0) ...[
+              ListTile(leading: const Icon(Icons.person_add_alt), title: Text('Give all $count to someone'), subtitle: const Text('When they are on leave or have left'), onTap: () => Navigator.pop(sheet, 'give')),
+              if (count > 1) ListTile(leading: const Icon(Icons.call_split), title: Text('Share their $count deals'), subtitle: const Text('Evenly between the people you tick'), onTap: () => Navigator.pop(sheet, 'share')),
             ],
           ],
         ),
       ),
     );
     if (!mounted) return;
+    if ((what == 'give' || what == 'share') && count > theirs.length) {
+      final all = await _openDealsOf(id);
+      if (!mounted) return;
+      if (all == null) {
+        toast(context, 'Could not load all of their deals. Check the internet and try again.');
+        return;
+      }
+      theirs = all;
+    }
     switch (what) {
       case 'see':
         _go(1, owner: id == boot.me ? 'me' : id);
@@ -733,6 +746,23 @@ class _PipelineScreenState extends State<PipelineScreen> {
         await _give(theirs, title: 'Give ${firstName('${p['name']}')}\'s ${theirs.length} deals to', leaveOut: {id});
       case 'share':
         await _share(theirs, title: 'Share ${firstName('${p['name']}')}\'s ${theirs.length} deals', leaveOut: {id});
+    }
+  }
+
+  /// Every open deal one person has, from the server (500 at a time, up to 5,000); null when it could not be read.
+  Future<List<String>?> _openDealsOf(String ownerId) async {
+    final app = AppScope.read(context);
+    final ids = <String>[];
+    try {
+      for (var page = 0; page < 10; page++) {
+        final data = await app.backend.get('/api/pipeline/leads', {'organizationId': app.orgId, 'status': 'active', 'owner': ownerId, 'limit': '500', 'offset': '${ids.length}'});
+        final rows = data['leads'] as List? ?? const [];
+        ids.addAll([for (final d in rows) '${(d as Map)['id']}']);
+        if (data['hasMore'] != true || rows.isEmpty) break;
+      }
+      return ids;
+    } catch (_) {
+      return null;
     }
   }
 }

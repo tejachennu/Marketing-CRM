@@ -10,7 +10,9 @@ import { changeVariantStock } from '@/lib/commerce/variant-store'
 import { cancelInvoiceFor, issueInvoiceQuietly } from '@/lib/commerce/invoice-store'
 import { afterDelivered } from '@/lib/commerce/order-delivered'
 import { returnPointsFor } from '@/lib/commerce/loyalty-store'
+import { cancelOpenShipments } from '@/lib/commerce/shipping'
 import { businessCurrency } from '@/lib/money'
+import { claimClientRef, isClientRef, releaseClientRef, saveClientResult, unfinishedMessage } from '@/lib/salon/action-log'
 import {
   ORDER_STATUSES,
   ORDER_STATUS_LABELS,
@@ -121,6 +123,16 @@ function describeStatusChange(orderNumber: string, status: OrderStatus, tracking
 }
 
 // PATCH: Update order status or details
+/** What happened to the courier bookings of a cancelled order, in words (null when there were none). */
+function courierNote(c: { cancelled: number; withCourier: number; failed: number } | null): string | null {
+  if (!c) return null
+  const parts: string[] = []
+  if (c.cancelled) parts.push(c.cancelled === 1 ? 'The courier booking was cancelled.' : `${c.cancelled} courier bookings were cancelled.`)
+  if (c.withCourier) parts.push('The courier already has the parcel: ask them for a return from their panel.')
+  if (c.failed) parts.push('The courier booking could not be cancelled: cancel it in the order\'s Send with courier box.')
+  return parts.join(' ') || null
+}
+
 export async function PATCH(request: NextRequest) {
   try {
     const body = await request.json().catch(() => null)
@@ -209,6 +221,7 @@ export async function PATCH(request: NextRequest) {
     let notified = false
     let notifyError: string | null = null
     let paymentRequestCanceled = false
+    let couriers: { cancelled: number; withCourier: number; failed: number } | null = null
 
     if (statusChanged) {
       const { data: org } = await supabase.from('organizations').select(WHATSAPP_COLUMNS).eq('id', organizationId).single()
@@ -238,6 +251,8 @@ export async function PATCH(request: NextRequest) {
         await cancelInvoiceFor(supabase, organizationId, orderId).catch(() => null)
         // and points used on it go back to the customer
         await returnPointsFor(supabase, organizationId, orderId).catch(() => null)
+        // and a courier booked for it is called off (not one that already has the parcel)
+        couriers = await cancelOpenShipments(supabase, organizationId, orderId).catch(() => null)
         for (const item of (updatedOrder.items || []) as any[]) {
           if (item.variant_id) await changeVariantStock(supabase, organizationId, item.variant_id, Number(item.quantity) || 0).catch(() => null)
         }
@@ -250,7 +265,7 @@ export async function PATCH(request: NextRequest) {
       }
     }
 
-    return NextResponse.json({ order: updatedOrder, notified, notifyError, paymentRequestCanceled })
+    return NextResponse.json({ order: updatedOrder, notified, notifyError, paymentRequestCanceled, couriers, courierNote: courierNote(couriers) })
   } catch (err: any) {
     console.error('[API Commerce Orders PATCH] Error:', err)
     return NextResponse.json({ error: err.message }, { status: 500 })
@@ -275,10 +290,30 @@ export async function POST(request: NextRequest) {
       // select('*'): the business's currency column may not be there yet
       const { data: org } = await supabase.from('organizations').select('*').eq('id', organizationId).maybeSingle()
       if (!org) return NextResponse.json({ error: 'Organization not found' }, { status: 404 })
-      const made = await createManualOrder(supabase, { ...org, currency: businessCurrency(org) }, parsed.order, createOrderNumber)
-      if ('error' in made) return NextResponse.json({ error: made.error }, { status: 400 })
-      const { data: full } = await supabase.from('commerce_orders').select(ORDER_COLUMNS).eq('id', made.order.id).maybeSingle()
-      return NextResponse.json({ success: true, order: full || made.order })
+      // The phone app sends each new order with its own reference and may send it again when the answer was lost
+      // (slow network): the first order comes back instead of a second one (and the stock taken twice).
+      const clientRef = isClientRef(body?.client_ref) ? `order:${body.client_ref}` : null
+      if (clientRef) {
+        const claim = await claimClientRef(supabase, organizationId, clientRef)
+        if (!claim.fresh) {
+          if (claim.result) return NextResponse.json(claim.result)
+          return NextResponse.json({ error: claim.stale ? unfinishedMessage(claim, 'the order in Orders') : 'This order is still being saved. Look in Orders in a minute.' }, { status: 409 })
+        }
+      }
+      try {
+        const made = await createManualOrder(supabase, { ...org, currency: businessCurrency(org) }, parsed.order, createOrderNumber)
+        if ('error' in made) {
+          if (clientRef) await releaseClientRef(supabase, organizationId, clientRef).catch(() => null)
+          return NextResponse.json({ error: made.error }, { status: 400 })
+        }
+        const { data: full } = await supabase.from('commerce_orders').select(ORDER_COLUMNS).eq('id', made.order.id).maybeSingle()
+        const answer = { success: true, order: full || made.order }
+        if (clientRef) await saveClientResult(supabase, organizationId, clientRef, answer).catch(() => null)
+        return NextResponse.json(answer)
+      } catch (error) {
+        if (clientRef) await releaseClientRef(supabase, organizationId, clientRef).catch(() => null)
+        throw error
+      }
     }
 
     if (!orderId || !organizationId) {

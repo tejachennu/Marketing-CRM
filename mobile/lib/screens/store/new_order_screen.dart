@@ -28,6 +28,8 @@ class NewOrderScreen extends StatefulWidget {
 }
 
 class _NewOrderScreenState extends State<NewOrderScreen> {
+  /// One reference for this order: a save sent again after a lost answer gives back the same order, not a second one.
+  final String _ref = AppState.newLocalId();
   String _channel = 'in_store';
   String _handover = 'now';
   bool _paid = true;
@@ -115,6 +117,7 @@ class _NewOrderScreenState extends State<NewOrderScreen> {
     try {
       final data = await AppScope.read(context).ask('/api/commerce/orders', {
         'action': 'create',
+        'client_ref': _ref,
         'channel': _channel,
         'customer': {'name': _name.text.trim(), 'phone': _phone},
         'items': [

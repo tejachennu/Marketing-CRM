@@ -15,6 +15,7 @@ const OPEN_WHEN_ENDED: [string, 'any' | string[]][] = [
   ['/api/mobile/me', 'any'],
   ['/api/mobile/config', 'any'],
   ['/api/mobile/devices', 'any'],
+  ['/api/mobile/errors', 'any'],
   ['/api/organization', ['GET']],
   ['/api/superadmin', 'any'],
 ]

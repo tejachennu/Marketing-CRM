@@ -250,11 +250,21 @@ async function loadStaffMembers(db: any, organizationId: string, ids: (string | 
   return members
 }
 
-/** When a walk-in visit started: its length before now, but never before midnight India time (it stays on today's list). */
-export function walkInStart(nowMs: number, minutes: number): string {
+/**
+ * A walk-in visit's times: it ends now and lasted its services' minutes, but never starts before midnight India time
+ * (it stays on today's list); a bill just after midnight starts at midnight and keeps its full length.
+ */
+export function walkInTimes(nowMs: number, minutes: number): { starts_at: string; ends_at: string } {
   const IST = 330 * 60_000
+  const length = Math.max(0, minutes) * 60_000
   const dayStart = Math.floor((nowMs + IST) / 86_400_000) * 86_400_000 - IST
-  return new Date(Math.max(nowMs - Math.max(0, minutes) * 60_000, dayStart)).toISOString()
+  const start = Math.max(nowMs - length, dayStart)
+  return { starts_at: new Date(start).toISOString(), ends_at: new Date(Math.max(nowMs, start + length)).toISOString() }
+}
+
+/** When a walk-in visit started (see walkInTimes). */
+export function walkInStart(nowMs: number, minutes: number): string {
+  return walkInTimes(nowMs, minutes).starts_at
 }
 
 /**
@@ -443,7 +453,7 @@ export async function executeCounterAction(
       const use = card ? applyCard(card, services as any) : null
       const appointment = await checked(db.from('salon_appointments').insert({
         organization_id: organizationId, contact_id: customer.contact_id, customer_name: customer.name, customer_phone: customer.phone,
-        staff_id: team.staff_id, starts_at: walkInStart(Date.now(), minutes), ends_at: now, status: 'completed', services, notes: 'Walk-in', created_by: userId,
+        staff_id: team.staff_id, ...walkInTimes(Date.now(), minutes), status: 'completed', services, notes: 'Walk-in', created_by: userId,
       }).select('*').single())
       const invoice = await issueInvoice(db, { organizationId, userId, settings: ctx.settings, currency: businessCurrency(ctx.organization) }, {
         customer, lines: use ? use.lines : services, discount: action.discount, payment_method: action.payment_method, appointment_id: appointment.id, staff_name: team.staff_name,
