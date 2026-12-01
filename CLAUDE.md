@@ -1884,6 +1884,14 @@ Email: `HOSTINGER_SMTP_*`, `SENDGRID_*`. Other: `NEXT_PUBLIC_APP_URL`, `CRON_SEC
   redesign, WhatsApp commerce (catalog sync, cart, payments, AI shopping assistant), templates manager,
   flow builder, campaigns, landing page.
 
+**Deploy of 1 Dec 2026**: the owner said "Deploy it". Another session had pushed 12 commits to `v4` meanwhile (team
+switches, app security, demo videos); they were merged into `ccr-8752e0b7-joj9gm` (both sides kept; the crash-report
+table moved to lock 724519050), checked (1,012 server tests, typecheck, build, 1,100 app tests incl. every screen in the
+10 workspace kinds) and `v4` was fast-forwarded to `803c286`. **20 minutes later the live site still had the old version**
+(new routes such as `/api/mobile/errors`, and even 30 Nov's `/api/onboarding`, `/api/pipeline/team`, answered 404): Vercel
+builds `v4` but does not put it in Production. The owner has to press **Promote to Production** on the newest `v4`
+deployment in Vercel, or set Settings → Git → Production Branch to `v4` (then every `v4` push goes live).
+
 **Deploy of 30 Nov 2026**: the owner said "Everything now"; `v4` was moved to `d930240` (tickets rebuild + design, the
 welcome). Vercel built it, but as a **Preview**, not Production (the production branch in Vercel may no longer be `v4`,
 or production deploys are promoted by hand): the owner has to press **Promote to Production** on that deployment in
