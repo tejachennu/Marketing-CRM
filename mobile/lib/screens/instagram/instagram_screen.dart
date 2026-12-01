@@ -312,7 +312,7 @@ class _IgCommentsState extends State<_IgComments> {
         ),
       ),
     );
-    controller.dispose();
+    // (Not freed here: the dialog still draws this text box while it slides away; it goes with the dialog.)
     if (text != null && text.isNotEmpty) await _act(c, private ? 'private' : 'reply', text: text);
   }
 
@@ -788,9 +788,7 @@ class _IgAutoRepliesState extends State<_IgAutoReplies> {
         ),
       ),
     );
-    words.dispose();
-    reply.dispose();
-    dm.dispose();
+    // (Not freed here: the dialog still draws this text box while it slides away; it goes with the dialog.)
     if (result == null) return;
     setState(() {
       if (index == null) {

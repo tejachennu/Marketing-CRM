@@ -165,7 +165,7 @@ class _DealScreenState extends State<DealScreen> {
       ),
     );
     final text = note.text.trim();
-    note.dispose();
+    // (Not freed here: the dialog still draws this text box while it slides away; it goes with the dialog.)
     if (go != true || !mounted) return;
     final full = how == 'lost' ? [reason, if (text.isNotEmpty) text].join(': ') : text;
     String two(int v) => v.toString().padLeft(2, '0');
@@ -253,7 +253,7 @@ class _DealScreenState extends State<DealScreen> {
       ),
     );
     final text = title.text.trim();
-    title.dispose();
+    // (Not freed here: the dialog still draws this text box while it slides away; it goes with the dialog.)
     if (go != true || text.isEmpty || !mounted) return;
     final app = AppScope.read(context);
     try {

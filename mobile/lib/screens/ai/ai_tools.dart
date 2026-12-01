@@ -253,7 +253,7 @@ class _SourcesScreenState extends State<SourcesScreen> {
       ),
     );
     if (ok == true && url.text.trim().isNotEmpty) await _add({'kind': 'website', 'url': url.text.trim(), 'wholeSite': whole}, 'Reading your website. It takes a minute or two.');
-    url.dispose();
+    // (Not freed here: the dialog still draws this text box while it slides away; it goes with the dialog.)
   }
 
   Future<void> _addText() async {
@@ -275,8 +275,7 @@ class _SourcesScreenState extends State<SourcesScreen> {
       ),
     );
     if (ok == true) await _add({'kind': 'text', 'title': title.text.trim(), 'text': text.text.trim()}, 'Added. The AI can use it in a minute.');
-    title.dispose();
-    text.dispose();
+    // (Not freed here: the dialog still draws this text box while it slides away; it goes with the dialog.)
   }
 
   Future<void> _addFile() async {

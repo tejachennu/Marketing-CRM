@@ -267,7 +267,7 @@ class _PipelineScreenState extends State<PipelineScreen> {
       ),
     );
     final text = note.text.trim();
-    note.dispose();
+    // (Not freed here: the dialog still draws this text box while it slides away; it goes with the dialog.)
     if (go == 'move' && mounted) return _snooze(deal);
     if (go != 'save' || !mounted) return;
     final app = AppScope.read(context);
