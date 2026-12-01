@@ -9,6 +9,7 @@ import { afterTicketResolved } from '@/lib/ai/knowledge-store'
 import { istDate } from '@/lib/salon/spoken'
 import { canTake, cleanTicketNote, cleanTicketSubject, readPriority, readTicketStatus, readTicketView } from '@/lib/tickets/rules'
 import { raiseTicket, TICKET_BASE, ticketExtras, updateTicket } from '@/lib/tickets/store'
+import { ticketCustomer } from '@/lib/tickets/customer'
 
 // Tickets (owner, 30 Nov 2026: "improve the tickets flow"). GET lists them (the Tickets page and the app), POST raises
 // one from a chat, PATCH gives one to someone, marks it urgent, solves it (with a note) or opens it again.
@@ -182,7 +183,10 @@ async function oneTicket(supabase: any, orgId: string, user: any, id: string | n
   const { data, error } = await supabase.from('tickets').select(`${TICKET_BASE}, ${extras ? `${extras}, ` : ''}${CONTACT}`).eq('organization_id', orgId).eq('id', id).maybeSingle()
   if (error) throw error
   if (!data || (!canSeeAllChats(user) && data.assigned_to !== user.id)) return NextResponse.json({ error: 'That ticket is not there any more, or it is not yours.' }, { status: 404 })
-  return NextResponse.json({ success: true, ticket: oneContact(data) })
+  const ticket = oneContact(data)
+  // The customer's booking / bill / order / deal from the business apps in use (the app's ticket page shows them)
+  const customer = await ticketCustomer(supabase, user, ticket).catch(() => null)
+  return NextResponse.json({ success: true, ticket, customer })
 }
 
 /** Raise a ticket from a chat: { organizationId, conversationId, subject, priority?, assignedTo? } */
