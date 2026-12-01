@@ -25,6 +25,9 @@ import 'package:wama_mobile/data/demo_auto_messages.dart' as demo;
 import 'package:wama_mobile/screens/front_desk/setup_templates.dart';
 import 'package:wama_mobile/screens/more/billing_screen.dart';
 import 'package:wama_mobile/main.dart' show HomeShell;
+import 'package:wama_mobile/screens/chats/chat_screen.dart';
+import 'package:wama_mobile/screens/chats/ticket_screen.dart';
+import 'package:wama_mobile/screens/chats/tickets_screen.dart';
 import 'package:wama_mobile/screens/front_desk/attendance_screen.dart';
 import 'package:wama_mobile/screens/store/new_order_screen.dart';
 import 'package:wama_mobile/screens/store/online_payments.dart';
@@ -128,6 +131,12 @@ void main() {
   };
   // E-commerce, billing and shop reports, and the screens behind a tap: name → (screen, texts to tap)
   final flows = <String, (Widget Function(), List<String>)>{
+    // Tickets, the same for every business app: the list, one ticket, a solved one, raising one from a chat
+    'tk_list': (() => const TicketsScreen(), const []),
+    'tk_page': (() => const TicketScreen(ticket: {'id': 'tk1', 'conversation_id': 'conv-6', 'status': 'open', 'subject': 'Bill not received'}, canNext: true), const []),
+    'tk_solve': (() => const TicketScreen(ticket: {'id': 'tk1', 'conversation_id': 'conv-6', 'status': 'open', 'subject': 'Bill not received'}, canNext: true), const ['Mark solved']),
+    'tk_solved': (() => const TicketScreen(ticket: {'id': 'tk4', 'conversation_id': 'conv-0', 'status': 'resolved', 'subject': 'Refund for a cancelled booking'}, canNext: true), const []),
+    'tk_raise': (() => ChatScreen(conversation: app.chatsOf('whatsapp').first), const ['Meera Joshi', 'Raise a ticket']),
     // Sales Pipeline (deals, follow-ups, the team, one deal, giving a deal with its chat)
     'deals_board': (() => const PipelineScreen(), const []),
     'deals_list': (() => const PipelineScreen(initialView: 1), const []),

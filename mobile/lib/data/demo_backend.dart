@@ -399,6 +399,17 @@ class DemoBackend implements Backend {
       'conv-2': thread([
         ['contact', 'What are your timings on Sunday?', 60 * 26],
       ]),
+      // The tickets' chats (tk1, tk2)
+      'conv-6': thread([
+        ['contact', 'Hi, I came for a facial yesterday and paid ₹1,180 by UPI', 34],
+        ['contact', 'But I did not get my bill on WhatsApp. Please send my bill again', 33],
+        ['user', 'Sorry about that! Let me connect you with our team.', 32],
+      ]),
+      'conv-3': thread([
+        ['contact', 'Can we move my colour appointment to Saturday?', 300],
+        ['user', 'Sure Kavya, let me check Saturday for you.', 240],
+        ['contact', 'Is 4 pm still fine for my colour?', 95],
+      ]),
       'conv-ig2': thread([
         ['contact', 'Hi, saw your post about video editing', 60 * 24 * 9 + 30],
         ['user', 'Hey hi bro', 60 * 24 * 9],
@@ -671,6 +682,10 @@ class DemoBackend implements Backend {
   /// The business's currency (More → Currency)
   String _currency = 'INR';
 
+  /// A demo ticket and a chat's messages as the demo server holds them (for tests).
+  Map<String, dynamic>? debugTicket(Object? id) => _tickets.cast<Map<String, dynamic>?>().firstWhere((t) => t!['id'] == id, orElse: () => null);
+  List<Map<String, dynamic>> debugMessages(Object? conversationId) => _messages[conversationId] ?? const [];
+
   /// A demo chat as the demo server holds it (for tests).
   Map<String, dynamic>? debugChat(Object? id) {
     for (final c in _conversations) {
@@ -799,6 +814,29 @@ class DemoBackend implements Backend {
           'whatsappConnected': false,
         };
       case '/api/tickets':
+        // One ticket with the customer from the business app in use (like lib/tickets/customer.ts)
+        if (query?['view'] == 'one') {
+          final t = _tickets.firstWhere((t) => t['id'] == query?['id'], orElse: () => throw ApiException(404, 'That ticket is not there any more.'));
+          final now = DateTime.now().toUtc();
+          // Tomorrow at 4:30 pm and 10:30 am India time
+          final tomorrow = DateTime.utc(now.year, now.month, now.day + 1);
+          final desk = _connectorOn == 'salon', shop = _connectorOn == 'ecommerce';
+          return {
+            'success': true,
+            'ticket': t,
+            'customer': {
+              'connectors': [?_connectorOn, if (_pipelineOn) 'pipeline'],
+              'booking': desk ? {'id': 'bk-demo', 'startsAt': tomorrow.add(const Duration(hours: 11)).toIso8601String(), 'status': 'booked', 'services': ['Gold facial', 'Threading']} : null,
+              'bill': desk
+                  ? {'id': 'inv-demo', 'number': 'GLOW-0051', 'total': 1180, 'status': t['id'] == 'tk1' ? 'unpaid' : 'paid', 'createdAt': now.subtract(const Duration(days: 1)).toIso8601String(), 'token': null}
+                  : null,
+              'order': shop
+                  ? {'id': 'ord-demo', 'number': 'ORD-261130-CD34', 'status': 'shipped', 'paymentStatus': 'paid', 'total': 1499, 'createdAt': now.subtract(const Duration(days: 1)).toIso8601String()}
+                  : null,
+              'deal': _pipelineOn ? {'id': 'd5', 'title': 'Wedding party makeup (6)', 'value': 36000, 'stage': 'Talking', 'followUpAt': tomorrow.add(const Duration(hours: 5)).toIso8601String()} : null,
+            },
+          };
+        }
         if (query?['view'] == 'list') {
           final status = query?['status'] == 'resolved' ? 'resolved' : 'open';
           final q = (query?['q'] ?? '').toLowerCase();
@@ -980,6 +1018,37 @@ class DemoBackend implements Backend {
         }
         return {'success': true};
       case '/api/tickets':
+        // Raise a ticket from a chat (one open ticket per chat, like the server)
+        if (method == 'POST' && body['ticketId'] == null) {
+          final subject = '${body['subject'] ?? ''}'.replaceAll(RegExp(r'\s+'), ' ').trim();
+          if (subject.length < 3) throw ApiException(400, 'Write what the customer needs, in a few words.');
+          final already = _tickets.where((t) => t['conversation_id'] == body['conversationId'] && t['status'] == 'open');
+          if (already.isNotEmpty) return {'success': true, 'ticket': already.first, 'existing': true};
+          final conv = _conversations.firstWhere((c) => c['id'] == body['conversationId'], orElse: () => throw ApiException(400, 'Open a chat first.'));
+          final c = Map<String, dynamic>.from(conv['contact'] as Map? ?? const {});
+          final made = <String, dynamic>{
+            'id': _id(),
+            'conversation_id': conv['id'],
+            'contact_id': c['id'],
+            'status': 'open',
+            'subject': subject,
+            'title': subject,
+            'assigned_to': 'u1',
+            'reason': 'manual',
+            'summary': null,
+            'priority': body['priority'] == 'urgent' ? 'urgent' : 'normal',
+            'ai_paused': false,
+            'first_reply_at': null,
+            'resolved_at': null,
+            'resolved_by': null,
+            'resolution_note': null,
+            'created_at': DateTime.now().toIso8601String(),
+            if (conv['channel'] == 'instagram') 'channel': 'instagram',
+            'contacts': {'first_name': c['first_name'], 'last_name': c['last_name'], 'phone_number': c['phone_number'], 'email': c['email']},
+          };
+          _tickets.insert(0, made);
+          return {'success': true, 'ticket': made, 'existing': false};
+        }
         final ticket = _tickets.firstWhere((t) => t['id'] == body['ticketId'], orElse: () => throw ApiException(404, 'That ticket is not there any more.'));
         if (body['status'] != null) {
           ticket['status'] = body['status'];

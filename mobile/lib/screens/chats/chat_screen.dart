@@ -11,6 +11,7 @@ import '../../ui/widgets.dart';
 import '../store/store_screen.dart' show fitPhoto;
 import '../templates/template_widgets.dart';
 import 'chat_parts.dart';
+import 'ticket_screen.dart';
 import 'media.dart';
 
 /// One upload from the app can carry about 4 MB (the server refuses bigger ones). Photos are made smaller first.
@@ -29,7 +30,8 @@ String _plainError(Object e, String fallback) {
 /// - AI suggested replies, with the knowledge base answer they came from
 /// - Rephrase what you typed (professional, friendly, shorter, fix grammar)
 /// - Photos and documents, reply to a message, templates after 24 hours
-/// - The chat's open ticket, with Resolve; marked read when opened
+/// - The chat's open ticket (tap it for the ticket's page), with Mark solved; Raise a ticket from the name or the
+///   attach menu; marked read when opened
 /// Messages typed offline wait on the phone and go when the internet is back. AI and files need
 /// the internet and say so.
 class ChatScreen extends StatefulWidget {
@@ -530,7 +532,18 @@ class _ChatScreenState extends State<ChatScreen> {
     );
   }
 
-  void _contactSheet(Map<String, dynamic> conv) {
+  /// The chat's open ticket on its own page (customer details, reply, solve).
+  void _showTicket(Map<String, dynamic> ticket) {
+    Navigator.push(context, MaterialPageRoute(builder: (_) => TicketScreen(ticket: ticket)));
+  }
+
+  /// Raise a ticket for this chat (like the web's Raise ticket in the chat header).
+  Future<void> _raiseTicket(List<Map<String, dynamic>> messages) async {
+    final made = await raiseTicket(context, conversationId: _id, messages: messages);
+    if (made != null && mounted) setState(() {});
+  }
+
+  void _contactSheet(Map<String, dynamic> conv, {Map<String, dynamic>? ticket, List<Map<String, dynamic>> messages = const [], bool canWrite = false}) {
     final c = Map<String, dynamic>.from(conv['contact'] ?? const {});
     showModalBottomSheet<void>(
       context: context,
@@ -561,6 +574,20 @@ class _ChatScreenState extends State<ChatScreen> {
               if ('${c['email'] ?? ''}'.isNotEmpty) _InfoLine(icon: Icons.mail_outline, text: '${c['email']}'),
               if ('${c['company'] ?? ''}'.isNotEmpty) _InfoLine(icon: Icons.business_outlined, text: '${c['company']}'),
               if ((c['tags'] as List? ?? const []).isNotEmpty) Wrap(spacing: 6, children: [for (final t in c['tags']) Pill('$t')]),
+              if (ticket != null || canWrite) ...[
+                const SizedBox(height: 14),
+                SizedBox(
+                  width: double.infinity,
+                  child: OutlinedButton.icon(
+                    onPressed: () {
+                      Navigator.pop(context);
+                      ticket != null ? _showTicket(ticket) : _raiseTicket(messages);
+                    },
+                    icon: const Icon(Icons.confirmation_number_outlined),
+                    label: Text(ticket != null ? 'Open the ticket' : 'Raise a ticket'),
+                  ),
+                ),
+              ],
             ],
           ),
         ),
@@ -587,7 +614,7 @@ class _ChatScreenState extends State<ChatScreen> {
       appBar: AppBar(
         titleSpacing: 0,
         title: InkWell(
-          onTap: () => _contactSheet(conv),
+          onTap: () => _contactSheet(conv, ticket: ticket, messages: messages, canWrite: canWrite),
           child: Row(
             children: [
               Avatar(name, size: 38),
@@ -666,10 +693,16 @@ class _ChatScreenState extends State<ChatScreen> {
                     const Icon(Icons.confirmation_number_outlined, size: 20, color: Brand.red),
                     const SizedBox(width: 10),
                     Expanded(
-                      child: Text(
-                        'Open ticket: ${ticket['subject'] ?? ticket['title'] ?? 'Needs a reply'}',
-                        style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
-                        overflow: TextOverflow.ellipsis,
+                      child: InkWell(
+                        onTap: () => _showTicket(ticket),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(vertical: 6),
+                          child: Text(
+                            'Open ticket: ${ticket['subject'] ?? ticket['title'] ?? 'Needs a reply'}',
+                            style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13.5),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
                       ),
                     ),
                     if (canWrite)
@@ -677,14 +710,14 @@ class _ChatScreenState extends State<ChatScreen> {
                         onPressed: () {
                           app.enqueue(
                             kind: 'ticket',
-                            label: 'Resolve ticket: ${ticket['subject'] ?? ticket['title'] ?? ''}',
+                            label: 'Solve ticket: ${ticket['subject'] ?? ticket['title'] ?? ''}',
                             method: 'PATCH',
                             path: '/api/tickets',
                             body: {'ticketId': ticket['id'], 'status': 'resolved'},
                           );
-                          toast(context, 'Ticket resolved.');
+                          toast(context, 'Ticket solved.');
                         },
-                        child: const Text('Resolve'),
+                        child: const Text('Mark solved'),
                       ),
                   ],
                 ),
@@ -914,6 +947,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                     icon: _uploading ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.attach_file, color: Brand.muted),
                                     onSelected: (choice) async {
                                       if (choice == 'file') return _attach(app);
+                                      if (choice == 'ticket') return _raiseTicket(messages);
                                       if (choice == 'template') {
                                         final picked = await pickTemplate(context, firstName: name.split(' ').first);
                                         if (picked != null && mounted) _send(app, template: picked);
@@ -922,6 +956,8 @@ class _ChatScreenState extends State<ChatScreen> {
                                     itemBuilder: (context) => [
                                       PopupMenuItem(value: 'file', child: ListTile(leading: const Icon(Icons.photo_outlined), title: Text(_ig ? 'Photo, video or PDF' : 'Photo or document'), contentPadding: EdgeInsets.zero)),
                                       if (!_ig) const PopupMenuItem(value: 'template', child: ListTile(leading: Icon(Icons.description_outlined), title: Text('Template'), contentPadding: EdgeInsets.zero)),
+                                      if (ticket == null)
+                                        const PopupMenuItem(value: 'ticket', child: ListTile(leading: Icon(Icons.confirmation_number_outlined), title: Text('Raise a ticket'), contentPadding: EdgeInsets.zero)),
                                     ],
                                   ),
                                 ],

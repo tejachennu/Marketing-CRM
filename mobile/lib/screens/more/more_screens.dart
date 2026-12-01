@@ -1,4 +1,5 @@
 import 'billing_screen.dart';
+import '../chats/tickets_screen.dart';
 import '../pipeline/pipeline_screen.dart';
 import 'grow_screen.dart';
 import '../onboarding/setup_call_screen.dart';
@@ -142,6 +143,13 @@ class MoreScreen extends StatelessWidget {
                 ),
                 const _Gap(),
                 _Row(icon: Icons.people_outline, title: 'Contacts', subtitle: '${(app.cached('contacts')?['contacts'] as List? ?? const []).length} people', onTap: () => open(const ContactsScreen())),
+                // Tickets are the same for every business app (owner, 1 Dec 2026: "tickets for all 3 common")
+                _Row(
+                  icon: app.whatsappOn ? Icons.confirmation_number_outlined : Icons.lock_outline,
+                  title: 'Tickets',
+                  subtitle: app.whatsappOn ? _ticketsLine(app) : 'Locked · connect WhatsApp first',
+                  onTap: () => open(app.whatsappOn ? const TicketsScreen() : const WhatsAppLockedScreen(feature: 'Tickets')),
+                ),
                 // Salaries and profit are private: owners and admins only (the server checks too)
                 if (app.can('settings'))
                   _Row(icon: Icons.account_balance_wallet_outlined, title: 'Expenses and profit', subtitle: 'Salaries, rent, stock · sales vs expenses · AI review', onTap: () => open(const ExpensesScreen())),
@@ -344,6 +352,12 @@ class _Title extends StatelessWidget {
 }
 
 /// A settings row: icon, title and a line under it.
+/// "2 open · customers waiting for your team", "None open right now".
+String _ticketsLine(AppState app) {
+  final open = (app.cached('tickets')?['tickets'] as List? ?? const []).where((t) => t is Map && '${t['status']}' != 'resolved').length;
+  return open == 0 ? 'None open right now · the AI hands chats over here' : '$open open · customers waiting for your team';
+}
+
 class _Row extends StatelessWidget {
   const _Row({this.icon, this.leading, required this.title, this.subtitle, this.onTap, this.iconColor = Brand.textSoft, this.titleColor});
   final IconData? icon;

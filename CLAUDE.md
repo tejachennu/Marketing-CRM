@@ -127,6 +127,34 @@ Email: `HOSTINGER_SMTP_*`, `SENDGRID_*`. Other: `NEXT_PUBLIC_APP_URL`, `CRON_SEC
 
 ## What has been built (recent history, newest first)
 
+- **Tickets the same for every business app, with a ticket page in the app** (owner, 1 Dec 2026: "tickets for all 3
+  common build it in the mobile app").
+  - Server: `lib/tickets/customer.ts` `ticketCustomer(db, user, ticket)` (+ `connectorsInUse`, same rule as
+    `/api/mobile/me`): reads only the business apps in use: Front Desk → the next booking (by contact, or the last 10
+    phone digits for rows with no contact; not cancelled / no-show / done, from 2 h ago) and the last bill that is not
+    void; E-commerce → the latest order; Sales Pipeline add-on → the open deal with its stage (not another person's deal
+    for someone who sees only their own). Each read is on its own (a failure leaves that part out). `GET
+    /api/tickets?view=one&id=` now returns `customer` {connectors, booking, bill, order, deal}. Words for screens in
+    `lib/tickets/customer-facts.ts` (browser-safe: `customerFacts`, `istWhen`, `nothingYet`; the shape `TicketCustomer`).
+    Website: the ticket panel's **About <name>** (`components/tickets/ticket-customer.tsx`, bill → `/i/<token>` in a
+    new tab, deal → `/dashboard/leads?deal=`, order → E-commerce orders). Tests `tests/tickets-customer.test.cjs`.
+    No new columns or lock.
+  - App `mobile/lib/screens/chats/ticket_screen.dart`: **TicketScreen** (a list row now opens it instead of a sheet):
+    the customer's name and waiting time, Call / Open the chat, what they need (chips, AI summary), Mark urgent / Make a
+    deal (pipeline on), **Who has it** (Give to / Change for managers, Take it), **About <name>** (`ticketFacts` in
+    `data/tickets_logic.dart`: Next booking, Last bill (red when not paid, tap opens `/i/<token>`), Latest order, Open
+    deal (tap → `DealScreen`)), the last 12 messages, a reply box while the window is open (`ticketWindowOpen`, Instagram
+    hours from `/api/mobile/me`), **Mark solved** with a note (`_SolveDialog` owns its text box: the old sheet freed it
+    while the dialog was closing), then **Next ticket** (`nextTicket`) / Open again. `TicketMeta` carries team / stages /
+    can / pipeline from the list (fetched when opened from a chat). `TicketToDealScreen` moved here.
+  - **Raise a ticket** from a chat (`raiseTicket(context, ...)`: tap the customer's name, or the attach menu; subject
+    starts from their last message `ticketSubjectFrom`, Urgent switch; `POST /api/tickets`, one open ticket per chat);
+    the chat's ticket bar opens the ticket page and says **Mark solved**. More → **Tickets** for every business (locked
+    until WhatsApp is connected). Demo answers `view=one` (customer by connector) and the POST; demo chats for tk1 / tk2.
+  - Tests `mobile/test/tickets_logic_test.dart`, `release_tickets_test.dart` (ticket page → reply → solved with a note
+    → next ticket → raise one from a chat), screen checks `ticket`, `ticket_solved`, flows (Change, Mark solved, Raise a
+    ticket); screenshots `tk_list`, `tk_page`, `tk_solve`, `tk_solved`, `tk_raise`. Next free lock still **724519049**.
+
 - **AI credit hidden from businesses; deals never go to view-only people** (owner, 30 Nov 2026: "no free in our
   application ... we will stick to the paid subscriptions ... strengthen the app, identify issues and fix"; then on the
   ₹300 free AI credit: "stay the ai credits but hide for users"; the 14-day free trial stays).

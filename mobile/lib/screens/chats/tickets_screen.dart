@@ -5,12 +5,12 @@ import '../../data/format.dart';
 import '../../data/tickets_logic.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
-import 'chat_screen.dart';
+import 'ticket_screen.dart';
 
 /// Tickets, as on the web (owner, 30 Nov 2026: "improve the tickets flow"): tiles that open a list (Need a reply,
 /// Urgent, No one has it / Open, Solved today), Open | Solved, the lists as chips, search and dates, "do first" order
-/// (urgent, then the longest waiting), and for each ticket: open the chat, take it, give it to someone, urgent, make
-/// a deal, mark it solved with a note of what was done.
+/// (urgent, then the longest waiting). A ticket opens its own page (ticket_screen.dart): the customer from the business
+/// app in use, the chat with a reply box, take it / give it, urgent, make a deal, mark it solved and on to the next one.
 class TicketsScreen extends StatefulWidget {
   const TicketsScreen({super.key});
   @override
@@ -122,204 +122,20 @@ class _TicketsScreenState extends State<TicketsScreen> {
     return '${_team.cast<Map?>().firstWhere((u) => u!['id'] == id, orElse: () => null)?['name'] ?? 'A teammate'}';
   }
 
-  Future<void> _change(Map t, Map<String, dynamic> body, String done) async {
-    final app = AppScope.read(context);
-    try {
-      await app.ask('/api/tickets', {'ticketId': t['id'], ...body}, method: 'PATCH');
-      if (mounted) toast(context, done);
-      await _refresh();
-    } catch (e) {
-      if (mounted) toast(context, '$e'.replaceFirst('Exception: ', ''));
-    }
-  }
+  TicketMeta get _meta => TicketMeta(team: _team, stages: _stages, can: _can, me: _me, pipeline: _pipeline);
 
-  void _openChat(Map t) {
-    final app = AppScope.read(context);
-    final found = app.findChat('${t['conversation_id']}');
-    final c = (t['contacts'] as Map?) ?? const {};
-    final conversation = found != null
-        ? Map<String, dynamic>.from(found)
-        : {
-            'id': t['conversation_id'],
-            'contact': {'id': t['contact_id'], ...c},
-            if (t['channel'] == 'instagram') 'channel': 'instagram',
-          };
-    Navigator.push(context, MaterialPageRoute(builder: (_) => ChatScreen(conversation: conversation)));
-  }
-
-  Future<void> _assign(Map t) async {
-    final picked = await showModalBottomSheet<String>(
-      context: context,
-      showDragHandle: true,
-      isScrollControlled: true,
-      builder: (sheet) => SafeArea(
-        child: ListView(
-          shrinkWrap: true,
-          children: [
-            const Padding(
-              padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
-              child: Text('Who has it', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-            ),
-            ListTile(
-              leading: const Icon(Icons.person_off_outlined),
-              title: const Text('No one yet'),
-              trailing: t['assigned_to'] == null ? const Icon(Icons.check, color: Brand.blue) : null,
-              onTap: () => Navigator.pop(sheet, ''),
-            ),
-            for (final u in _team.where((u) => u['canReply'] != false || u['id'] == t['assigned_to']))
-              ListTile(
-                leading: Avatar('${u['name']}', size: 34),
-                title: Text(u['id'] == _me ? '${u['name']} (you)' : '${u['name']}'),
-                trailing: t['assigned_to'] == u['id'] ? const Icon(Icons.check, color: Brand.blue) : null,
-                onTap: () => Navigator.pop(sheet, '${u['id']}'),
-              ),
-          ],
-        ),
-      ),
-    );
-    if (picked == null) return;
-    await _change(t, {'assignedTo': picked.isEmpty ? null : picked}, picked.isEmpty ? 'Nobody has it now.' : 'Given to ${_who(picked)}.');
-  }
-
-  Future<void> _toDeal(Map t) async {
-    final moved = await Navigator.push<bool>(
-      context,
-      MaterialPageRoute(
-        builder: (_) => _ToDealScreen(ticket: Map<String, dynamic>.from(t), stages: _stages, team: _team, canAssign: _can['assign'] == true),
-      ),
-    );
-    if (moved == true) await _refresh();
-  }
-
-  /// Mark solved, with a note of what was done (not a must).
-  Future<void> _solve(Map t) async {
-    final note = TextEditingController();
-    final go = await showDialog<bool>(
-      context: context,
-      builder: (dialog) => AlertDialog(
-        title: const Text('Mark solved'),
-        content: TextField(
-          controller: note,
-          maxLength: 500,
-          minLines: 2,
-          maxLines: 4,
-          autofocus: true,
-          decoration: const InputDecoration(labelText: 'What did you do? (not a must)', hintText: 'Like: Sent a new bill, refund given'),
-        ),
-        actions: [
-          TextButton(onPressed: () => Navigator.pop(dialog, false), child: const Text('Back')),
-          FilledButton(onPressed: () => Navigator.pop(dialog, true), child: const Text('Mark solved')),
-        ],
-      ),
-    );
-    final text = note.text.trim();
-    note.dispose();
-    if (go != true) return;
-    await _change(t, {'status': 'resolved', 'note': text}, 'Ticket solved.');
-  }
-
-  Future<void> _actions(Map t) async {
-    final open = ticketOpen(t);
-    final write = _can['write'] != false;
-    final timing = ticketTiming(t, DateTime.now());
-    final owner = _who(t['assigned_to']);
-    final summary = '${t['summary'] ?? ''}'.trim();
-    final note = '${t['resolution_note'] ?? ''}'.trim();
-    final urgent = t['priority'] == 'urgent';
-    void go(BuildContext sheet, VoidCallback then) {
-      Navigator.pop(sheet);
-      then();
-    }
-
-    await showModalBottomSheet<void>(
-      context: context,
-      showDragHandle: true,
-      // Taller than the usual sheet allows on small phones (managers see several buttons): it scrolls instead
-      isScrollControlled: true,
-      builder: (sheet) => SafeArea(
-        child: SingleChildScrollView(
-          padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Text('${t['subject'] ?? t['title'] ?? 'Ticket'}', style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-              const SizedBox(height: 4),
-              Text(
-                '${ticketCustomer(t)} · ${timing.text}',
-                style: TextStyle(color: timing.late ? Brand.red : Brand.muted, fontWeight: timing.late ? FontWeight.w600 : null),
-              ),
-              if (summary.isNotEmpty && summary != '${t['subject']}') ...[
-                const SizedBox(height: 6),
-                Text('AI summary: $summary', style: const TextStyle(color: Brand.textSoft)),
-              ],
-              if (!open && note.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                Container(
-                  padding: const EdgeInsets.all(10),
-                  decoration: BoxDecoration(color: Brand.blueSoft, borderRadius: BorderRadius.circular(10)),
-                  child: Text('How it was solved: $note', style: const TextStyle(color: Brand.text)),
-                ),
-              ],
-              const SizedBox(height: 6),
-              Text('Who has it: ${owner ?? 'No one yet'}', style: const TextStyle(color: Brand.muted)),
-              const SizedBox(height: 14),
-              FilledButton.icon(
-                onPressed: () => go(sheet, () => _openChat(t)),
-                icon: const Icon(Icons.chat_outlined),
-                label: const Text('Open the chat'),
-              ),
-              if (write && open && _can['assign'] != true && canTakeTicket(t)) ...[
-                const SizedBox(height: 8),
-                OutlinedButton.icon(
-                  onPressed: () => go(sheet, () => _change(t, {'assignedTo': _me}, 'The ticket is yours.')),
-                  icon: const Icon(Icons.how_to_reg_outlined),
-                  label: const Text('Take it'),
-                ),
-              ],
-              if (_can['assign'] == true && open) ...[
-                const SizedBox(height: 8),
-                OutlinedButton.icon(
-                  onPressed: () => go(sheet, () => _assign(t)),
-                  icon: const Icon(Icons.person_add_alt),
-                  label: const Text('Give it to someone'),
-                ),
-              ],
-              if (write && open) ...[
-                const SizedBox(height: 8),
-                OutlinedButton.icon(
-                  onPressed: () => go(sheet, () => _change(t, {'priority': urgent ? 'normal' : 'urgent'}, urgent ? 'Not urgent now.' : 'Marked urgent.')),
-                  icon: Icon(Icons.local_fire_department_outlined, color: urgent ? Brand.red : null),
-                  label: Text(urgent ? 'Not urgent' : 'Mark urgent'),
-                ),
-                if (_pipeline) ...[
-                  const SizedBox(height: 8),
-                  OutlinedButton.icon(
-                    onPressed: () => go(sheet, () => _toDeal(t)),
-                    icon: const Icon(Icons.trending_up),
-                    label: const Text('Make a deal'),
-                  ),
-                ],
-              ],
-              if (write) ...[
-                const SizedBox(height: 8),
-                open
-                    ? FilledButton.icon(
-                        onPressed: () => go(sheet, () => _solve(t)),
-                        icon: const Icon(Icons.check_circle_outline),
-                        label: const Text('Mark solved'),
-                      )
-                    : OutlinedButton.icon(
-                        onPressed: () => go(sheet, () => _change(t, {'status': 'open'}, 'Ticket opened again.')),
-                        icon: const Icon(Icons.replay),
-                        label: const Text('Open it again'),
-                      ),
-              ],
-            ],
-          ),
-        ),
-      ),
-    );
+  /// The ticket's page; "Next ticket" there opens the next open one in this list.
+  Future<void> _openTicket(Map<String, dynamic> t) async {
+    final list = [...?_tickets];
+    final result = await Navigator.push<Object?>(context, MaterialPageRoute(builder: (_) => TicketScreen(ticket: t, meta: _meta, canNext: true)));
+    if (!mounted) return;
+    await _refresh();
+    if (result != 'next' || !mounted) return;
+    // The next one from the list as it was (the solved one has left the fresh list), else the fresh list's first
+    final next = nextTicket(list, t['id']) ?? nextTicket([...?_tickets], t['id']);
+    if (next == null) return toast(context, 'All caught up. No other open tickets.');
+    final fresh = _tickets?.cast<Map<String, dynamic>?>().firstWhere((x) => x!['id'] == next['id'], orElse: () => null);
+    await _openTicket(fresh ?? next);
   }
 
   @override
@@ -511,7 +327,7 @@ class _TicketsScreenState extends State<TicketsScreen> {
     final owner = _who(t['assigned_to']);
     final solvedBy = _who(t['resolved_by']);
     return FlatRow(
-      onTap: () => _actions(t),
+      onTap: () => _openTicket(t),
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -573,125 +389,4 @@ class _TicketsScreenState extends State<TicketsScreen> {
       ),
     );
   }
-}
-
-/// Make a Sales Pipeline deal from a ticket (like the web's Make a deal).
-class _ToDealScreen extends StatefulWidget {
-  const _ToDealScreen({required this.ticket, required this.stages, required this.team, required this.canAssign});
-  final Map<String, dynamic> ticket;
-  final List<Map<String, dynamic>> stages, team;
-  final bool canAssign;
-  @override
-  State<_ToDealScreen> createState() => _ToDealScreenState();
-}
-
-class _ToDealScreenState extends State<_ToDealScreen> {
-  late final _title = TextEditingController(text: '${ticketCustomer(widget.ticket)}: ${widget.ticket['subject'] ?? widget.ticket['title'] ?? ''}');
-  final _value = TextEditingController();
-  String _priority = 'medium';
-  late String? _stage = widget.stages.isEmpty ? null : '${widget.stages.first['id']}';
-  String? _owner;
-  bool _resolve = true;
-  bool _busy = false;
-  String _error = '';
-
-  @override
-  void initState() {
-    super.initState();
-    _owner = AppScope.read(context).me?['user']?['id']?.toString();
-  }
-
-  Future<void> _save() async {
-    final app = AppScope.read(context);
-    setState(() {
-      _busy = true;
-      _error = '';
-    });
-    try {
-      await app.ask('/api/tickets/to-deal', {
-        'ticketId': widget.ticket['id'],
-        'title': _title.text.trim(),
-        'value': _value.text.trim().isEmpty ? null : _value.text.trim(),
-        'priority': _priority,
-        'pipeline_stage_id': _stage,
-        if (widget.canAssign) 'assigned_to': _owner,
-        'resolve': _resolve,
-      });
-      if (!mounted) return;
-      toast(context, _resolve ? 'Deal made and the ticket solved.' : 'Deal made. It is in the Sales Pipeline.');
-      Navigator.pop(context, true);
-    } catch (e) {
-      if (mounted) setState(() => _error = '$e'.replaceFirst('Exception: ', ''));
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: const Text('Make a deal')),
-    body: ListView(
-      padding: const EdgeInsets.all(16),
-      children: [
-        TextField(
-          controller: _title,
-          decoration: const InputDecoration(labelText: 'Deal name', hintText: 'e.g. Bridal package for Kavya'),
-        ),
-        const SizedBox(height: 12),
-        TextField(
-          controller: _value,
-          keyboardType: const TextInputType.numberWithOptions(decimal: true),
-          decoration: InputDecoration(labelText: 'Value (${currencySymbol()}, if you know it)', hintText: 'e.g. 5000'),
-        ),
-        const SizedBox(height: 16),
-        const Text('How hot is it?', style: TextStyle(fontWeight: FontWeight.w700)),
-        const SizedBox(height: 6),
-        Wrap(
-          spacing: 6,
-          children: [
-            for (final (id, label) in [('high', 'Hot'), ('medium', 'Warm'), ('low', 'Cold')])
-              ChoiceChip(label: Text(label), selected: _priority == id, onSelected: (_) => setState(() => _priority = id)),
-          ],
-        ),
-        const SizedBox(height: 16),
-        const Text('Stage', style: TextStyle(fontWeight: FontWeight.w700)),
-        const SizedBox(height: 6),
-        if (widget.stages.isEmpty)
-          const Text('The first stage of your pipeline.', style: TextStyle(color: Brand.muted))
-        else
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [for (final s in widget.stages) ChoiceChip(label: Text('${s['name']}'), selected: _stage == s['id'], onSelected: (_) => setState(() => _stage = '${s['id']}'))],
-          ),
-        if (widget.canAssign && widget.team.isNotEmpty) ...[
-          const SizedBox(height: 16),
-          const Text('Who owns the deal', style: TextStyle(fontWeight: FontWeight.w700)),
-          const SizedBox(height: 6),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [for (final u in widget.team) ChoiceChip(label: Text('${u['name']}'), selected: _owner == u['id'], onSelected: (_) => setState(() => _owner = '${u['id']}'))],
-          ),
-        ],
-        const SizedBox(height: 8),
-        SwitchListTile(
-          contentPadding: EdgeInsets.zero,
-          value: _resolve,
-          activeThumbColor: Colors.white,
-          activeTrackColor: Brand.blue,
-          onChanged: (v) => setState(() => _resolve = v),
-          title: const Text('Mark the ticket solved', style: TextStyle(fontWeight: FontWeight.w700)),
-          subtitle: const Text('The deal carries on in the Sales Pipeline'),
-        ),
-        if (_error.isNotEmpty) Text(_error, style: const TextStyle(color: Brand.red)),
-        const SizedBox(height: 12),
-        FilledButton.icon(
-          onPressed: _busy ? null : _save,
-          icon: _busy ? const SizedBox(width: 18, height: 18, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white)) : const Icon(Icons.trending_up),
-          label: const Text('Make the deal'),
-        ),
-      ],
-    ),
-  );
 }

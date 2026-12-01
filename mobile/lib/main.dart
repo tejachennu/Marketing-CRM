@@ -16,6 +16,7 @@ import 'screens/campaigns/new_campaign_screen.dart';
 import 'screens/chats/chat_screen.dart';
 import 'screens/chats/chats_screen.dart';
 import 'screens/chats/tickets_screen.dart';
+import 'screens/chats/ticket_screen.dart';
 import 'screens/contacts/contacts_screen.dart';
 import 'screens/front_desk/appointment_screen.dart';
 import 'screens/front_desk/attendance_screen.dart';
@@ -300,6 +301,9 @@ class WamaApp extends StatelessWidget {
       'grow' => const GrowScreen(),
       'billing' => const BillingScreen(),
       'tickets' => const TicketsScreen(),
+      // A ticket's page: the urgent one (Front Desk + pipeline facts, chat with an open window), and a solved one
+      'ticket' => const TicketScreen(ticket: {'id': 'tk1', 'conversation_id': 'conv-6', 'status': 'open', 'subject': 'Bill not received'}, canNext: true),
+      'ticket_solved' => const TicketScreen(ticket: {'id': 'tk4', 'conversation_id': 'conv-0', 'status': 'resolved', 'subject': 'Refund for a cancelled booking'}, canNext: true),
       'store' => const StoreScreen(),
       'new_order' => const NewOrderScreen(currency: 'INR'),
       'store_website' => const WebsiteScreen(),
