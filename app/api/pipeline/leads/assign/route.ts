@@ -9,7 +9,7 @@ export const runtime = 'nodejs'
 // person (or nobody) at once; with withChat the customers' chats (and their open tickets) go to them too. Managers.
 export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => ({}))
-  const access = await pipelineAccess(request, body?.organizationId, 'records.assign')
+  const access = await pipelineAccess(request, body?.organizationId, 'leads_assign')
   if (!access.ok) return access.response
   const ids = Array.isArray(body?.ids) ? [...new Set(body.ids.filter(isUuid))] as string[] : []
   if (!ids.length) return NextResponse.json({ error: 'Pick the deals to give.' }, { status: 400 })

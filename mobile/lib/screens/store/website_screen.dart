@@ -235,7 +235,7 @@ class _WebsiteScreenState extends State<WebsiteScreen> {
   @override
   Widget build(BuildContext context) {
     final s = _s;
-    final manage = AppScope.of(context).can('manage');
+    final manage = AppScope.of(context).allowed('shop_setup');
     if (s == null) {
       return Scaffold(
         appBar: AppBar(title: const Text('Online store website')),

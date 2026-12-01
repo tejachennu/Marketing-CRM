@@ -12,15 +12,38 @@ class LocalStore {
   late Box<String> _ids;
 
   /// [path]: a folder to keep the data in (tests); the app uses its own storage.
-  Future<void> open({String? path}) async {
+  /// [key]: the AES-256 key (secure_store.dart `localDataKey`) that encrypts everything on the phone. Data an older
+  /// version kept unencrypted is moved into encrypted boxes once ([migrated] says it was done).
+  Future<void> open({String? path, List<int>? key, Future<bool> Function()? migrated, Future<void> Function()? markMigrated}) async {
     if (path != null) {
       Hive.init(path);
     } else {
       await Hive.initFlutter('wama');
     }
-    _cache = await Hive.openBox<String>('cache');
-    _outbox = await Hive.openBox<String>('outbox');
-    _ids = await Hive.openBox<String>('ids');
+    final cipher = key == null ? null : HiveAesCipher(key);
+    final moveOld = cipher != null && migrated != null && !(await migrated());
+    _cache = await _openBox('cache', cipher, moveOld);
+    _outbox = await _openBox('outbox', cipher, moveOld);
+    _ids = await _openBox('ids', cipher, moveOld);
+    if (moveOld && markMigrated != null) await markMigrated();
+  }
+
+  /// Open a box; with [moveOld], first read what an older version kept unencrypted, then keep it encrypted.
+  static Future<Box<String>> _openBox(String name, HiveCipher? cipher, bool moveOld) async {
+    if (cipher == null) return Hive.openBox<String>(name);
+    if (!moveOld) return Hive.openBox<String>(name, encryptionCipher: cipher);
+    Map<dynamic, String> old = const {};
+    try {
+      final plain = await Hive.openBox<String>(name);
+      old = Map<dynamic, String>.from(plain.toMap());
+      await plain.close();
+    } catch (_) {
+      // Not readable as plain data: nothing to move
+    }
+    await Hive.deleteBoxFromDisk(name);
+    final box = await Hive.openBox<String>(name, encryptionCipher: cipher);
+    if (old.isNotEmpty) await box.putAll(old);
+    return box;
   }
 
   // ── Cache ──
@@ -86,6 +109,8 @@ class LocalStore {
     };
     await _cache.clear();
     _savedAt.clear();
+    // Rewrite the file so what was removed is gone from the phone's storage too
+    await _cache.compact();
     for (final entry in kept.entries) {
       if (entry.value != null) await _cache.put(entry.key, entry.value!);
     }
@@ -96,6 +121,8 @@ class LocalStore {
   Future<void> clearOutbox() async {
     await _outbox.clear();
     await _ids.clear();
+    await _outbox.compact();
+    await _ids.compact();
   }
 }
 

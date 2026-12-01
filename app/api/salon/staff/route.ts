@@ -10,7 +10,7 @@ export const runtime = 'nodejs'
 // POST { organizationId, ...member }: add a team member (managers and up)
 export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => ({}))
-  const access = await salonAccess(request, body?.organizationId, 'automation.manage')
+  const access = await salonAccess(request, body?.organizationId, 'desk_setup')
   if (!access.ok) return access.response
   const parsed = parseStaff(body)
   if ('error' in parsed) return badRequest(parsed.error)
@@ -24,7 +24,7 @@ export async function POST(request: NextRequest) {
 // PATCH { organizationId, id, ...changes }: change a team member
 export async function PATCH(request: NextRequest) {
   const body = await request.json().catch(() => ({}))
-  const access = await salonAccess(request, body?.organizationId, 'automation.manage')
+  const access = await salonAccess(request, body?.organizationId, 'desk_setup')
   if (!access.ok) return access.response
   if (!isUuid(body?.id)) return badRequest('Choose a team member.')
   const parsed = parseStaff(body, true)
@@ -41,7 +41,7 @@ export async function PATCH(request: NextRequest) {
 // DELETE ?organizationId&id: remove a team member. Their past appointments stay, without a name.
 export async function DELETE(request: NextRequest) {
   const params = new URL(request.url).searchParams
-  const access = await salonAccess(request, params.get('organizationId'), 'automation.manage')
+  const access = await salonAccess(request, params.get('organizationId'), 'desk_setup')
   if (!access.ok) return access.response
   const id = params.get('id')
   if (!isUuid(id)) return badRequest('Choose a team member.')

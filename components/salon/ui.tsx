@@ -25,6 +25,10 @@ export interface Workspace {
   me: RoleSubject
 }
 
+// The signed-in person, kept once loaded so sheets deep in the screens can check their switches (lib/team-permissions.ts)
+let knownMe: RoleSubject = null
+export function currentMe(): RoleSubject { return knownMe }
+
 /** The signed-in person and their workspace. */
 export function useWorkspace(): { workspace: Workspace | null; error: string } {
   const [workspace, setWorkspace] = useState<Workspace | null>(null)
@@ -35,13 +39,10 @@ export function useWorkspace(): { workspace: Workspace | null; error: string } {
         await restoreSupabaseSession()
         const user = authSessionManager.getUser()
         if (!user?.id) return
-        const { data: profile } = await supabase.from('users').select('organization_id, role, see_all, read_only, organizations(name)').eq('id', user.id).maybeSingle()
+        const { data: profile } = await supabase.from('users').select('*, organizations(name)').eq('id', user.id).maybeSingle()
         if (!profile?.organization_id) { setError('Your account is not part of a workspace.'); return }
-        setWorkspace({
-          orgId: profile.organization_id,
-          orgName: (profile as any).organizations?.name || '',
-          me: { id: user.id, role: profile.role, see_all: profile.see_all, read_only: profile.read_only },
-        })
+        knownMe = { id: user.id, role: profile.role, see_all: profile.see_all, read_only: profile.read_only, access: (profile as any).access } as RoleSubject
+        setWorkspace({ orgId: profile.organization_id, orgName: (profile as any).organizations?.name || '', me: knownMe })
       } catch (err: any) {
         setError(err.message || 'Your workspace could not be loaded.')
       }

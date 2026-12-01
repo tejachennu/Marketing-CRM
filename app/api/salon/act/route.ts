@@ -1,5 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server'
-import { can } from '@/lib/rbac'
+import { accessDenied, hasAccess } from '@/lib/team-permissions'
 import { claimClientRef, isClientRef, releaseClientRef, saveClientResult, unfinishedMessage } from '@/lib/salon/action-log'
 import { executeCounterAction, parseCounterAction } from '@/lib/salon/actions'
 import { appOrigin, badRequest, loadSalonSettings, salonAccess } from '@/lib/salon/server'
@@ -16,9 +16,13 @@ export async function POST(request: NextRequest) {
   if (!access.ok) return access.response
   const parsed = parseCounterAction(body?.action)
   if ('error' in parsed) return badRequest(parsed.error)
-  // Cancelling an issued invoice is for managers and up
-  if (parsed.action.type === 'void_invoice' && !can(access.ctx.user, 'automation.manage')) {
-    return NextResponse.json({ error: 'Only managers and admins can cancel an invoice.' }, { status: 403 })
+  // Cancelling a bill and giving a discount follow the person's switches (lib/team-permissions.ts)
+  if (parsed.action.type === 'void_invoice' && !hasAccess(access.ctx.user, 'desk_cancel_bill')) {
+    return NextResponse.json({ error: accessDenied('desk_cancel_bill') }, { status: 403 })
+  }
+  const discount = (parsed.action as { discount?: { value?: number } | null }).discount
+  if (discount && Number(discount.value) > 0 && !hasAccess(access.ctx.user, 'desk_discount')) {
+    return NextResponse.json({ error: accessDenied('desk_discount') }, { status: 403 })
   }
   const { db, organizationId } = access.ctx
   // From the mobile app's offline queue: the same reference means the same action, done once

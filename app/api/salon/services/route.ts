@@ -10,7 +10,7 @@ export const runtime = 'nodejs'
 // POST { organizationId, ...service }: add a service (managers and up)
 export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => ({}))
-  const access = await salonAccess(request, body?.organizationId, 'automation.manage')
+  const access = await salonAccess(request, body?.organizationId, 'desk_setup')
   if (!access.ok) return access.response
   const parsed = parseService(body)
   if ('error' in parsed) return badRequest(parsed.error)
@@ -26,7 +26,7 @@ export async function POST(request: NextRequest) {
 // PATCH { organizationId, id, ...changes }: change a service
 export async function PATCH(request: NextRequest) {
   const body = await request.json().catch(() => ({}))
-  const access = await salonAccess(request, body?.organizationId, 'automation.manage')
+  const access = await salonAccess(request, body?.organizationId, 'desk_setup')
   if (!access.ok) return access.response
   if (!isUuid(body?.id)) return badRequest('Choose a service.')
   const parsed = parseService(body, true)
@@ -48,7 +48,7 @@ export async function PATCH(request: NextRequest) {
 // DELETE ?organizationId&id: remove a service. Past appointments and invoices keep their own copy.
 export async function DELETE(request: NextRequest) {
   const params = new URL(request.url).searchParams
-  const access = await salonAccess(request, params.get('organizationId'), 'automation.manage')
+  const access = await salonAccess(request, params.get('organizationId'), 'desk_setup')
   if (!access.ok) return access.response
   const id = params.get('id')
   if (!isUuid(id)) return badRequest('Choose a service.')

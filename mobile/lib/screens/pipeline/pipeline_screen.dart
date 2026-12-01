@@ -43,6 +43,8 @@ class _PipelineScreenState extends State<PipelineScreen> {
 
   // Team
   Map<String, dynamic>? _team;
+  String? _teamError;
+  String? _listError;
 
   @override
   void initState() {
@@ -85,7 +87,10 @@ class _PipelineScreenState extends State<PipelineScreen> {
   Future<void> _loadList({bool more = false}) async {
     final app = AppScope.read(context);
     final ask = ++_listAsk;
-    setState(() => _listLoading = true);
+    setState(() {
+      _listLoading = true;
+      _listError = null;
+    });
     try {
       final data = await app.backend.get('/api/pipeline/leads', {
         'organizationId': app.orgId,
@@ -102,7 +107,8 @@ class _PipelineScreenState extends State<PipelineScreen> {
         _listMore = data['hasMore'] == true;
       });
     } catch (e) {
-      if (mounted && ask == _listAsk) toast(context, '$e');
+      // Shown in place of the list with Try again (a spinner that never stops looked broken)
+      if (mounted && ask == _listAsk) setState(() => _listError = '$e');
     } finally {
       if (mounted && ask == _listAsk) setState(() => _listLoading = false);
     }
@@ -110,11 +116,12 @@ class _PipelineScreenState extends State<PipelineScreen> {
 
   Future<void> _loadTeam() async {
     final app = AppScope.read(context);
+    setState(() => _teamError = null);
     try {
       final data = await app.backend.get('/api/pipeline/team', {'organizationId': app.orgId});
       if (mounted) setState(() => _team = data);
     } catch (e) {
-      if (mounted) toast(context, '$e');
+      if (mounted) setState(() => _teamError = '$e');
     }
   }
 
@@ -513,7 +520,9 @@ class _PipelineScreenState extends State<PipelineScreen> {
           },
         ),
       ),
-      if (list == null)
+      if (list == null && _listError != null)
+        SliverToBoxAdapter(child: _LoadProblem(text: _listError!, onRetry: _loadList))
+      else if (list == null)
         const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.all(32), child: Center(child: CircularProgressIndicator())))
       else if (list.isEmpty)
         const SliverToBoxAdapter(child: EmptyState(icon: Icons.search_off, title: 'No deals found', text: 'Try other words, or another status.'))
@@ -602,6 +611,9 @@ class _PipelineScreenState extends State<PipelineScreen> {
 
   List<Widget> _teamView(PipelineBoot boot, List<Map<String, dynamic>> deals) {
     final team = _team;
+    if (team == null && _teamError != null) {
+      return [SliverToBoxAdapter(child: _LoadProblem(text: _teamError!, onRetry: _loadTeam))];
+    }
     if (team == null) {
       return [const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.all(32), child: Center(child: CircularProgressIndicator())))];
     }
@@ -912,5 +924,25 @@ class _Fact extends StatelessWidget {
       Text(value, style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700, color: red ? Brand.red : Brand.text)),
       Text(label, style: const TextStyle(fontSize: 12.5, color: Brand.muted)),
     ],
+  );
+}
+
+/// A list that could not load: what went wrong, in plain words, and Try again (instead of a spinner that never stops).
+class _LoadProblem extends StatelessWidget {
+  const _LoadProblem({required this.text, required this.onRetry});
+  final String text;
+  final VoidCallback onRetry;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.fromLTRB(24, 40, 24, 24),
+    child: Column(
+      children: [
+        const Icon(Icons.cloud_off_outlined, size: 40, color: Brand.muted),
+        const SizedBox(height: 12),
+        Text(text, textAlign: TextAlign.center, style: const TextStyle(color: Brand.textSoft, height: 1.35)),
+        const SizedBox(height: 14),
+        OutlinedButton.icon(onPressed: onRetry, icon: const Icon(Icons.refresh), label: const Text('Try again')),
+      ],
+    ),
   );
 }

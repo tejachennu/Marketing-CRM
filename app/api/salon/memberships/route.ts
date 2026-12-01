@@ -1,3 +1,4 @@
+import { hasAccess } from '@/lib/team-permissions'
 import { NextRequest, NextResponse } from 'next/server'
 import { can } from '@/lib/rbac'
 import { appOrigin, badRequest, loadSalonSettings, salonAccess, serverError } from '@/lib/salon/server'
@@ -44,7 +45,7 @@ export async function GET(request: NextRequest) {
       return NextResponse.json({ card, usage: usage || [], link: cardLink(origin, card.public_token) })
     }
     if (view === 'report') {
-      if (!can(access.ctx.user, 'automation.manage')) return NextResponse.json({ error: 'Only managers and admins see membership reports.' }, { status: 403 })
+      if (!hasAccess(access.ctx.user, 'desk_team')) return NextResponse.json({ error: 'Membership reports are for managers. Ask a manager to allow "Team numbers" in Team.' }, { status: 403 })
       const range = resolveRange(url.searchParams.get('preset'), url.searchParams.get('from'), url.searchParams.get('to'))
       const { start, end } = rangeBounds(range)
       const [cards, usage, plans] = await Promise.all([
@@ -85,7 +86,7 @@ export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => ({}))
   const action = body?.action || {}
   const manager = ['save_plan', 'plan_active', 'adjust'].includes(action.type)
-  const access = await salonAccess(request, body?.organizationId, manager ? 'automation.manage' : 'records.write')
+  const access = await salonAccess(request, body?.organizationId, manager ? 'desk_setup' : 'records.write')
   if (!access.ok) return access.response
   const { db, organizationId } = access.ctx
   const userId = access.ctx.user?.id || null

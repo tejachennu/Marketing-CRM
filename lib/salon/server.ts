@@ -7,6 +7,7 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { getSupabaseAdminClient, verifyOrgAccess } from '../api-auth-helper'
 import type { Permission } from '../rbac'
+import { isAccessKey, type AccessKey } from '../team-permissions'
 import { isConsularHelpdesk } from '../workspace-modules'
 import { withSalonSchema } from './schema'
 
@@ -21,8 +22,9 @@ export type SalonAccess = { ok: true; ctx: SalonContext } | { ok: false; respons
 
 export const SALON_OFF_MESSAGE = 'Front Desk is switched off for this workspace. An admin can switch it on in Connectors.'
 
-export async function salonAccess(request: NextRequest, organizationId: string | null | undefined, permission?: Permission): Promise<SalonAccess> {
-  const access = await verifyOrgAccess(request, organizationId || null, permission ? { permission } : {})
+/** `need`: a role permission (lib/rbac.ts) or a connector switch (lib/team-permissions.ts, e.g. 'desk_setup') */
+export async function salonAccess(request: NextRequest, organizationId: string | null | undefined, need?: Permission | AccessKey): Promise<SalonAccess> {
+  const access = await verifyOrgAccess(request, organizationId || null, !need ? {} : isAccessKey(need) ? { access: need } : { permission: need })
   if (!access.authorized) return { ok: false, response: NextResponse.json({ error: access.error }, { status: access.status }) }
   const db = getSupabaseAdminClient()
   const { data: organization, error } = await withSalonSchema(() =>

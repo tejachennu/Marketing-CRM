@@ -20,6 +20,7 @@ stub(path.join(PROJECT, 'lib/api-auth-helper.ts'), {
   verifyOrgAccess: async (_request, organizationId, options = {}) => {
     if (organizationId !== ORG) return { authorized: false, error: 'Not your workspace', status: 403, user: me }
     if (options.permission && !can(me, options.permission)) return { authorized: false, error: 'Only managers and admins can do this.', status: 403, user: me }
+    if (options.access && !require(path.join(PROJECT, 'lib/team-permissions.ts')).hasAccess(me, options.access)) return { authorized: false, error: 'Not allowed for this person.', status: 403, user: me }
     return { authorized: true, user: me }
   },
 })

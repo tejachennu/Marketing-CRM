@@ -6,6 +6,8 @@ import '../onboarding/setup_call_screen.dart';
 
 import 'package:flutter/material.dart';
 
+import '../../ui/setup_help.dart';
+
 import '../../data/app_state.dart';
 import '../../data/format.dart';
 import '../../data/local_store.dart';
@@ -52,6 +54,8 @@ class MoreScreen extends StatelessWidget {
             child: ListView(
               padding: const EdgeInsets.only(bottom: 24),
               children: [
+                // Not set up yet: the videos and our free setup help, at the top of More too
+                if (app.needsSetupHelp && !app.setupHelpHidden) const SetupHelpCard(margin: EdgeInsets.fromLTRB(12, 8, 12, 4)),
                 // You and your business, with the connector in use
                 Container(
                   margin: const EdgeInsets.fromLTRB(12, 8, 12, 12),
@@ -167,12 +171,16 @@ class MoreScreen extends StatelessWidget {
                 const _Title('AI'),
                 _Row(icon: Icons.menu_book_outlined, title: 'Knowledge base', subtitle: '${articlesOf(app).length} answers the AI uses', onTap: () => open(const KnowledgeScreen())),
                 _Row(icon: Icons.smart_toy_outlined, title: 'Try the AI chatbot', subtitle: 'Ask like a customer, see its reply', onTap: () => open(const AssistantScreen())),
-                if (app.frontDeskOn && app.can('manage')) ...[
+                // Front Desk extras follow the person's switches (Team → What they can do): numbers or setup
+                if (app.frontDeskOn && (app.allowed('desk_team') || app.allowed('desk_setup'))) ...[
                   const _Gap(),
                   const _Title('Front Desk'),
+                  if (app.allowed('desk_team')) ...[
                   _Row(icon: Icons.star_outline_rounded, title: 'Reviews', subtitle: 'What customers said after their visit', onTap: () => open(const ReviewsScreen())),
                   _Row(icon: Icons.groups_outlined, title: 'Staff sales and commission', subtitle: 'What each person did and earned', onTap: () => open(const TeamScreen())),
                   _Row(icon: Icons.event_available_outlined, title: 'Attendance', subtitle: 'Who is in today, leave and week offs', onTap: () => open(const AttendanceScreen())),
+                  ],
+                  if (app.allowed('desk_setup'))
                   _Row(
                     leading: const FrontDeskIcon(size: 24, color: Brand.textSoft),
                     title: 'Front Desk setup',
@@ -180,7 +188,7 @@ class MoreScreen extends StatelessWidget {
                     onTap: () => open(const SetupScreen()),
                   ),
                   // The booking flow is for appointments: hidden while the business takes none
-                  if (app.takesAppointments)
+                  if (app.takesAppointments && app.allowed('desk_setup'))
                   _Row(
                     icon: app.whatsappOn ? Icons.event_available_outlined : Icons.lock_outline,
                     title: 'Booking flow on WhatsApp',

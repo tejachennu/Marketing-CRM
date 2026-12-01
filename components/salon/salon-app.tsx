@@ -6,7 +6,8 @@ import { FrontDeskIcon } from './front-desk-icon'
 import { can } from '@/lib/rbac'
 import { isSafeLogoUrl } from '@/lib/salon/logo'
 import { resolveRange, type DateRange } from '@/lib/salon/ranges'
-import { announceFrontDeskHiddenTabs, announceFrontDeskTab, FRONT_DESK_TABS, MANAGER_TABS, onFrontDeskTabRequest, tabFromSearch, type FrontDeskTab } from '@/lib/front-desk-nav'
+import { announceFrontDeskHiddenTabs, announceFrontDeskTab, FRONT_DESK_TABS, onFrontDeskTabRequest, TAB_ACCESS, tabFromSearch, type FrontDeskTab } from '@/lib/front-desk-nav'
+import { hasAccess } from '@/lib/team-permissions'
 import { APPOINTMENT_PURPOSES, APPOINTMENT_TABS, frontDeskTabsFor, takesAppointments } from '@/lib/salon/appointments-switch'
 import { api, card, secondaryButton, Toast, useToast, useWorkspace } from './ui'
 import { SalonSetupTab, type Section } from './salon-setup'
@@ -43,10 +44,16 @@ export function SalonApp() {
     return data
   }, [])
 
-  const canManage = can(workspace?.me, 'automation.manage')
+  // What this person may do here (Team → their switches; admins and managers everything): lib/team-permissions.ts
+  const me = workspace?.me as any
+  const canManage = hasAccess(me, 'desk_setup')
+  const canTeam = hasAccess(me, 'desk_team')
+  const canVoid = hasAccess(me, 'desk_cancel_bill')
+  const canDiscount = hasAccess(me, 'desk_discount')
+  const tabOk = (person: any, value: Tab) => { const need = TAB_ACCESS[value]; return !need || hasAccess(person, need) }
   // Appointments switched off (Setup → Appointments): no Appointments tab; read from the setup once it is here
   const takes = setup ? takesAppointments(setup.settings) : true
-  const allowed = useCallback((value: Tab) => (canManage || !MANAGER_TABS.includes(value)) && (takes || !(APPOINTMENT_TABS as readonly string[]).includes(value)), [canManage, takes])
+  const allowed = useCallback((value: Tab) => tabOk(me, value) && (takes || !(APPOINTMENT_TABS as readonly string[]).includes(value)), [me, takes])
 
   useEffect(() => {
     if (!workspace) return
@@ -55,8 +62,8 @@ export function SalonApp() {
         // The tab in the address (?tab=…), else Setup while there is nothing to sell yet
         const asked = tabFromSearch(window.location.search)
         const usable = asked && (takesAppointments(data.settings) || !(APPOINTMENT_TABS as readonly string[]).includes(asked))
-        if (asked && usable && (can(workspace.me, 'automation.manage') || !MANAGER_TABS.includes(asked))) setTab(asked)
-        else if (!data.services?.length && can(workspace.me, 'automation.manage')) setTab('setup')
+        if (asked && usable && tabOk(workspace.me, asked)) setTab(asked)
+        else if (!data.services?.length && hasAccess(workspace.me as any, 'desk_setup')) setTab('setup')
       })
       .catch((err) => setError(err.message))
   }, [workspace, loadSetup])
@@ -100,7 +107,8 @@ export function SalonApp() {
     ...(takes ? [{ id: 'appointments' as const, label: 'Appointments', icon: CalendarDays }] : []),
     { id: 'invoices', label: 'Invoices', icon: ReceiptText },
     { id: 'members', label: 'Members', icon: IdCard },
-    ...(canManage ? [{ id: 'reviews' as const, label: 'Reviews', icon: Star }, { id: 'team' as const, label: 'Team', icon: Users }, { id: 'setup' as const, label: 'Setup', icon: Settings2 }] : []),
+    ...(canTeam ? [{ id: 'reviews' as const, label: 'Reviews', icon: Star }, { id: 'team' as const, label: 'Team', icon: Users }] : []),
+    ...(canManage ? [{ id: 'setup' as const, label: 'Setup', icon: Settings2 }] : []),
   ]
 
   if (workspaceError || error) {
@@ -147,7 +155,7 @@ export function SalonApp() {
         </header>
 
         {/* Phones: Reviews and Team are not in the bottom bar, so managers reach them here */}
-        {canManage && (
+        {canTeam && (
           <div className="md:hidden flex gap-2 overflow-x-auto no-scrollbar -mt-1">
             {([['reviews', 'Reviews', Star], ['team', 'Team', Users]] as const).map(([id, label, Icon]) => (
               <button key={id} type="button" onClick={() => go(tab === id ? 'counter' : id)} aria-pressed={tab === id}
@@ -180,12 +188,12 @@ export function SalonApp() {
           )
           : takes
             ? <SalonCounter orgId={workspace.orgId} setup={setup} canWrite={can(workspace.me, 'records.write')} flash={flash} />
-            : <WalkInCounter orgId={workspace.orgId} setup={setup} canWrite={can(workspace.me, 'records.write')} canVoid={canManage} flash={flash} />)}
-        {tab === 'team' && canManage && <SalonTeam orgId={workspace.orgId} flash={flash} range={range} onRangeChange={setRange} onOpenReviews={() => go('reviews')} />}
-        {tab === 'reviews' && canManage && <SalonReviews orgId={workspace.orgId} flash={flash} range={range} onRangeChange={setRange} />}
+            : <WalkInCounter orgId={workspace.orgId} setup={setup} canWrite={can(workspace.me, 'records.write')} canVoid={canVoid} flash={flash} />)}
+        {tab === 'team' && canTeam && <SalonTeam orgId={workspace.orgId} flash={flash} range={range} onRangeChange={setRange} onOpenReviews={() => go('reviews')} />}
+        {tab === 'reviews' && canTeam && <SalonReviews orgId={workspace.orgId} flash={flash} range={range} onRangeChange={setRange} />}
         {tab === 'appointments' && takes && <SalonAppointments orgId={workspace.orgId} setup={setup} canWrite={can(workspace.me, 'records.write')} flash={flash} />}
-        {tab === 'members' && <SalonMembers orgId={workspace.orgId} setup={setup} canManage={canManage} canWrite={can(workspace.me, 'records.write')} flash={flash} range={range} onRangeChange={setRange} />}
-        {tab === 'invoices' && <SalonInvoices orgId={workspace.orgId} canWrite={can(workspace.me, 'records.write')} canVoid={canManage} flash={flash} range={range} onRangeChange={setRange} />}
+        {tab === 'members' && <SalonMembers orgId={workspace.orgId} setup={setup} canManage={canManage} canReports={canTeam} canWrite={can(workspace.me, 'records.write')} flash={flash} range={range} onRangeChange={setRange} />}
+        {tab === 'invoices' && <SalonInvoices orgId={workspace.orgId} canWrite={can(workspace.me, 'records.write')} canVoid={canVoid} flash={flash} range={range} onRangeChange={setRange} />}
       </div>
       <Toast toast={toast} />
     </div>

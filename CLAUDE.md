@@ -160,7 +160,7 @@ Email: `HOSTINGER_SMTP_*`, `SENDGRID_*`. Other: `NEXT_PUBLIC_APP_URL`, `CRON_SEC
     `OfflineException`…); the same error once per 10 min, 20 a run; the screen's file comes from the stack. Server
     `lib/app-errors.ts`: `cleanAppError` (emails, phone numbers, long digit runs and tokens blanked), `errorFingerprint`
     (message without numbers + the app's own code lines), `saveAppError` (one row per problem per workspace, `count`
-    raised), table **`app_errors`** (lock **724519049**, migration `20261222_app_errors.sql`), **Super Admin → App
+    raised), table **`app_errors`** (lock **724519050**, migration `20261223_app_errors.sql`; 724519049 is the team switches), **Super Admin → App
     problems** (`components/superadmin/app-problems.tsx`, `GET/DELETE /api/superadmin/app-errors`; red dot = in the last
     24 hours; "Fixed, remove it"). App version from `--dart-define=APP_VERSION` (default `1.0.0+1`; keep it in step with
     pubspec). Tests `tests/app-errors.test.cjs`, `mobile/test/crash_report_test.dart`.
@@ -170,7 +170,71 @@ Email: `HOSTINGER_SMTP_*`, `SENDGRID_*`. Other: `NEXT_PUBLIC_APP_URL`, `CRON_SEC
     search stay; the view and date chips moved into one **Filter** button (sheet with Show / When, Clear, Show tickets)
     with a removable "Urgent · Last 7 days" chip.
   - Tests `mobile/test/fix_all_test.dart`, flows in `screens_test.dart` (Filter, Save bill asks, Make the bill asks).
-    **Next free lock: 724519050.**
+    Merged with the other session's `v4` work (team switches, app security, demo videos) before the deploy.
+    **Next free lock: 724519051.**
+
+- **App security hardening** (owner, 1 Dec 2026: "audit the whole mobile application ... security wise also improve").
+  - The sign-in (Supabase session) is kept in the phone's locked store (Android Keystore / iOS Keychain,
+    `flutter_secure_storage`) instead of plain SharedPreferences: `mobile/lib/data/secure_store.dart`
+    `SecureSessionStorage` (an older app's session is moved over once, nobody is signed out by the update).
+  - Everything the app keeps on the phone (Hive: cache, outbox, ids) is AES-256 encrypted with a random key kept in
+    the locked store (`localDataKey`); old plain data is moved into encrypted boxes once (`LocalStore.open(key:,
+    migrated:, markMigrated:)`, `localDataMigrated`). Demo / web builds stay plain; if the locked store fails the app
+    still opens (plain). Sign-out compacts the files so removed data is gone from disk. Test `test/local_store_secure_test.dart`.
+  - Android: no cloud backup / phone-to-phone copy of app data (`allowBackup=false`, `res/xml/data_extraction_rules.xml`),
+    https only and only system certificates (`res/xml/network_security_config.xml`; debug builds may use http for a
+    local server via `src/debug/res/xml/`).
+  - In the app: `AppConfig.safeAddress` (release builds send the sign-in token only to https; a non-https sign-in
+    address from `/api/mobile/config` or the saved copy is ignored) and `AppConfig.openableLink` (links in customer
+    messages and store / website links open only for https, http, tel, mailto, sms, whatsapp; never intent:, file:,
+    content:, javascript:).
+  - CI APK build uses `--obfuscate --split-debug-info=build/symbols`.
+  - **Still for the owner**: add the release signing secrets in GitHub (without them the APK is signed with the debug
+    key); run Super Admin → Setup → Database security once on production; certificate pinning was not added (Vercel
+    renews certificates often, a wrong pin would lock everyone out).
+
+- **Not set up yet → demo videos only** (owner, 1 Dec 2026: "for unsetup user show the demo videos and the contact us for the
+  setup", then the same day: "for the unsetuped one don't show anything only show the videos": the card is now only
+  "See how it works" + the video row + ×; no setup-call / WhatsApp buttons in it, and the web card only has See how it works). App: `AppState.needsSetupHelp` (WhatsApp not connected, or Front Desk with no services / only
+  the starter samples) and `mobile/lib/ui/setup_help.dart` `SetupHelpCard` (a swipe row of the explainer videos with a tick
+  for watched ones, **Get free setup help** → `SetupCallScreen` for owners / admins, "Ask the owner…" for staff, WhatsApp
+  us; × hides it for a week, `store['setup_help'].hiddenUntil`, `AppState.hideSetupHelp`). Shown on Front Desk home
+  (bookings and walk-in), the Store tab while the shop is not live (`StoreSetup.complete` or WhatsApp off), the top of
+  More, and inside `WhatsAppLocked` (no ×). Web: the "Connect your WhatsApp first" card adds **See how it works** (the tour)
+  and **Get free setup help** (the setup-call form) through `WELCOME_EVENT`. Demo `?shop=1` = an E-commerce business.
+  Test `mobile/test/release_setup_help_test.dart`.
+
+- **Team access in every connector: what each agent may do, set per person; enforced on the server; web and app**
+  (owner, 30 Nov 2026: "3 connectors ... sales pipeline team management perfect ... other connectors also team management
+  ... how access should be, which pages to give access ... mobile app without bugs").
+  - Rules `lib/team-permissions.ts` (browser-safe; mirrored in `mobile/lib/data/team_access.dart`, keep in step): Admin /
+    Owner / Manager have everything, Viewer only looks (`kind: 'view'` switches), a read-only agent changes nothing, an
+    Agent gets a standard that an admin or manager switches per person. Switches (agent standard in brackets):
+    Sales Pipeline `leads_assign` give deals (off), `leads_delete` (off), `leads_setup` stages and settings (off);
+    Front Desk `desk_discount` (on), `desk_cancel_bill` (off), `desk_team` team numbers, commission, reviews, attendance
+    (off), `desk_setup` services, staff, hours, plans, website, templates, history (off); E-commerce `shop_products`
+    (off), `shop_refunds` returns, refunds and "mark refunded" (off), `shop_reports` (off), `shop_setup` website, offers,
+    delivery, invoices, messages, Meta catalog connection (off). `hasAccess`, `accessOf`, `applyAccessChange`,
+    `accessDenied`. Kept in `users.access` JSONB (only what was set; lock **724519049**, migration
+    `20261222_team_permissions.sql`, `lib/team-permissions-store.ts` `withTeamPermissionsSchema`).
+  - Server: `verifyOrgAccess(..., { access: 'shop_refunds' })`; `salonAccess` / `pipelineAccess` take a permission or a
+    switch. No connector route asks for `automation.manage` any more (a test fails if one does). **Bugs this closed**: any
+    agent could refund an order, mark it refunded, import products and write product descriptions, give any discount;
+    deals given in bulk used the manager check only. `/api/teammates` PATCH `{ access: {key: true|false|null} }` (null =
+    back to the standard; managers and admins, agents only); GET returns each person's `access` and `can`. `/api/mobile/me`
+    returns `access` (all switches with the standard filled in). Pipeline `permissionsOf` → `canAssign`, `canDelete`,
+    `canManage` from the switches.
+  - Web: Team page → each agent has a "<connector>: N of M" button that opens the switches for the connector in use, and
+    the roles table lists them. Front Desk tabs (Reviews, Team ← `desk_team`; Setup ← `desk_setup`), cancel bill, the
+    discount part of a bill (`currentMe()` in `components/salon/ui.tsx`), membership usage report; shop Reports tab,
+    products, refunds; deal delete (`me.canDelete`) follow the switches.
+  - App: `AppState.allowed(key)` (falls back to the role on an older server); Team members → person → "What they can do in
+    <connector>" switches (`team_members_screen.dart`); Front Desk / store screens, the More list, discounts on New bill and
+    checkout (a note instead), refunds box, shop reports (app bar button for people with reports but no Store tab) use it.
+    Demo: `access` in the profile, demo team saves switches. Tests `tests/team-permissions.test.cjs`,
+    `mobile/test/team_access_test.dart`, `release_team_access_test.dart`, `release_agent_access_test.dart`.
+  - Built on top of the other session's branch `ccr-8752e0b7-joj9gm` (Pipeline in the app, Team screen, ₹300 removed),
+    merged into `ccr-7a545d5a-4kbhlw`. **Not tried against the real database yet.** Next free lock: **724519050**.
 
 - **Release check of the whole app in 10 variations; 62 of 72 problems fixed** (owner, 1 Dec 2026: "check every
   functionality deeply ... in 10 variations ... can it sustain if we release ... sales perspective ... design simple").

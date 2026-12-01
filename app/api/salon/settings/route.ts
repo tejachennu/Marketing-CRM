@@ -36,7 +36,7 @@ const before = (db: any, organizationId: string) => withSalonSchema(() => db.fro
 // PUT { organizationId, ...settings }: business details for invoices and counter preferences (managers and up)
 export async function PUT(request: NextRequest) {
   const body = await request.json().catch(() => ({}))
-  const access = await salonAccess(request, body?.organizationId, 'automation.manage')
+  const access = await salonAccess(request, body?.organizationId, 'desk_setup')
   if (!access.ok) return access.response
   const parsed = parseSettings(body)
   if ('error' in parsed) return badRequest(parsed.error)
@@ -54,7 +54,7 @@ export async function PUT(request: NextRequest) {
 // feedback (managers and up); "We take appointments" on or off (owners and admins: it changes what customers see)
 export async function PATCH(request: NextRequest) {
   const body = await request.json().catch(() => ({}))
-  const access = await salonAccess(request, body?.organizationId, 'automation.manage')
+  const access = await salonAccess(request, body?.organizationId, 'desk_setup')
   if (!access.ok) return access.response
   const switching = typeof body?.takes_appointments === 'boolean'
   if (switching && !can(access.ctx.user, 'settings.manage')) return NextResponse.json({ error: APPOINTMENTS_ADMIN_ONLY }, { status: 403 })

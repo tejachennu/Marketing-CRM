@@ -61,7 +61,7 @@ async function businessName(db: any, organizationId: string, fallback: string | 
 // Meta), the workspace's own templates to pick from (managers and up). Nothing is set up until the business does it.
 // Without appointments (Setup → Appointments) the booking and reminder messages are left out: they are never sent.
 export async function GET(request: NextRequest) {
-  const access = await salonAccess(request, new URL(request.url).searchParams.get('organizationId'), 'automation.manage')
+  const access = await salonAccess(request, new URL(request.url).searchParams.get('organizationId'), 'desk_setup')
   if (!access.ok) return access.response
   const { db, organizationId, organization } = access.ctx
   let choices = await savedChoices(db, organizationId).catch(() => ({} as MessageTemplates))
@@ -92,7 +92,7 @@ export async function GET(request: NextRequest) {
 // keeps going out until Meta approves the new one. { check: true } only says what still needs fixing.
 export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => ({}))
-  const access = await salonAccess(request, body?.organizationId, 'automation.manage')
+  const access = await salonAccess(request, body?.organizationId, 'desk_setup')
   if (!access.ok) return access.response
   const { db, organizationId } = access.ctx
   const purpose = body?.purpose as MessagePurpose
@@ -126,7 +126,7 @@ export async function POST(request: NextRequest) {
 // PUT { organizationId, choices }: which template goes out for each message (a message left out has none set up)
 export async function PUT(request: NextRequest) {
   const body = await request.json().catch(() => ({}))
-  const access = await salonAccess(request, body?.organizationId, 'automation.manage')
+  const access = await salonAccess(request, body?.organizationId, 'desk_setup')
   if (!access.ok) return access.response
   const parsed = parseMessageTemplates(body?.choices)
   if ('error' in parsed) return badRequest(parsed.error)

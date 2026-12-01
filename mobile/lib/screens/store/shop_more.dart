@@ -245,7 +245,8 @@ class _OrderReturnsBoxState extends State<OrderReturnsBox> {
     final markedRefunded = widget.order['payment_status'] == 'refunded' && refunds.isEmpty;
     final left = markedRefunded ? 0 : (s['left'] as num?) ?? 0;
     if (ask == null && paid <= 0 && refunds.isEmpty) return const SizedBox.shrink();
-    final canEdit = AppScope.of(context).can('write');
+    // Returns and refunds follow the person's switch (Team → What they can do); the server refuses them too
+    final canEdit = AppScope.of(context).allowed('shop_refunds');
     final currency = widget.order['currency'];
     return Padding(
       padding: const EdgeInsets.only(bottom: 10),
@@ -920,7 +921,7 @@ class _ShopReviewsScreenState extends State<ShopReviewsScreen> {
   @override
   Widget build(BuildContext context) {
     final list = _reviews;
-    final canManage = AppScope.of(context).can('manage');
+    final canManage = AppScope.of(context).allowed('shop_setup');
     return Scaffold(
       appBar: AppBar(title: const Text('Customer reviews')),
       body: list == null
@@ -1367,7 +1368,7 @@ List<Widget> shopMoreTiles(BuildContext context, {required String currency, requ
     Card(
       margin: const EdgeInsets.only(bottom: 12),
       child: Column(children: [
-        row(Icons.bar_chart, 'Shop reports', () => ShopReportsScreen(currency: currency)),
+        if (AppScope.of(context).allowed('shop_reports')) row(Icons.bar_chart, 'Shop reports', () => ShopReportsScreen(currency: currency)),
         row(Icons.star_outline, 'Customer reviews', () => const ShopReviewsScreen()),
         if (manage) ...[
           row(Icons.local_offer_outlined, 'Offers and points', () => const ShopOffersScreen()),

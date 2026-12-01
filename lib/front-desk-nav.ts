@@ -10,6 +10,9 @@ export const FRONT_DESK_TABS: FrontDeskTab[] = ['counter', 'appointments', 'invo
 /** Tabs only managers and admins see */
 export const MANAGER_TABS: FrontDeskTab[] = ['reviews', 'team', 'setup']
 
+/** The switch each manager tab needs (lib/team-permissions.ts): Reviews and Team = team numbers, Setup = setup */
+export const TAB_ACCESS: Partial<Record<FrontDeskTab, 'desk_team' | 'desk_setup'>> = { reviews: 'desk_team', team: 'desk_team', setup: 'desk_setup' }
+
 export interface FrontDeskBadges { counter?: number; reviews?: number }
 
 export function isFrontDeskTab(value: unknown): value is FrontDeskTab {

@@ -5,6 +5,7 @@ import { createClient } from '@supabase/supabase-js'
 import { can, canAccessAssigned, describeDenied, isSuperAdmin, type Permission } from './rbac'
 import { billingLimits, getBilling } from './billing'
 import { planAllows, upgradeMessage, type PlanFeature } from './plans'
+import { accessDenied, hasAccess, type AccessKey } from './team-permissions'
 
 export function getSupabaseAdminClient() {
   const supabaseUrl = process.env.NEXT_PUBLIC_SUPABASE_URL
@@ -122,6 +123,8 @@ export interface AccessOptions {
   assignedColumn?: string
   /** A feature the workspace's plan must include (lib/plans.ts); refused with 402 when it does not. */
   feature?: PlanFeature
+  /** A connector switch the person must have (lib/team-permissions.ts): admins and managers always do. */
+  access?: AccessKey
 }
 
 /**
@@ -145,9 +148,10 @@ type AccessResult =
   | { authorized: false; user: any; error: string; status: number }
 
 /** A 403 when the role does not allow `permission`, otherwise null. Super admins are checked like everyone else. */
-function denyByPermission(user: any, permission: Permission | undefined): AccessResult | null {
-  if (!permission || can(user, permission)) return null
-  return { authorized: false, error: describeDenied(permission), status: 403, user }
+function denyByPermission(user: any, permission: Permission | undefined, access?: AccessKey): AccessResult | null {
+  if (permission && !can(user, permission)) return { authorized: false, error: describeDenied(permission), status: 403, user }
+  if (access && !hasAccess(user, access)) return { authorized: false, error: accessDenied(access), status: 403, user }
+  return null
 }
 
 export async function verifyOrgAccess(request: NextRequest, targetOrgId: string | null, options: AccessOptions = {}): Promise<AccessResult> {
@@ -165,7 +169,7 @@ export async function verifyOrgAccess(request: NextRequest, targetOrgId: string 
     return { authorized: false, error: 'Forbidden: You do not have access to this organization\'s data', status: 403, user }
   }
 
-  return denyByPermission(user, options.permission) || await denyWhenPaused(request, user, targetOrgId) || await denyByPathPlan(request, user, targetOrgId) || await denyByPlan(user, targetOrgId, options.feature) || { authorized: true, user }
+  return denyByPermission(user, options.permission, options.access) || await denyWhenPaused(request, user, targetOrgId) || await denyByPathPlan(request, user, targetOrgId) || await denyByPlan(user, targetOrgId, options.feature) || { authorized: true, user }
 }
 
 /**
@@ -219,7 +223,7 @@ export async function verifyRecordAccess(request: NextRequest, table: string, re
     return { authorized: false, error: 'Unauthorized: No active session found', status: 401, user: null }
   }
 
-  const denied = denyByPermission(user, options.permission)
+  const denied = denyByPermission(user, options.permission, options.access)
   if (denied) return denied
 
   // Super admins can reach any organization's records
@@ -266,5 +270,5 @@ export async function requireUser(request: NextRequest, options: AccessOptions =
   if (!user) {
     return { authorized: false, error: 'Unauthorized: No active session found', status: 401, user: null }
   }
-  return denyByPermission(user, options.permission) || { authorized: true, user }
+  return denyByPermission(user, options.permission, options.access) || { authorized: true, user }
 }

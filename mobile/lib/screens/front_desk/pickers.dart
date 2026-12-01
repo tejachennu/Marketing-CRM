@@ -231,7 +231,7 @@ class _ServicePickerState extends State<ServicePicker> {
     final shown = list.where((s) => _category == 'All' || cat(s) == _category.toLowerCase()).toList();
     // A new business has no services yet: say where to add them instead of an empty list
     if (list.isEmpty) {
-      final manage = AppScope.of(context).can('manage');
+      final manage = AppScope.of(context).allowed('desk_setup');
       return Container(
         padding: const EdgeInsets.all(14),
         decoration: BoxDecoration(color: Brand.page, borderRadius: BorderRadius.circular(12)),

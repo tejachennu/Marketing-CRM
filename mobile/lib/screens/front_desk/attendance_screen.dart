@@ -272,7 +272,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
   // ── Day ──
 
   Widget _dayView(AppState app) {
-    final manage = app.can('manage');
+    final manage = (app.allowed('desk_team') && app.can('write'));
     final data = app.cached(_dayKey);
     final team = _team(app);
     final marks = _marks(app, _dayKey).where((m) => m['day'] == _day).toList();
@@ -467,7 +467,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
             ),
             SectionLabel(
               'Leave this month',
-              trailing: app.can('manage') ? TextButton.icon(onPressed: () => _addLeave(app, staffId: '${person['id']}'), icon: const Icon(Icons.add, size: 18), label: const Text('Add')) : null,
+              trailing: (app.allowed('desk_team') && app.can('write')) ? TextButton.icon(onPressed: () => _addLeave(app, staffId: '${person['id']}'), icon: const Icon(Icons.add, size: 18), label: const Text('Add')) : null,
             ),
             Builder(
               builder: (context) {
@@ -488,7 +488,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
                             maxLines: 2,
                             overflow: TextOverflow.ellipsis,
                           ),
-                          trailing: app.can('manage')
+                          trailing: (app.allowed('desk_team') && app.can('write'))
                               ? TextButton(
                                   onPressed: () {
                                     _send(app, 'Leave taken off for ${person['name']}', 'DELETE', {'organizationId': app.orgId, 'staffId': person['id'], 'from': span['from'], 'to': span['to']});
@@ -531,7 +531,7 @@ class _AttendanceScreenState extends State<AttendanceScreen> {
 
   Widget _holidaysView(AppState app) {
     final data = app.cached(_holidaysKey);
-    final manage = (data?['canChange'] as bool?) ?? app.can('manage');
+    final manage = (data?['canMark'] as bool?) ?? (data?['canChange'] as bool?) ?? (app.allowed('desk_team') && app.can('write'));
     final today = istToday();
     final rules = _rules(app);
     final coming = upcomingHolidays(rules, today).take(6).toList();

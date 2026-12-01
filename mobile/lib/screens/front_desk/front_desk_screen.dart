@@ -1,4 +1,6 @@
 import 'package:flutter/material.dart';
+
+import '../../ui/setup_help.dart';
 import 'package:intl/intl.dart';
 
 import '../../data/app_state.dart';
@@ -72,7 +74,7 @@ class _FrontDeskScreenState extends State<FrontDeskScreen> with SingleTickerProv
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
     final desk = FrontDesk(app, date: _date);
-    final manage = app.can('manage');
+    final manage = app.allowed('desk_setup');
     if (!app.frontDeskOn) {
       return Scaffold(
         appBar: AppBar(title: const Text('Front Desk')),
@@ -251,6 +253,8 @@ class _WalkIn extends StatelessWidget {
       child: ListView(
         padding: const EdgeInsets.only(bottom: 150),
         children: [
+          // Not set up yet: the videos and our free setup help (hidden for a week with ×)
+          if (AppScope.of(context).needsSetupHelp && !AppScope.of(context).setupHelpHidden) const SetupHelpCard(),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 14, 16, 6),
             child: Text.rich(
@@ -309,7 +313,7 @@ class _Requests extends StatelessWidget {
         children: [
           if (requests.isEmpty) ...[
             const EmptyState(icon: Icons.mark_chat_read_outlined, title: 'No requests waiting', text: 'When customers book on WhatsApp, their requests wait here for you to approve.'),
-            if (AppScope.of(context).can('manage')) _AutoAccept(desk: desk),
+            if (AppScope.of(context).allowed('desk_setup')) _AutoAccept(desk: desk),
           ] else
             _WhatsAppBookings(desk: desk, requests: requests),
         ],
@@ -419,6 +423,8 @@ class _Today extends StatelessWidget {
               ],
             ),
           ),
+          // Not set up yet: the videos and our free setup help (hidden for a week with ×)
+          if (AppScope.of(context).needsSetupHelp && !AppScope.of(context).setupHelpHidden) const SetupHelpCard(),
           _NewBookings(desk: desk, onDay: onDay),
           if (appointments.isEmpty)
             EmptyState(icon: Icons.event_available_outlined, title: desk.isToday ? 'No visits today yet' : 'No visits this day', text: 'Tap Book to add one, or New bill for a walk-in.')
@@ -1001,7 +1007,7 @@ class _WhatsAppBookings extends StatelessWidget {
             ),
           ),
           for (final r in requests) _RequestCard(request: r),
-          if (app.can('manage')) _AutoAccept(desk: desk),
+          if (app.allowed('desk_setup')) _AutoAccept(desk: desk),
         ],
       ),
     );

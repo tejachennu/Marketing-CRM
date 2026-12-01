@@ -369,7 +369,7 @@ class _BillScreenState extends State<BillScreen> {
                       ),
                     ],
                   ),
-                if (status != 'void' && app.can('manage') && !changing) ...[
+                if (status != 'void' && app.allowed('desk_cancel_bill') && !changing) ...[
                   const SizedBox(height: 18),
                   Center(
                     child: TextButton.icon(

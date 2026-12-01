@@ -197,7 +197,10 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
                 BillStep(
                   number: ++step,
                   title: 'Discount',
-                  child: DiscountPicker(value: _discount, max: desk.discountRoom(lines), onChanged: (v) => setState(() => _discount = v)),
+                  // Discounts follow the person's switch (Team → Give discounts on bills); the server refuses them too
+                  child: desk.app.allowed('desk_discount')
+                      ? DiscountPicker(value: _discount, max: desk.discountRoom(lines), onChanged: (v) => setState(() => _discount = v))
+                      : const Text('Only people allowed by a manager can give discounts.', style: TextStyle(color: Brand.muted)),
                 ),
                 BillStep(
                   number: ++step,

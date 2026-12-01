@@ -66,10 +66,10 @@ export async function PATCH(request: NextRequest, { params }: Params) {
   }
 }
 
-// DELETE ?organizationId: remove a deal for good (managers and admins; others mark it lost)
+// DELETE ?organizationId: remove a deal for good (managers and admins, or agents allowed in Team; others mark it lost)
 export async function DELETE(request: NextRequest, { params }: Params) {
   const { id } = await params
-  const access = await pipelineAccess(request, new URL(request.url).searchParams.get('organizationId'), 'records.assign')
+  const access = await pipelineAccess(request, new URL(request.url).searchParams.get('organizationId'), 'leads_delete')
   if (!access.ok) return access.response
   const { db, organizationId, actor } = access.ctx
   try {

@@ -11,7 +11,7 @@ export const maxDuration = 30
 // when the question is not about the business's services (on WhatsApp the FAQ chatbot answers those).
 export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => ({}))
-  const access = await salonAccess(request, body?.organizationId, 'automation.manage')
+  const access = await salonAccess(request, body?.organizationId, 'desk_setup')
   if (!access.ok) return access.response
   const message = String(body?.message ?? '').trim().slice(0, 500)
   if (!message) return badRequest('Type a question.')

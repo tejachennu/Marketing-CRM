@@ -7,7 +7,7 @@ export const runtime = 'nodejs'
 // GET ?organizationId&area&before&limit: the Front Desk change history, newest first (managers and up)
 export async function GET(request: NextRequest) {
   const params = new URL(request.url).searchParams
-  const access = await salonAccess(request, params.get('organizationId'), 'automation.manage')
+  const access = await salonAccess(request, params.get('organizationId'), 'desk_setup')
   if (!access.ok) return access.response
   try {
     const entries = await listChanges(access.ctx.db, access.ctx.organizationId, {

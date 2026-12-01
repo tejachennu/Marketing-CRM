@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
 
 import '../data/app_state.dart';
+import 'setup_help.dart';
 import 'theme.dart';
 import 'widgets.dart';
 
@@ -102,6 +103,9 @@ class WhatsAppLocked extends StatelessWidget {
             label: const Text('Call us · +91 83676 29608'),
           ),
         ],
+        const SizedBox(height: 18),
+        // While waiting: what they get, in short videos
+        const SetupHelpCard(margin: EdgeInsets.zero, canHide: false),
         const SizedBox(height: 14),
         Text(
           app.storeOn ? 'Your orders, products and contacts keep working meanwhile.' : 'Your bills, bookings and contacts keep working meanwhile.',

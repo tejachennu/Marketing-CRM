@@ -40,7 +40,7 @@ Never write blanks to fill in like "[insert address]": use the business details 
 // Nothing is saved: the draft comes back to edit and save.
 export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => ({}))
-  const access = await salonAccess(request, body?.organizationId, 'automation.manage')
+  const access = await salonAccess(request, body?.organizationId, 'desk_setup')
   if (!access.ok) return access.response
   const description = String(body?.description ?? '').trim().slice(0, 1500)
   if (description.length < 10) return badRequest('Tell the AI in a sentence or two how customers should book.')

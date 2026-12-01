@@ -24,7 +24,7 @@ export async function GET(request: NextRequest) {
 // PUT { organizationId, productId, options: [{name, values}], variants: [{options, price, stock, sku, image_url, active}] }
 export async function PUT(request: NextRequest) {
   const body = await request.json().catch(() => ({}))
-  const access = await verifyOrgAccess(request, body?.organizationId, { permission: 'automation.manage' })
+  const access = await verifyOrgAccess(request, body?.organizationId, { access: 'shop_products' })
   if (!access.authorized) return NextResponse.json({ error: access.error }, { status: access.status })
   if (!isUuid(body?.productId)) return NextResponse.json({ error: 'Invalid product.' }, { status: 400 })
   const edits = Array.isArray(body?.variants) ? body.variants.slice(0, 200) : []

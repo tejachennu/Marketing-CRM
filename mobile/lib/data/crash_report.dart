@@ -27,6 +27,8 @@ class CrashReporter {
   /// the workspace).
   static CrashReporter install({required String? Function() token}) {
     final reporter = CrashReporter((report) async {
+      // Like every other call: the sign-in token goes only to an encrypted (https) address in a release build
+      if (!AppConfig.safeAddress(AppConfig.apiBase)) return;
       String? signedIn;
       try {
         signedIn = token();

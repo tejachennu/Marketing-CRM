@@ -2,7 +2,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:share_plus/share_plus.dart';
-import 'package:url_launcher/url_launcher.dart';
+import '../store/store_screen.dart' show openLink;
 
 import '../../config.dart';
 import '../../data/app_state.dart';
@@ -148,7 +148,7 @@ class _WebsiteSettingsScreenState extends State<WebsiteSettingsScreen> {
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
-    final canEdit = app.can('manage');
+    final canEdit = app.allowed('desk_setup');
     // Appointments off: no booking on the website (the server's answer, else the phone's setting)
     final bookings = _meta['takesAppointments'] is bool ? _meta['takesAppointments'] == true : app.takesAppointments;
     final screenTitle = bookings ? 'Website and booking' : 'Website';
@@ -211,7 +211,7 @@ class _WebsiteSettingsScreenState extends State<WebsiteSettingsScreen> {
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  OutlinedButton.icon(onPressed: () => launchUrl(Uri.parse(_link), mode: LaunchMode.externalApplication), icon: const Icon(Icons.open_in_new, size: 18), label: const Text('Open')),
+                  OutlinedButton.icon(onPressed: () => openLink(context, _link), icon: const Icon(Icons.open_in_new, size: 18), label: const Text('Open')),
                   OutlinedButton.icon(
                     onPressed: () {
                       Clipboard.setData(ClipboardData(text: _link));

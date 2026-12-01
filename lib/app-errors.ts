@@ -10,7 +10,7 @@
 import { createHash } from 'crypto'
 import { createAutoSetup, isMissingSchemaError, runMigrationSql } from './schema-setup'
 
-/** supabase/migrations/20261222_app_errors.sql word for word. */
+/** supabase/migrations/20261223_app_errors.sql word for word. */
 export const APP_ERRORS_SQL = `-- Errors the phone app ran into (crash reporting in our own hands). One row per problem per workspace: the same
 -- error again raises count and last_seen_at. Safe to run more than once. The app runs it on its own when first needed.
 CREATE TABLE IF NOT EXISTS app_errors (
@@ -36,7 +36,7 @@ ALTER TABLE app_errors ENABLE ROW LEVEL SECURITY;
 NOTIFY pgrst, 'reload schema';
 `
 
-export const APP_ERRORS_LOCK = 724519049
+export const APP_ERRORS_LOCK = 724519050
 
 export const appErrorsSchemaSetup = createAutoSetup('App errors', (connectionString) => runMigrationSql(connectionString, APP_ERRORS_SQL, APP_ERRORS_LOCK))
 

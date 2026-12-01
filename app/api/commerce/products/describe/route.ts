@@ -13,7 +13,7 @@ export const maxDuration = 30
  */
 export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => ({}))
-  const access = await verifyOrgAccess(request, body?.organizationId, { permission: 'records.write' })
+  const access = await verifyOrgAccess(request, body?.organizationId, { access: 'shop_products' })
   if (!access.authorized) return NextResponse.json({ error: access.error }, { status: access.status })
   if (!checkRateLimit(`product-describe:${body.organizationId}`, 60, 60 * 60_000).allowed) return NextResponse.json({ error: 'Many descriptions in a short time. Please wait a few minutes.' }, { status: 429 })
   const imageUrl = String(body?.imageUrl || '').trim()

@@ -126,7 +126,7 @@ class _MembersScreenState extends State<MembersScreen> {
   @override
   Widget build(BuildContext context) {
     final app = AppScope.of(context);
-    final manage = app.can('manage');
+    final manage = app.allowed('desk_setup');
     // The server's answer for this search joins the cards on the phone (each card once)
     final server = _found != null && _foundFor == _q.trim() ? _found! : const <Map<String, dynamic>>[];
     final known = {for (final c in _cards ?? const <Map<String, dynamic>>[]) '${c['id']}'};

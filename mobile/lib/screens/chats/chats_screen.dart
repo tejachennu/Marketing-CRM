@@ -26,15 +26,27 @@ class ChatsScreen extends StatelessWidget {
     final openTickets = ((app.cached('tickets') ?? const {})['tickets'] as List? ?? const []).where((t) => t['status'] == 'open').length;
     return Scaffold(
       backgroundColor: Colors.white,
-      appBar: AppBar(title: Text(app.instagramOn ? 'WhatsApp' : 'Chats')),
-      body: ChatList(
-        channel: 'whatsapp',
-        extraChip: ActionChip(
-          avatar: const Icon(Icons.confirmation_number_outlined, size: 17),
-          label: Text(openTickets > 0 ? 'Tickets $openTickets' : 'Tickets'),
-          onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TicketsScreen())),
-        ),
+      appBar: AppBar(
+        title: Text(app.instagramOn ? 'WhatsApp' : 'Chats'),
+        // Tickets always in sight at the top (owner, 1 Dec 2026: "show the tickets also"; it was the last chip,
+        // off the screen on phones)
+        actions: [
+          Padding(
+            padding: const EdgeInsets.only(right: 8),
+            child: TextButton.icon(
+              style: TextButton.styleFrom(foregroundColor: Brand.blue, minimumSize: const Size(48, 44)),
+              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const TicketsScreen())),
+              icon: Badge(
+                isLabelVisible: openTickets > 0,
+                label: Text('$openTickets'),
+                child: const Icon(Icons.confirmation_number_outlined),
+              ),
+              label: const Text('Tickets', style: TextStyle(fontWeight: FontWeight.w700)),
+            ),
+          ),
+        ],
       ),
+      body: const ChatList(channel: 'whatsapp'),
     );
   }
 }

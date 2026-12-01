@@ -5,6 +5,7 @@ import 'demo_commerce.dart';
 import 'demo_expenses.dart';
 import 'demo_pipeline.dart';
 import 'demo_team.dart';
+import 'team_access.dart';
 import 'demo_launch.dart';
 import 'demo_shop_extras.dart';
 import 'demo_templates.dart';
@@ -27,11 +28,12 @@ class DemoBackend implements Backend {
     this.whatsapp = true,
     this.appointments = true,
     this.viewer = false,
-    String connector = 'salon',
+    String? connector,
     bool pipeline = true,
   }) {
-    // The business app in use ('salon' Front Desk or 'ecommerce') and the Sales Pipeline add-on
-    _connectorOn = connector;
+    // The business app in use ('salon' Front Desk or 'ecommerce'; demo pictures of a shop: `?shop=1`) and the Sales
+    // Pipeline add-on
+    if (connector != null) _connectorOn = connector;
     _pipelineOn = pipeline;
     _seed();
     _seedMore();
@@ -757,6 +759,8 @@ class DemoBackend implements Backend {
           'user': {'id': 'u1', 'name': 'Teja', 'email': 'owner@glowsalon.in', 'role': 'Admin'},
           'organization': {'id': 'org-demo', 'name': 'Glow Salon', 'currency': _currency},
           'can': {'write': !viewer, 'manage': !staff, 'campaigns': !staff, 'seeAll': !staff, 'seeAllChats': !staff, 'seeAllLeads': !staff, 'assign': !staff, 'billing': !staff, 'settings': !staff, 'team': !staff, 'teamManage': !staff},
+          // Connector switches (server: lib/team-permissions.ts): staff = an agent with the standard switches
+          'access': {for (final item in accessSwitches) item.key: !staff || item.agentDefault},
           'connectors': {'frontDesk': _connectorOn == 'salon', 'ecommerce': _connectorOn == 'ecommerce', 'pipeline': _pipelineOn},
           'frontDesk': {'appointments': (_setup['settings'] as Map)['takes_appointments'] != false},
           'instagram': {'connected': true, 'username': 'glowstore', 'replyHours': 24},

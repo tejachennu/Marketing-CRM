@@ -14,7 +14,8 @@ class SignInConfig {
 
 SignInConfig? _fromJson(Map<String, dynamic>? data) {
   final url = '${data?['supabaseUrl'] ?? ''}', key = '${data?['supabaseAnonKey'] ?? ''}';
-  return url.isEmpty || key.isEmpty ? null : SignInConfig(url, key);
+  // Only an https sign-in address is ever used (a changed or broken saved copy is ignored)
+  return url.isEmpty || key.isEmpty || !AppConfig.safeAddress(url) ? null : SignInConfig(url, key);
 }
 
 /// Where to sign in. Built-in values (--dart-define) win; otherwise the app asks its server
@@ -35,6 +36,7 @@ Future<SignInConfig?> loadSignInConfig(LocalStore store) async {
 
 /// Ask the server for the sign-in settings and keep them. Null when it cannot be reached.
 Future<SignInConfig?> _fetchConfig(LocalStore store) async {
+  if (!AppConfig.safeAddress(AppConfig.apiBase)) return null;
   try {
     final res = await http.get(Uri.parse('${AppConfig.apiBase}/api/mobile/config')).timeout(const Duration(seconds: 15));
     if (res.statusCode == 200) {

@@ -29,7 +29,7 @@ async function saveList(db: any, organizationId: string, list: string[]) {
 // POST { organizationId, name }: a new category at the end of the list (managers and up)
 export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => ({}))
-  const access = await salonAccess(request, body?.organizationId, 'automation.manage')
+  const access = await salonAccess(request, body?.organizationId, 'desk_setup')
   if (!access.ok) return access.response
   const name = categoryName(body?.name)
   if (!name) return badRequest('Give the category a name, like "Hair" or "Consultation".')
@@ -49,7 +49,7 @@ export async function POST(request: NextRequest) {
 // PUT { organizationId, categories: [names] }: the new order (every category, each once)
 export async function PUT(request: NextRequest) {
   const body = await request.json().catch(() => ({}))
-  const access = await salonAccess(request, body?.organizationId, 'automation.manage')
+  const access = await salonAccess(request, body?.organizationId, 'desk_setup')
   if (!access.ok) return access.response
   const given = cleanCategoryList(body?.categories)
   const { db, organizationId } = access.ctx
@@ -70,7 +70,7 @@ export async function PUT(request: NextRequest) {
 // PATCH { organizationId, from, to }: rename a category; its services move with it
 export async function PATCH(request: NextRequest) {
   const body = await request.json().catch(() => ({}))
-  const access = await salonAccess(request, body?.organizationId, 'automation.manage')
+  const access = await salonAccess(request, body?.organizationId, 'desk_setup')
   if (!access.ok) return access.response
   const from = categoryName(body?.from)
   const to = categoryName(body?.to)
@@ -97,7 +97,7 @@ export async function PATCH(request: NextRequest) {
 // DELETE ?organizationId&name&moveTo: remove a category; its services move to another one first
 export async function DELETE(request: NextRequest) {
   const params = new URL(request.url).searchParams
-  const access = await salonAccess(request, params.get('organizationId'), 'automation.manage')
+  const access = await salonAccess(request, params.get('organizationId'), 'desk_setup')
   if (!access.ok) return access.response
   const name = categoryName(params.get('name'))
   const { db, organizationId } = access.ctx

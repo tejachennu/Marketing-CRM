@@ -184,6 +184,29 @@ class AppState extends ChangeNotifier {
   /// Just finished the welcome pages: "Our team will set it up for you" comes next, once (owners and admins).
   bool get needsSetupAsk => store.read('onboarding')?['setupAsk'] == true;
 
+  /// Not set up yet (owner, 1 Dec 2026: "for unsetup user show the demo videos and the contact us for the setup"):
+  /// WhatsApp not connected, or Front Desk with no services of its own (none, or only the starter samples). The
+  /// store's own check (go-live steps) is on the Store tab. Then the app shows the videos and our free setup help.
+  bool get needsSetupHelp {
+    if (!whatsappOn) return true;
+    if (frontDeskOn && cached('setup') != null) {
+      final services = [for (final s in ((cached('setup')?['services'] as List?) ?? const [])) if (s is Map) s];
+      if (services.isEmpty || services.every((s) => s['source'] == 'sample')) return true;
+    }
+    return false;
+  }
+
+  /// The setup help card was hidden for a week ("Hide for now"); it comes back while still not set up
+  bool get setupHelpHidden {
+    final until = DateTime.tryParse('${store.read('setup_help')?['hiddenUntil'] ?? ''}');
+    return until != null && until.isAfter(DateTime.now());
+  }
+
+  Future<void> hideSetupHelp() async {
+    await store.write('setup_help', {'hiddenUntil': DateTime.now().add(const Duration(days: 7)).toIso8601String()});
+    notifyListeners();
+  }
+
   Future<void> finishSetupAsk() async {
     await store.write('onboarding', {'pending': false, 'setupAsk': false});
     notifyListeners();
@@ -325,6 +348,17 @@ class AppState extends ChangeNotifier {
   String get orgId => me?['organization']?['id']?.toString() ?? '';
   String get orgName => me?['organization']?['name']?.toString() ?? 'Workspace';
   bool can(String what) => me?['can']?[what] == true;
+
+  /// A connector switch for this person (server: lib/team-permissions.ts). Admins and managers have them all; an
+  /// agent has what Team allows. An older server that does not send them falls back to the role (managers
+  /// everything; others only discounts, when they can change things).
+  bool allowed(String key) {
+    final access = me?['access'];
+    if (access is Map && access.containsKey(key)) return access[key] == true;
+    if (key == 'desk_discount') return can('write');
+    return can('manage');
+  }
+
   bool get frontDeskOn => me?['connectors']?['frontDesk'] == true;
   bool get storeOn => me?['connectors']?['ecommerce'] == true;
 

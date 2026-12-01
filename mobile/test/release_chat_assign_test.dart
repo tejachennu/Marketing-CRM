@@ -33,4 +33,20 @@ void main() {
     await tester.pumpWidget(const SizedBox());
     await settle(tester);
   });
+
+  testWidgets('Tickets is in the WhatsApp top bar and opens the tickets (320 wide)', (tester) async {
+    tester.view.physicalSize = const Size(320, 640);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.reset);
+    await tester.pumpWidget(WamaApp(app: r.app, screen: 'chats'));
+    await settle(tester);
+    final button = find.widgetWithText(TextButton, 'Tickets');
+    expect(button, findsOneWidget);
+    expect(tester.getRect(button).right, lessThanOrEqualTo(320));
+    await tester.tap(button);
+    await settle(tester);
+    expect(find.text('Need a reply'), findsWidgets);
+    await tester.pumpWidget(const SizedBox());
+    await settle(tester);
+  });
 }

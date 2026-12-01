@@ -52,9 +52,9 @@ test('saved once per problem per workspace; the same again raises the count', as
 })
 
 test('the migration file is the same SQL; the lock is the next free one; the route is open after a plan ends', () => {
-  const file = fs.readFileSync(path.join(__dirname, '..', 'supabase/migrations/20261222_app_errors.sql'), 'utf8')
+  const file = fs.readFileSync(path.join(__dirname, '..', 'supabase/migrations/20261223_app_errors.sql'), 'utf8')
   assert.equal(file, E.APP_ERRORS_SQL)
-  assert.equal(E.APP_ERRORS_LOCK, 724519049)
+  assert.equal(E.APP_ERRORS_LOCK, 724519050)
   const gate = require('../lib/billing-gate.ts')
   assert.equal(gate.openWhenEnded('/api/mobile/errors', 'POST'), true)
   const route = fs.readFileSync(path.join(__dirname, '..', 'app/api/mobile/errors/route.ts'), 'utf8')

@@ -14,7 +14,7 @@ export const maxDuration = 60
  */
 export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => ({}))
-  const access = await verifyOrgAccess(request, body?.organizationId, { permission: 'records.write' })
+  const access = await verifyOrgAccess(request, body?.organizationId, { access: 'shop_products' })
   if (!access.authorized) return NextResponse.json({ error: access.error }, { status: access.status })
   if (!Array.isArray(body.rows) || body.rows.length < 2 || body.rows.length > MAX_IMPORT_ROWS + 1) return NextResponse.json({ error: `Send the sheet with its headings and 1 to ${MAX_IMPORT_ROWS} products.` }, { status: 400 })
   const db = getSupabaseAdminClient()

@@ -65,7 +65,7 @@ function accountTemplates(list: MetaTemplate[]) {
 // it (where it stands with Meta), and the shop's own templates to pick from
 export async function GET(request: NextRequest) {
   const organizationId = new URL(request.url).searchParams.get('organizationId')
-  const access = await verifyOrgAccess(request, organizationId, { permission: 'automation.manage' })
+  const access = await verifyOrgAccess(request, organizationId, { access: 'shop_setup' })
   if (!access.authorized) return NextResponse.json({ error: access.error }, { status: access.status })
   const org = await loadOrg(organizationId!)
   let messages = readShopMessages(org?.shop_messages)
@@ -107,7 +107,7 @@ export async function GET(request: NextRequest) {
 // out until Meta approves the new one. { check: true } only says what still needs fixing.
 export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => ({}))
-  const access = await verifyOrgAccess(request, body?.organizationId, { permission: 'automation.manage' })
+  const access = await verifyOrgAccess(request, body?.organizationId, { access: 'shop_setup' })
   if (!access.authorized) return NextResponse.json({ error: access.error }, { status: access.status })
   const purpose = body?.purpose as ShopPurpose
   if (!SHOP_PURPOSES.includes(purpose)) return NextResponse.json({ error: 'That is not a message the shop sends.' }, { status: 400 })
@@ -115,7 +115,7 @@ export async function POST(request: NextRequest) {
   const input = { text: String(body?.text ?? '').slice(0, 2000), language: String(body?.language || 'en'), buttons: Array.isArray(body?.buttons) ? body.buttons.slice(0, 3).map((b: unknown) => String(b ?? '').slice(0, 40)) : undefined }
   if (body?.check === true) return NextResponse.json({ success: true, problems: autoProblems(def, input, appOrigin(request)) })
   // Plan: refused like the Templates page (402), with the same words
-  const plan = await verifyOrgAccess(request, body.organizationId, { permission: 'automation.manage', feature: 'templates' })
+  const plan = await verifyOrgAccess(request, body.organizationId, { access: 'shop_setup', feature: 'templates' })
   if (!plan.authorized) return NextResponse.json({ error: plan.error }, { status: plan.status })
   const org = await loadOrg(body.organizationId)
   const { credentials, error } = credentialsOf(org)
@@ -145,7 +145,7 @@ export async function POST(request: NextRequest) {
 // templates for a message (null: stop using a template for it)
 export async function PUT(request: NextRequest) {
   const body = await request.json().catch(() => ({}))
-  const access = await verifyOrgAccess(request, body?.organizationId, { permission: 'automation.manage' })
+  const access = await verifyOrgAccess(request, body?.organizationId, { access: 'shop_setup' })
   if (!access.authorized) return NextResponse.json({ error: access.error }, { status: access.status })
   const stored = readShopMessages((await loadOrg(body.organizationId))?.shop_messages)
   if (body?.pick !== undefined) {

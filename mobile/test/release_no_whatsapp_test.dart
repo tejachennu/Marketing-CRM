@@ -21,7 +21,7 @@ void main() {
   testWidgets('More offers to connect WhatsApp', (tester) async {
     await useApp(tester, r.app, () async {
       await tapText(tester, 'More');
-      expect(find.text('Connect your WhatsApp'), findsOneWidget);
+      expect(await reach(tester, find.text('Connect your WhatsApp')), findsOneWidget);
     });
   });
 }

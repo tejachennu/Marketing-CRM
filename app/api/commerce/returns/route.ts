@@ -37,7 +37,7 @@ export async function GET(request: NextRequest) {
  */
 export async function POST(request: NextRequest) {
   const body = await request.json().catch(() => ({}))
-  const access = await verifyOrgAccess(request, body?.organizationId, { permission: 'records.write' })
+  const access = await verifyOrgAccess(request, body?.organizationId, { access: 'shop_refunds' })
   if (!access.authorized) return NextResponse.json({ error: access.error }, { status: access.status })
   if (typeof body.orderId !== 'string' || !body.orderId) return NextResponse.json({ error: 'Which order?' }, { status: 400 })
   const db = getSupabaseAdminClient()
@@ -68,7 +68,7 @@ export async function POST(request: NextRequest) {
 /** PUT { organizationId, settings: { on, days } } */
 export async function PUT(request: NextRequest) {
   const body = await request.json().catch(() => ({}))
-  const access = await verifyOrgAccess(request, body?.organizationId, { permission: 'automation.manage' })
+  const access = await verifyOrgAccess(request, body?.organizationId, { access: 'shop_setup' })
   if (!access.authorized) return NextResponse.json({ error: access.error }, { status: access.status })
   const settings = readReturnSettings(body?.settings)
   const { error } = await saveReturnSettings(getSupabaseAdminClient(), body.organizationId, settings)

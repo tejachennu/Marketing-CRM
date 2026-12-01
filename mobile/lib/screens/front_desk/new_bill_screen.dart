@@ -182,7 +182,10 @@ class _NewBillScreenState extends State<NewBillScreen> {
                   number: _services.isNotEmpty && desk.staff.isNotEmpty ? 4 : 3,
                   title: 'Discount',
                   // Prices before GST: the server never takes off more than that
-                  child: DiscountPicker(value: _discount, max: desk.discountRoom(billed.lines), onChanged: (v) => setState(() => _discount = v)),
+                  // Discounts follow the person's switch (Team → Give discounts on bills); the server refuses them too
+                  child: desk.app.allowed('desk_discount')
+                      ? DiscountPicker(value: _discount, max: desk.discountRoom(billed.lines), onChanged: (v) => setState(() => _discount = v))
+                      : const Text('Only people allowed by a manager can give discounts.', style: TextStyle(color: Brand.muted)),
                 ),
                 BillStep(
                   number: _services.isNotEmpty && desk.staff.isNotEmpty ? 5 : 4,

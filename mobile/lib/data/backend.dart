@@ -9,6 +9,9 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../config.dart';
 
 /// The server said no (a 4xx or 5xx), with its message in plain words.
+/// Shown when the app asks the server for something it does not have yet.
+const notOnServerYet = 'This part is not on our server yet. It starts working after the next update.';
+
 class ApiException implements Exception {
   ApiException(this.status, this.message);
   final int status;
@@ -126,6 +129,8 @@ class HttpBackend implements Backend {
   }
 
   Future<Map<String, dynamic>> _read(Future<http.Response> Function(Map<String, String> headers) request, Duration timeout, {bool renewed = false}) async {
+    // The sign-in token only ever goes over https (config.dart safeAddress)
+    if (!AppConfig.safeAddress(AppConfig.apiBase)) throw ApiException(400, 'This app was built with an unsafe server address.');
     final headers = await _headers();
     final http.Response res;
     try {
@@ -144,7 +149,10 @@ class HttpBackend implements Backend {
     } catch (_) {}
     if (res.statusCode >= 400) {
       final error = data['error'];
-      final message = error is Map ? (error['message'] ?? 'Something went wrong.') : (error ?? 'Something went wrong (${res.statusCode}). Please try again.');
+      final message = error is Map
+          ? (error['message'] ?? 'Something went wrong.')
+          // A plain 404 = the server does not have this part yet (the app is newer than the website's server)
+          : (error ?? (res.statusCode == 404 ? notOnServerYet : 'Something went wrong (${res.statusCode}). Please try again.'));
       throw ApiException(res.statusCode, message.toString());
     }
     return data;
