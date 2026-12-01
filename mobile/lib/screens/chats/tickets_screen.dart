@@ -235,17 +235,22 @@ class _TicketsScreenState extends State<TicketsScreen> {
                   ),
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                    // Two halves: fits a 320px phone with large text
                     child: Row(
                       children: [
-                        TextButton(
-                          onPressed: () => set(() {
-                            _view = 'all';
-                            _range = 'all';
-                          }),
-                          child: const Text('Clear'),
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed: () => set(() {
+                              _view = 'all';
+                              _range = 'all';
+                            }),
+                            child: const Text('Clear'),
+                          ),
                         ),
-                        const Spacer(),
-                        FilledButton(onPressed: () => Navigator.pop(sheet), child: const Text('Show tickets')),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: FilledButton(onPressed: () => Navigator.pop(sheet), child: const Text('Show tickets', maxLines: 1, overflow: TextOverflow.ellipsis)),
+                        ),
                       ],
                     ),
                   ),

@@ -98,10 +98,15 @@ void main() {
     expect(find.text('2 services · total'), findsOneWidget);
     await tester.tap(button);
     await settle();
+    // Nothing was picked under "Paid by": Save asks how they paid (fix all, 1 Dec 2026)
+    expect(find.text('How did they pay ₹600?'), findsOneWidget);
+    await tester.tap(find.descendant(of: find.byType(BottomSheet), matching: find.text('Cash')));
+    await settle();
     final bills = await tester.runAsync(() => backend.get('/api/salon/invoices', {}));
-    final first = ((bills!['invoices'] as List).first as Map)['items'] as List;
-    expect(first.map((i) => [(i as Map)['name'], i['quantity']]).toList(), [
+    final bill = (bills!['invoices'] as List).first as Map;
+    expect((bill['items'] as List).map((i) => [(i as Map)['name'], i['quantity']]).toList(), [
       ['Haircut (Men)', 2],
     ]);
+    expect(bill['payment_method'], 'cash');
   });
 }
