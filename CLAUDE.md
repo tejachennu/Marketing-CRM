@@ -1891,7 +1891,7 @@ bottom tab came in as it is, but **the Tickets list keeps this branch's version*
 `TicketScreen` that the other branch did not have, keeps the offline copy and the plan-ended reload, and has the one
 Filter button); their tests were pointed at it. `v4` was fast-forwarded without `[skip ci]`, so the workflow built and
 published `mobile-latest/wama-crm.apk`; the workflow now also passes `APP_VERSION=1.0.0+<run number>` so crash reports
-say which build. **Both sessions publish to the same `mobile-latest` release**: whichever builds last wins, so merge
+say which build, and the job may run 60 minutes (the first try stopped at 40: the tests alone took 34). **Both sessions publish to the same `mobile-latest` release**: whichever builds last wins, so merge
 before building.
 
 **Deploy of 1 Dec 2026**: the owner said "Deploy it". Another session had pushed 12 commits to `v4` meanwhile (team
