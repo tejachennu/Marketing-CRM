@@ -99,14 +99,8 @@ class WhatsAppLocked extends StatelessWidget {
           label: const Text('Call us · +91 83676 29608'),
         ),
         const SizedBox(height: 18),
-        // While waiting: what they get, in short videos, and our team setting it up with them
-        const SetupHelpCard(
-          margin: EdgeInsets.zero,
-          canHide: false,
-          whatsApp: false,
-          title: 'See how it works',
-          text: 'Short videos of what you get once your WhatsApp is connected. Or ask our team to set it all up with you, free.',
-        ),
+        // While waiting: what they get, in short videos
+        const SetupHelpCard(margin: EdgeInsets.zero, canHide: false),
         const SizedBox(height: 14),
         Text(
           app.storeOn ? 'Your orders, products and contacts keep working meanwhile.' : 'Your bills, bookings and contacts keep working meanwhile.',

@@ -147,8 +147,9 @@ Email: `HOSTINGER_SMTP_*`, `SENDGRID_*`. Other: `NEXT_PUBLIC_APP_URL`, `CRON_SEC
     key); run Super Admin → Setup → Database security once on production; certificate pinning was not added (Vercel
     renews certificates often, a wrong pin would lock everyone out).
 
-- **Not set up yet → demo videos and free setup help** (owner, 1 Dec 2026: "for unsetup user show the demo videos and the
-  contact us for the setup"). App: `AppState.needsSetupHelp` (WhatsApp not connected, or Front Desk with no services / only
+- **Not set up yet → demo videos only** (owner, 1 Dec 2026: "for unsetup user show the demo videos and the contact us for the
+  setup", then the same day: "for the unsetuped one don't show anything only show the videos": the card is now only
+  "See how it works" + the video row + ×; no setup-call / WhatsApp buttons in it, and the web card only has See how it works). App: `AppState.needsSetupHelp` (WhatsApp not connected, or Front Desk with no services / only
   the starter samples) and `mobile/lib/ui/setup_help.dart` `SetupHelpCard` (a swipe row of the explainer videos with a tick
   for watched ones, **Get free setup help** → `SetupCallScreen` for owners / admins, "Ask the owner…" for staff, WhatsApp
   us; × hides it for a week, `store['setup_help'].hiddenUntil`, `AppState.hideSetupHelp`). Shown on Front Desk home

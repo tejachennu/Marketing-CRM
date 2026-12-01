@@ -1704,20 +1704,12 @@ export default function DashboardLayout({
                     Or WhatsApp us: we connect it for you
                   </a>
                   <p className="mt-2 text-xs text-[#6B7894]">+91 83676 29608 · usually the same day</p>
-                  {/* Not set up yet (owner, 1 Dec 2026): see how it works, and our team setting it all up with them */}
-                  <div className="mt-5 pt-5 border-t border-[#eef1f6] dark:border-slate-800 grid grid-cols-1 sm:grid-cols-2 gap-2">
+                  {/* Not set up yet (owner, 1 Dec 2026: "only show the videos"): see how it works */}
+                  <div className="mt-5 pt-5 border-t border-[#eef1f6] dark:border-slate-800">
                     <button type="button" onClick={() => window.dispatchEvent(new CustomEvent(WELCOME_EVENT, { detail: 'tour' }))}
-                      className="inline-flex items-center justify-center px-3 py-2.5 rounded-xl bg-[#e7f5f0] dark:bg-emerald-950/40 text-[#006d5b] dark:text-emerald-300 text-sm font-bold cursor-pointer">
+                      className="inline-flex items-center justify-center w-full px-3 py-2.5 rounded-xl bg-[#e7f5f0] dark:bg-emerald-950/40 text-[#006d5b] dark:text-emerald-300 text-sm font-bold cursor-pointer">
                       See how it works
                     </button>
-                    {can(currentUser, 'settings.manage') ? (
-                      <button type="button" onClick={() => window.dispatchEvent(new CustomEvent(WELCOME_EVENT, { detail: 'call' }))}
-                        className="inline-flex items-center justify-center px-3 py-2.5 rounded-xl bg-[#e7f5f0] dark:bg-emerald-950/40 text-[#006d5b] dark:text-emerald-300 text-sm font-bold cursor-pointer">
-                        Get free setup help
-                      </button>
-                    ) : (
-                      <p className="text-xs text-[#6B7894] self-center">Ask your admin to tap "Get free setup help".</p>
-                    )}
                   </div>
                 </div>
               </div>
