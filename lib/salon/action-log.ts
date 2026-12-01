@@ -11,13 +11,28 @@ export function isClientRef(value: unknown): value is string {
   return typeof value === 'string' && /^[A-Za-z0-9_-]{8,64}$/.test(value)
 }
 
-export type Claim = { fresh: true } | { fresh: false; result: any | null }
+/** Not fresh: it was done (result), is being done (null), or was started over 3 minutes ago and never finished (`stale`). */
+export type Claim = { fresh: true } | { fresh: false; result: any | null; stale?: boolean }
+
+/** A claim with no result this old was cut off (the server stopped at its time limit): it will not finish by itself. */
+export const STALE_CLAIM_MS = 3 * 60_000
+
+/** What to tell the phone about an action sent before that has no result yet. */
+export function unfinishedMessage(claim: { stale?: boolean }, what = 'it'): string {
+  return claim.stale
+    ? `This was sent before but did not finish. Look for ${what} first: if it is there, discard this; if not, make it again.`
+    : 'This is still being saved. Try again in a moment.'
+}
 
 /** Take the reference for this action. Not fresh: it was done (result) or is being done (null). */
-export async function claimClientRef(db: any, organizationId: string, ref: string): Promise<Claim> {
-  const existing = await withSalonSchema(() => db.from('salon_action_log').select('result').eq('organization_id', organizationId).eq('client_ref', ref).maybeSingle())
+export async function claimClientRef(db: any, organizationId: string, ref: string, now = Date.now()): Promise<Claim> {
+  const existing = await withSalonSchema(() => db.from('salon_action_log').select('result, created_at').eq('organization_id', organizationId).eq('client_ref', ref).maybeSingle())
   if (existing.error) throw new Error(existing.error.message)
-  if (existing.data) return { fresh: false, result: existing.data.result ?? null }
+  if (existing.data) {
+    const result = existing.data.result ?? null
+    const started = Date.parse(existing.data.created_at)
+    return { fresh: false, result, ...(result == null && Number.isFinite(started) && now - started > STALE_CLAIM_MS ? { stale: true } : {}) }
+  }
   const { error } = await db.from('salon_action_log').insert({ organization_id: organizationId, client_ref: ref, result: null })
   if (!error) return { fresh: true }
   if (error.code === '23505') {

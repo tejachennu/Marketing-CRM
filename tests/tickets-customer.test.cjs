@@ -118,7 +118,7 @@ test('The ticket panel\'s words for the customer (India time, the business curre
   assert.equal(F.istWhen(null, now), '')
   const facts = F.customerFacts({
     connectors: ['salon', 'pipeline'],
-    booking: { id: 'b1', startsAt: '2026-12-01T11:00:00Z', status: 'request', services: ['Facial', 'Threading'] },
+    booking: { id: 'b1', startsAt: '2026-12-01T11:00:00Z', status: 'requested', services: ['Facial', 'Threading'] },
     bill: { id: 'i1', number: 'GS-0007', total: 1180, status: 'unpaid', createdAt: '2026-11-28T06:00:00Z', token: 'tok7' },
     order: null,
     deal: { id: 'd1', title: 'Bridal package', value: 150000, stage: 'Quote sent', followUpAt: '2026-11-29T05:00:00Z' },

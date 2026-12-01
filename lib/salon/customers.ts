@@ -5,7 +5,9 @@
 
 import { istDate, phoneKey } from './spoken'
 
-export interface CustomerVisit { date: string; services: string[]; service_ids: string[]; staff_ids: string[]; total: number }
+/** `service_ids`, `staff_ids` and `quantities` line up: who did each service on the last bill and how many (a card line
+ *  and a paid line of the same service count as one service). */
+export interface CustomerVisit { date: string; services: string[]; service_ids: string[]; staff_ids: (string | null)[]; quantities: number[]; total: number }
 /** `exact`: the whole mobile number typed is this contact's number (so the counter can pick them straight away). */
 export interface CustomerMatch { contact_id: string; name: string; phone: string | null; visits: number; last_visit: CustomerVisit | null; exact: boolean }
 
@@ -29,13 +31,28 @@ export function summarizeVisits(invoices: { contact_id?: string | null; status: 
     const entry = out.get(key)
     if (entry) { entry.visits += 1; continue }
     const items = invoice.items || []
+    // One entry per service: "Facial (membership)" + "Facial" is one Facial with both counts; the first line's person
+    const serviceIds: string[] = []
+    const staffIds: (string | null)[] = []
+    const quantities: number[] = []
+    for (const item of items) {
+      const id = item?.service_id
+      if (!id) continue
+      const count = Math.max(1, Math.round(Number(item?.quantity) || 1))
+      const at = serviceIds.indexOf(id)
+      if (at >= 0) { quantities[at] += count; continue }
+      serviceIds.push(id)
+      staffIds.push(item?.staff_id || null)
+      quantities.push(count)
+    }
     out.set(key, {
       visits: 1,
       last_visit: {
         date: istDate(invoice.issued_at),
         services: items.map((item) => String(item?.name || '')).filter(Boolean),
-        service_ids: [...new Set(items.map((item) => item?.service_id).filter(Boolean))] as string[],
-        staff_ids: items.map((item) => item?.staff_id || null),
+        service_ids: serviceIds,
+        staff_ids: staffIds,
+        quantities,
         total: Number(invoice.total) || 0,
       },
     })

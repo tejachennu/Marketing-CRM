@@ -1,3 +1,4 @@
+import { isReadOnly } from '@/lib/rbac'
 import { NextRequest, NextResponse } from 'next/server'
 import { pipelineAccess, serverError, teamOf } from '@/lib/pipeline/server'
 import { loadStages } from '@/lib/pipeline/store'
@@ -18,8 +19,9 @@ export async function POST(request: NextRequest) {
   const { db, organizationId, actor } = access.ctx
   try {
     const [stages, everyone] = await Promise.all([loadStages(db, organizationId), teamOf(db, organizationId)])
-    // An owner named in the sheet must be able to work deals: Viewers are left out (the row goes to the default owner)
-    const team = everyone.filter((m: any) => String(m.role || '').toLowerCase().replace(/[^a-z]/g, '') !== 'viewer')
+    // An owner named in the sheet must be able to work deals: Viewers and people set to "only look" are left out
+    // (the row goes to the default owner)
+    const team = everyone.filter((m: any) => !isReadOnly(m))
     const check = checkDealImport(body.rows, { stages: stages.map((s: any) => ({ id: s.id, name: s.name })), team })
     if (!check.deals.length) return NextResponse.json({ error: check.errors[0] || 'No deals could be read from the sheet.', errors: check.errors }, { status: 400 })
     const owner: OwnerChoice = body.owner === 'none' || body.owner === 'turn' ? body.owner : 'me'

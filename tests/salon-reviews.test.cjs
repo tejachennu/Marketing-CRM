@@ -128,7 +128,7 @@ test('Customers: visits and the last visit come from their bills, newest first, 
     { contact_id: null, status: 'paid', issued_at: '2026-11-06T06:00:00Z', total: 100, items: [] },
   ])
   assert.equal(visits.size, 1)
-  assert.deepEqual(visits.get('c1'), { visits: 2, last_visit: { date: '2026-11-05', services: ['Facial', 'Manicure'], service_ids: ['s2', 's3'], staff_ids: ['t1', null], total: 1700 } })
+  assert.deepEqual(visits.get('c1'), { visits: 2, last_visit: { date: '2026-11-05', services: ['Facial', 'Manicure'], service_ids: ['s2', 's3'], staff_ids: ['t1', null], quantities: [1, 1], total: 1700 } })
 })
 
 test('Customers: found by part of the number or by name, regulars first, only in this workspace', async () => {

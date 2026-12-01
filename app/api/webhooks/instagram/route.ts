@@ -55,7 +55,7 @@ export async function POST(request: NextRequest) {
       if (!saved || event.echo) continue
       const { conversation, contact, message } = saved
       const who = [contact.first_name, contact.last_name].filter(Boolean).join(' ') || `@${contact.instagram_username || 'instagram'}`
-      await sendPush(db, { organizationId: account.organization_id, userIds: [conversation.assigned_to] }, { kind: 'message', title: `${who} (Instagram)`, body: message.body, open: `chat:${conversation.id}`, tag: `chat:${conversation.id}` }).catch(() => null)
+      await sendPush(db, { organizationId: account.organization_id, userIds: [conversation.assigned_to], chatForAll: true }, { kind: 'message', title: `${who} (Instagram)`, body: message.body, open: `chat:${conversation.id}`, tag: `chat:${conversation.id}` }).catch(() => null)
       // AI reply from the knowledge base (Auto replies → AI answers DMs), unless a person has taken this chat
       await answerDm(db, account, { conversation, contact, text: event.text })
     } catch (error: any) {

@@ -1,6 +1,6 @@
 import { NextRequest, NextResponse } from 'next/server'
 import { can } from '@/lib/rbac'
-import { claimClientRef, isClientRef, releaseClientRef, saveClientResult } from '@/lib/salon/action-log'
+import { claimClientRef, isClientRef, releaseClientRef, saveClientResult, unfinishedMessage } from '@/lib/salon/action-log'
 import { executeCounterAction, parseCounterAction } from '@/lib/salon/actions'
 import { appOrigin, badRequest, loadSalonSettings, salonAccess } from '@/lib/salon/server'
 import { billTemplate, bookingMessage, bookingTemplate, cardLink, cardMessage, invoiceLink, invoiceMessage, sendCustomerText } from '@/lib/salon/whatsapp'
@@ -28,7 +28,7 @@ export async function POST(request: NextRequest) {
       const claim = await claimClientRef(db, organizationId, clientRef)
       if (!claim.fresh) {
         if (claim.result) return NextResponse.json({ ...claim.result, replayed: true })
-        return NextResponse.json({ error: 'This is still being saved. Try again in a moment.' }, { status: 409 })
+        return NextResponse.json({ error: unfinishedMessage(claim, 'it in Bills or Today') }, { status: 409 })
       }
     } catch (error: any) {
       return NextResponse.json({ error: error?.message || 'That could not be saved. Please try again.' }, { status: 500 })

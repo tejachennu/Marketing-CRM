@@ -76,7 +76,7 @@ test('Push: the service account is read as JSON or base64, and the request to Go
 test('Push: one notification per chat, opening that chat, on the right channel', () => {
   const { message } = P.fcmMessage('phone-a', NOTICE)
   assert.deepEqual(message.notification, { title: 'Priya', body: 'Hi, are you open today?' })
-  assert.deepEqual(message.data, { open: 'chat:c1', kind: 'message' })
+  assert.deepEqual(message.data, { open: 'chat:c1', kind: 'message', tag: 'chat:c1' })
   assert.equal(message.android.notification.channel_id, 'messages')
   assert.equal(message.android.notification.tag, 'chat:c1')
   assert.equal(P.fcmMessage('p', { ...NOTICE, kind: 'booking', open: 'bookings' }).message.android.notification.channel_id, 'bookings')
@@ -180,4 +180,27 @@ test('Push events: only a review of 3 stars or less pops up', async () => {
   assert.equal(low[0].channel, 'reviews')
   assert.match(low[0].title, /2★ review from Ravi/)
   assert.equal((await sent(() => E.notifyLowReview(eventsDatabase(), { organizationId: 'org-1', feedbackId: 'f2', rating: 5 }))).length, 0)
+})
+
+test('Push: a message in a chat nobody has goes only to people who see every chat', async () => {
+  await withEnv({ FIREBASE_SERVICE_ACCOUNT: ACCOUNT }, async () => {
+    P.resetPushToken()
+    const db = database([
+      { token: 'owner-phone', user_id: 'u-owner', organization_id: 'org-1' },
+      { token: 'agent-phone', user_id: 'u-agent', organization_id: 'org-1' },
+      { token: 'all-agent-phone', user_id: 'u-agent2', organization_id: 'org-1' },
+    ])
+    db.tables.users = [
+      { id: 'u-owner', organization_id: 'org-1', role: 'org_admin' },
+      { id: 'u-agent', organization_id: 'org-1', role: 'sales_employee', see_all: false },
+      { id: 'u-agent2', organization_id: 'org-1', role: 'sales_employee', see_all_chats: true },
+    ]
+    const sent = fetcher(() => [200, {}])
+    assert.equal(await P.sendPush(db, { organizationId: 'org-1', userIds: [null], chatForAll: true }, NOTICE, sent), 2)
+    const tokens = sent.calls.filter((c) => c.body && !c.url.includes('oauth2')).map((c) => JSON.parse(c.body).message.token).sort()
+    assert.deepEqual(tokens, ['all-agent-phone', 'owner-phone'])
+    // The chat's own person still gets it, whoever they are
+    const one = fetcher(() => [200, {}])
+    assert.equal(await P.sendPush(db, { organizationId: 'org-1', userIds: ['u-agent'], chatForAll: true }, NOTICE, one), 1)
+  })
 })

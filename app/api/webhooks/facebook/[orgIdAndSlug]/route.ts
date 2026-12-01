@@ -623,7 +623,7 @@ async function processEvent(
     if (!previousMessage) {
       const who = [contact?.first_name, contact?.last_name].filter(Boolean).join(' ').trim() || phoneNumber
       const isOrder = type === 'order'
-      await sendPush(supabase, { organizationId: orgId, userIds: [(conversation as any)?.assigned_to] }, isOrder
+      await sendPush(supabase, { organizationId: orgId, userIds: [(conversation as any)?.assigned_to], chatForAll: !isOrder }, isOrder
         ? { kind: 'order', title: 'New order', body: `${who} sent an order on WhatsApp`, open: 'orders', tag: `order:${conversation.id}` }
         : { kind: 'message', title: who, body: messageBody || (finalMediaUrl ? 'Sent a file' : 'New message'), open: `chat:${conversation.id}`, tag: `chat:${conversation.id}` })
     }

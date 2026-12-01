@@ -93,7 +93,7 @@ export function customerFacts(customer: TicketCustomer | null | undefined, now =
   if (booking) {
     facts.push({
       kind: 'booking', label: 'Next booking', title: istWhen(booking.startsAt, now),
-      line: joined((booking.services || []).join(', '), booking.status === 'request' ? 'Waiting for your OK' : ''),
+      line: joined((booking.services || []).join(', '), booking.status === 'requested' ? 'Waiting for your OK' : ''),
       alert: false, href: null,
     })
   }

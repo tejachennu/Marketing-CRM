@@ -12,6 +12,7 @@
 
 import { createSign } from 'node:crypto'
 import { createAutoSetup, isMissingSchemaError, runMigrationSql } from './schema-setup'
+import { canSeeAllChats } from './rbac'
 
 /** supabase/migrations/20261113_push_devices.sql word for word. */
 export const PUSH_SQL = `-- Phones that get pop-up notifications (Firebase Cloud Messaging): one row per phone a person is
@@ -125,7 +126,8 @@ export function fcmMessage(token: string, notice: PushNotice) {
     message: {
       token,
       notification: { title, body },
-      data: { open: notice.open, kind: notice.kind },
+      // The tag rides along too: the app tells "a chat was given to you" (assign:…) from a customer's message
+      data: { open: notice.open, kind: notice.kind, ...(notice.tag ? { tag: notice.tag } : {}) },
       android: { priority: 'HIGH', notification: { channel_id: CHANNELS[notice.kind], ...(notice.tag ? { tag: notice.tag } : {}), color: '#008069', icon: 'ic_notification', sound: 'default' } },
       apns: { payload: { aps: { sound: 'default', ...(notice.tag ? { 'thread-id': notice.tag } : {}) } } },
     },
@@ -138,6 +140,11 @@ export interface PushTarget {
   userIds?: (string | null | undefined)[]
   /** Not this person (the one who did it) */
   exceptUserId?: string | null
+  /**
+   * A customer's message in a chat nobody has yet: only the people who may see every chat (an agent set to "only
+   * theirs" must not get other customers' words on their phone). Used when `userIds` names nobody.
+   */
+  chatForAll?: boolean
 }
 
 /**
@@ -148,7 +155,13 @@ export async function sendPush(db: any, target: PushTarget, notice: PushNotice, 
   try {
     const account = serviceAccount()
     if (!account) return 0
-    const only = (target.userIds || []).filter(Boolean) as string[]
+    let only = (target.userIds || []).filter(Boolean) as string[]
+    if (!only.length && target.chatForAll) {
+      const { data: people, error: peopleError } = await db.from('users').select('*').eq('organization_id', target.organizationId)
+      if (peopleError) return 0
+      only = (people || []).filter((person: any) => canSeeAllChats(person)).map((person: any) => person.id)
+      if (!only.length) return 0
+    }
     let query = db.from('device_tokens').select('token, user_id').eq('organization_id', target.organizationId)
     if (only.length) query = query.in('user_id', only)
     const { data, error } = await query.limit(200)

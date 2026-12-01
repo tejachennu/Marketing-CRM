@@ -393,8 +393,12 @@ test('Counter: who did each service is kept per service, on the visit and on the
   assert.deepEqual(changed.invoice.items.map((item) => item.staff_name || null), [null, 'Lakshmi'])
   assert.equal(changed.invoice.staff_name, 'Lakshmi')
 
-  // Someone not on this salon's team is refused
-  await assert.rejects(A.executeCounterAction(ctxFor(db), { type: 'walk_in_bill', customer: { name: 'C' }, service_ids: [S1], staff_ids: ['00000000-0000-4000-8000-0000000000ff'], payment_method: 'cash' }), /no longer on your list/)
+  // On a bill, someone not on this salon's team (removed while the bill waited on a phone, or another business's id)
+  // is left off that line: the bill is made, the line has no name
+  const unknown = await A.executeCounterAction(ctxFor(db), { type: 'walk_in_bill', customer: { name: 'C' }, service_ids: [S1], staff_ids: ['00000000-0000-4000-8000-0000000000ff'], payment_method: 'cash' })
+  assert.deepEqual(unknown.invoice.items.map((item) => item.staff_name || null), [null])
+  // A booking with them is still refused (bookings need a real person's free time)
+  await assert.rejects(A.executeCounterAction(ctxFor(db), { type: 'create_appointment', customer: { name: 'C' }, service_ids: [S1], staff_id: '00000000-0000-4000-8000-0000000000ff', starts_at: later(7) }), /no longer on your list/)
 })
 
 test('Counter: take payment later, void, and send the bill on WhatsApp', async () => {

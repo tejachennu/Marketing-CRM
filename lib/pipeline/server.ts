@@ -53,9 +53,10 @@ export function permissionsOf(user: any) {
 
 /** The workspace's teammates, for owners and the reports. */
 export async function teamOf(db: any, organizationId: string) {
-  const { data, error } = await db.from('users').select('id, full_name, email, role').eq('organization_id', organizationId).order('full_name')
+  // Every column (`read_only` and the see-all switches came later): someone set to "only look" never gets a deal
+  const { data, error } = await db.from('users').select('*').eq('organization_id', organizationId).order('full_name')
   if (error) throw new Error(error.message)
-  return (data || []).map((u: any) => ({ id: u.id, full_name: u.full_name || null, email: u.email || null, role: u.role || null }))
+  return (data || []).map((u: any) => ({ id: u.id, full_name: u.full_name || null, email: u.email || null, role: u.role || null, read_only: u.read_only === true }))
 }
 
 export function serverError(where: string, error: unknown) {

@@ -237,14 +237,24 @@ async function loadServices(db: any, organizationId: string, ids: string[], forB
 
 type StaffMember = { id: string; name: string }
 
-/** The team members named, by id. Any that are not on this salon's list are refused. */
-async function loadStaffMembers(db: any, organizationId: string, ids: (string | null | undefined)[]): Promise<Map<string, StaffMember>> {
+/**
+ * The team members named, by id. Any that are not on this salon's list are refused, except on a bill (`forBill`):
+ * a person removed while the bill waited on a phone (or booked before they left) is simply left off that line.
+ */
+async function loadStaffMembers(db: any, organizationId: string, ids: (string | null | undefined)[], forBill = false): Promise<Map<string, StaffMember>> {
   const unique = [...new Set(ids.filter(Boolean))] as string[]
   if (!unique.length) return new Map()
   const rows: StaffMember[] = await checked(db.from('salon_staff').select('id, name').eq('organization_id', organizationId).in('id', unique))
   const members = new Map((rows || []).map((row) => [row.id, row]))
-  if (unique.some((id) => !members.has(id))) throw new Error('That team member is no longer on your list.')
+  if (!forBill && unique.some((id) => !members.has(id))) throw new Error('That team member is no longer on your list.')
   return members
+}
+
+/** When a walk-in visit started: its length before now, but never before midnight India time (it stays on today's list). */
+export function walkInStart(nowMs: number, minutes: number): string {
+  const IST = 330 * 60_000
+  const dayStart = Math.floor((nowMs + IST) / 86_400_000) * 86_400_000 - IST
+  return new Date(Math.max(nowMs - Math.max(0, minutes) * 60_000, dayStart)).toISOString()
 }
 
 /**
@@ -391,8 +401,8 @@ export async function executeCounterAction(
       }
       const extra = await loadServices(db, organizationId, action.extra_service_ids || [], true)
       const all: any[] = [...(appointment.services || []), ...extra]
-      // Staff chosen now must be on the list; anyone booked earlier who has since left is simply left off
-      const members = await loadStaffMembers(db, organizationId, action.staff_ids || [])
+      // Anyone booked earlier, or picked on a phone, who has since left is simply left off
+      const members = await loadStaffMembers(db, organizationId, action.staff_ids || [], true)
       const bookedIds = [...new Set([appointment.staff_id, ...all.map((s) => s.staff_id)].filter((id) => id && !members.has(id)))]
       if (bookedIds.length) {
         const booked: StaffMember[] = await checked(db.from('salon_staff').select('id, name').eq('organization_id', organizationId).in('id', bookedIds))
@@ -409,8 +419,10 @@ export async function executeCounterAction(
         membership: card ? { id: card.id, credit: Number(card.credit_balance) || 0 } : null,
         advance: appointment.payment_status === 'paid' ? Number(appointment.payment_paid) || 0 : 0,
       })
-      if (card && use) await recordCardUse(db, organizationId, card.id, { sessions: use.sessions, credit: Number(invoice.membership_paid) || 0, discountSaved: use.discountSaved }, invoice.id, userId)
+      // The visit points at its bill before the card is used: if using the card fails, trying again finds the bill
+      // ("already billed") instead of making a second one
       const updated = await checked(db.from('salon_appointments').update({ status: 'completed', invoice_id: invoice.id, services, staff_id: team.staff_id || appointment.staff_id || null, updated_at: now }).eq('id', appointment.id).eq('organization_id', organizationId).select('*').single())
+      if (card && use) await recordCardUse(db, organizationId, card.id, { sessions: use.sessions, credit: Number(invoice.membership_paid) || 0, discountSaved: use.discountSaved }, invoice.id, userId)
       const whatsapp = action.send_whatsapp && invoice.customer_phone && send ? await send.invoice(invoice) : null
       return { appointment: updated, invoice, whatsapp, message: `${invoice.number} · ${formatRupees(Number(invoice.total), invoice.business?.currency)}${invoice.status === 'paid' ? ` paid by ${PAYMENT_LABELS[invoice.payment_method as PaymentMethod]}` : ' (not paid yet)'}${cardNote(card, invoice)}` }
     }
@@ -418,7 +430,7 @@ export async function executeCounterAction(
     case 'walk_in_bill': {
       const [loaded, members, customer] = await Promise.all([
         loadServices(db, organizationId, action.service_ids, true),
-        loadStaffMembers(db, organizationId, [action.staff_id, ...(action.staff_ids || [])]),
+        loadStaffMembers(db, organizationId, [action.staff_id, ...(action.staff_ids || [])], true),
         resolveCustomer(db, organizationId, action.customer),
       ])
       // How many of each (2 × Threading): one line with its count, so the bill reads "2 × Threading ₹120"
@@ -426,19 +438,19 @@ export async function executeCounterAction(
       const services = assignStaff(counted, action.staff_ids, action.staff_id, members)
       const team = staffSummary(services)
       const minutes = services.reduce((sum, service) => sum + service.duration_minutes * service.quantity, 0)
-      const startsAt = new Date(Date.now() - minutes * 60 * 1000).toISOString()
-      const appointment = await checked(db.from('salon_appointments').insert({
-        organization_id: organizationId, contact_id: customer.contact_id, customer_name: customer.name, customer_phone: customer.phone,
-        staff_id: team.staff_id, starts_at: startsAt, ends_at: now, status: 'completed', services, notes: 'Walk-in', created_by: userId,
-      }).select('*').single())
+      // The card is checked before anything is saved: an expired card leaves no "Done" visit without a bill
       const card = await cardForBill(db, organizationId, action.membership_id, { contact_id: customer.contact_id, phone: customer.phone })
       const use = card ? applyCard(card, services as any) : null
+      const appointment = await checked(db.from('salon_appointments').insert({
+        organization_id: organizationId, contact_id: customer.contact_id, customer_name: customer.name, customer_phone: customer.phone,
+        staff_id: team.staff_id, starts_at: walkInStart(Date.now(), minutes), ends_at: now, status: 'completed', services, notes: 'Walk-in', created_by: userId,
+      }).select('*').single())
       const invoice = await issueInvoice(db, { organizationId, userId, settings: ctx.settings, currency: businessCurrency(ctx.organization) }, {
         customer, lines: use ? use.lines : services, discount: action.discount, payment_method: action.payment_method, appointment_id: appointment.id, staff_name: team.staff_name,
         membership: card ? { id: card.id, credit: Number(card.credit_balance) || 0 } : null,
       })
-      if (card && use) await recordCardUse(db, organizationId, card.id, { sessions: use.sessions, credit: Number(invoice.membership_paid) || 0, discountSaved: use.discountSaved }, invoice.id, userId)
       const updated = await checked(db.from('salon_appointments').update({ invoice_id: invoice.id }).eq('id', appointment.id).eq('organization_id', organizationId).select('*').single())
+      if (card && use) await recordCardUse(db, organizationId, card.id, { sessions: use.sessions, credit: Number(invoice.membership_paid) || 0, discountSaved: use.discountSaved }, invoice.id, userId)
       const whatsapp = action.send_whatsapp && invoice.customer_phone && send ? await send.invoice(invoice) : null
       return { appointment: updated, invoice, whatsapp, message: `${invoice.number} · ${formatRupees(Number(invoice.total), invoice.business?.currency)} · ${customer.name}${cardNote(card, invoice)}` }
     }

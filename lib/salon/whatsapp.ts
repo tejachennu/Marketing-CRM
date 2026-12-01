@@ -47,7 +47,9 @@ export function cardMessage(card: any, businessName: string | null, link: string
 }
 
 export function bookingMessage(appointment: any, businessName: string | null, staffName: string | null): string {
-  const firstName = String(appointment.customer_name || '').split(' ')[0]
+  // A booking made with only a phone number is saved as "Walk-in customer": never "Hi Walk-in"
+  const named = String(appointment.customer_name || '').split(' ')[0]
+  const firstName = named && named !== 'Walk-in' ? named : 'there'
   const services = (appointment.services || []).map((service: any) => service.name).join(', ')
   const when = `${formatIstDay(istDate(appointment.starts_at))}, ${formatIstTime(appointment.starts_at)}`
   return `Hi ${firstName}, your appointment${businessName ? ` at ${businessName}` : ''} is booked for ${when}${services ? ` (${services}${staffName ? ` with ${staffName}` : ''})` : ''}. See you soon! ✨`

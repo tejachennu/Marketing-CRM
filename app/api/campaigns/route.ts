@@ -16,6 +16,7 @@ function getSupabaseClient() {
 import { getCampaignsReplyStats, getCampaignDetailedRecipients, getCampaignsLogStats, getOrganizationCampaignTotals } from '@/lib/campaign-stats'
 import { sanitizeSearchTerm } from '@/lib/utils'
 import { buildRecipientList, type CampaignChannel } from '@/lib/campaigns/audience'
+import { claimClientRef, isClientRef, releaseClientRef, saveClientResult, unfinishedMessage } from '@/lib/salon/action-log'
 
 // The list's status filter, in the words the dashboard uses
 const STATUS_FILTERS: Record<string, string[]> = {
@@ -241,6 +242,29 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ error: authResult.error }, { status: authResult.status })
     }
 
+    // The phone app sends each new campaign with its own reference and may send it again when the answer was lost
+    // (a slow network, the app closed): the first campaign comes back instead of a second one to the same people.
+    const clientRef = isClientRef(body?.client_ref) ? `campaign:${body.client_ref}` : null
+    if (clientRef) {
+      const claim = await claimClientRef(supabase, resolvedOrgId, clientRef)
+      if (!claim.fresh) {
+        if (claim.result) return NextResponse.json(claim.result)
+        return NextResponse.json({ error: claim.stale ? unfinishedMessage(claim, 'the campaign in Campaigns') : 'This campaign is still being saved. Look in Campaigns in a minute.' }, { status: 409 })
+      }
+    }
+    try {
+      const created = await createCampaign()
+      if (clientRef) {
+        const c = (created as any).campaign || {}
+        await saveClientResult(supabase, resolvedOrgId, clientRef, { success: true, campaign: { id: c.id, name: c.name, status: c.status, total_contacts: c.total_contacts, scheduled_at: c.scheduled_at ?? null, created_at: c.created_at }, message: 'Campaign created and queued successfully.' })
+      }
+      return NextResponse.json(created)
+    } catch (error) {
+      if (clientRef) await releaseClientRef(supabase, resolvedOrgId, clientRef).catch(() => null)
+      throw error
+    }
+
+    async function createCampaign() {
     const campaignChannel: CampaignChannel = CHANNEL_FILTERS.includes(channel) ? channel : 'whatsapp'
     const lang = templateLanguage || 'en'
 
@@ -332,11 +356,12 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    return NextResponse.json({
+    return {
       success: true,
       campaign,
       message: 'Campaign created and queued successfully.'
-    })
+    }
+    }
   } catch (error) {
     console.error('[API] Create campaign error:', error)
     return NextResponse.json(
