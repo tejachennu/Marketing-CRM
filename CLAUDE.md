@@ -1884,6 +1884,16 @@ Email: `HOSTINGER_SMTP_*`, `SENDGRID_*`. Other: `NEXT_PUBLIC_APP_URL`, `CRON_SEC
   redesign, WhatsApp commerce (catalog sync, cart, payments, AI shopping assistant), templates manager,
   flow builder, campaigns, landing page.
 
+**APK release of 1 Dec 2026** (owner: "Release apk"): the other session's branch `ccr-7a545d5a-4kbhlw` had one more app
+commit (`2f99fb7`: Tickets as its own bottom tab when there is room, `mobile/lib/ui/home_tabs.dart` `homeTabIds` /
+`ticketsTabOn`, else a Tickets button on WhatsApp; and its own redesign of the Tickets list). It was merged; the
+bottom tab came in as it is, but **the Tickets list keeps this branch's version** (it opens the ticket page
+`TicketScreen` that the other branch did not have, keeps the offline copy and the plan-ended reload, and has the one
+Filter button); their tests were pointed at it. `v4` was fast-forwarded without `[skip ci]`, so the workflow built and
+published `mobile-latest/wama-crm.apk`; the workflow now also passes `APP_VERSION=1.0.0+<run number>` so crash reports
+say which build. **Both sessions publish to the same `mobile-latest` release**: whichever builds last wins, so merge
+before building.
+
 **Deploy of 1 Dec 2026**: the owner said "Deploy it". Another session had pushed 12 commits to `v4` meanwhile (team
 switches, app security, demo videos); they were merged into `ccr-8752e0b7-joj9gm` (both sides kept; the crash-report
 table moved to lock 724519050), checked (1,012 server tests, typecheck, build, 1,100 app tests incl. every screen in the

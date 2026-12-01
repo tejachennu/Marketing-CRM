@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:wama_mobile/main.dart';
+import 'package:wama_mobile/ui/home_tabs.dart';
 
 import 'release_helpers.dart';
 
@@ -34,18 +35,29 @@ void main() {
     await settle(tester);
   });
 
-  testWidgets('Tickets is in the WhatsApp top bar and opens the tickets (320 wide)', (tester) async {
+  testWidgets('Tickets: its own bottom tab when there is room, else a button on WhatsApp (320 wide)', (tester) async {
     tester.view.physicalSize = const Size(320, 640);
     tester.view.devicePixelRatio = 1;
     addTearDown(tester.view.reset);
+    final ids = homeTabIds(r.app);
+    expect(ids.length, lessThanOrEqualTo(5));
+    expect(ids.last, 'more');
     await tester.pumpWidget(WamaApp(app: r.app, screen: 'chats'));
     await settle(tester);
+    final tab = find.descendant(of: find.byType(NavigationBar), matching: find.text('Tickets'));
     final button = find.widgetWithText(TextButton, 'Tickets');
-    expect(button, findsOneWidget);
-    expect(tester.getRect(button).right, lessThanOrEqualTo(320));
-    await tester.tap(button);
+    if (ticketsTabOn(r.app)) {
+      expect(button, findsNothing);
+      await tester.tap(tab);
+    } else {
+      // This demo business has Front Desk and Deals: the bar is full, so Tickets sits at the top of WhatsApp
+      expect(tab, findsNothing);
+      expect(tester.getRect(button).right, lessThanOrEqualTo(320));
+      await tester.tap(button);
+    }
     await settle(tester);
     expect(find.text('Need a reply'), findsWidgets);
+    expect(find.text('Filter'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
     await settle(tester);
   });
