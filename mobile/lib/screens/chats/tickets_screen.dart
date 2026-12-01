@@ -5,6 +5,7 @@ import '../../data/format.dart';
 import '../../data/tickets_logic.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
+import '../pipeline/pipeline_parts.dart' show TabsHeader, WordTabs;
 import 'chat_screen.dart';
 
 /// Tickets, as on the web (owner, 30 Nov 2026: "improve the tickets flow"): tiles that open a list (Need a reply,
@@ -327,179 +328,192 @@ class _TicketsScreenState extends State<TicketsScreen> {
     final tickets = _tickets;
     final now = DateTime.now();
     int n(String key) => (_counts[key] as num?)?.toInt() ?? 0;
-    Widget tile(String label, int value, IconData icon, String hint, {bool alert = false, bool picked = false, required VoidCallback onTap}) => Expanded(
-      child: Material(
-        color: Colors.white,
-        shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-          side: BorderSide(color: picked ? Brand.blue : (alert ? const Color(0xFFF3C7C7) : Brand.line), width: picked ? 1.5 : 1),
-        ),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(14),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.fromLTRB(12, 10, 12, 10),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
+    final openList = _status == 'open';
+    final waiting = n('waiting');
+    final urgent = n('urgent');
+    final filtered = _query.isNotEmpty || _range != 'all' || (openList && _view != 'all');
+    // The lists in one row of soft word tabs, with how many are in each where we know it
+    String withCount(String label, String key) => n(key) > 0 ? '$label ${n(key)}' : label;
+    final views = [
+      for (final (id, label) in ticketViews)
+        if (id != 'unassigned' || _seeAll)
+          (
+            id,
+            switch (id) {
+              'all' => 'All',
+              'waiting' => withCount(label, 'waiting'),
+              'urgent' => withCount(label, 'urgent'),
+              'mine' => withCount(label, 'mine'),
+              'unassigned' => withCount(label, 'unassigned'),
+              _ => label,
+            },
+          ),
+    ];
+    return Scaffold(
+      backgroundColor: Colors.white,
+      appBar: AppBar(
+        title: const Text('Tickets'),
+        actions: [
+          IconButton(
+            tooltip: 'Dates',
+            onPressed: _pickRange,
+            icon: Badge(isLabelVisible: _range != 'all', smallSize: 8, backgroundColor: Brand.blue, child: const Icon(Icons.calendar_month_outlined)),
+          ),
+          const SizedBox(width: 4),
+        ],
+      ),
+      body: RefreshIndicator(
+        onRefresh: () => _load(meta: true),
+        child: CustomScrollView(
+          slivers: [
+            // One line of what matters: how many are open, and who is waiting
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(16, 2, 16, 10),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Icon(icon, size: 15, color: Brand.muted),
-                    const SizedBox(width: 6),
-                    Expanded(
-                      child: Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 12.5, color: Brand.muted, fontWeight: FontWeight.w600)),
+                    Text.rich(
+                      TextSpan(children: [
+                        TextSpan(text: '${n('open')}', style: const TextStyle(fontSize: 26, fontWeight: FontWeight.w700, color: Brand.text)),
+                        TextSpan(text: n('open') == 1 ? '  open ticket' : '  open tickets', style: const TextStyle(fontSize: 15, color: Brand.muted)),
+                      ]),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      waiting == 0 && urgent == 0
+                          ? 'Nobody is waiting for a reply · ${n('solvedToday')} solved today'
+                          : [if (waiting > 0) '$waiting waiting for a reply', if (urgent > 0) '$urgent urgent'].join(' · '),
+                      style: TextStyle(fontSize: 14, color: waiting > 0 || urgent > 0 ? Brand.red : Brand.muted, fontWeight: waiting > 0 || urgent > 0 ? FontWeight.w600 : null),
                     ),
                   ],
                 ),
-                const SizedBox(height: 2),
-                Text('$value', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w700, color: alert ? Brand.red : Brand.text)),
-                Text(hint, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 11.5, color: Brand.faint)),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-    final openList = _status == 'open';
-    return Scaffold(
-      backgroundColor: Colors.white,
-      appBar: AppBar(title: const Text('Tickets')),
-      body: RefreshIndicator(
-        onRefresh: () => _load(meta: true),
-        child: ListView(
-          padding: const EdgeInsets.only(bottom: 24),
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
-              child: Column(
-                children: [
-                  Row(
-                    children: [
-                      tile('Need a reply', n('waiting'), Icons.mark_chat_unread_outlined, n('waiting') > 0 ? 'customers waiting' : 'nobody is waiting',
-                          alert: n('waiting') > 0, picked: openList && _view == 'waiting', onTap: () => _pick('open', 'waiting')),
-                      const SizedBox(width: 8),
-                      tile('Urgent', n('urgent'), Icons.local_fire_department_outlined, n('urgent') > 0 ? 'do these first' : 'none right now',
-                          alert: n('urgent') > 0, picked: openList && _view == 'urgent', onTap: () => _pick('open', 'urgent')),
-                    ],
-                  ),
-                  const SizedBox(height: 8),
-                  Row(
-                    children: [
-                      _seeAll
-                          ? tile('No one has it', n('unassigned'), Icons.person_add_alt, n('unassigned') > 0 ? 'give them out' : '${n('open')} open in all',
-                              picked: openList && _view == 'unassigned', onTap: () => _pick('open', 'unassigned'))
-                          : tile('Open', n('open'), Icons.inbox_outlined, 'given to you', picked: openList && _view == 'all', onTap: () => _pick('open')),
-                      const SizedBox(width: 8),
-                      tile('Solved today', n('solvedToday'), Icons.check_circle_outline, '${n('resolved')} solved in all', picked: !openList, onTap: () => _pick('resolved')),
-                    ],
-                  ),
-                ],
               ),
             ),
-            SearchField(
-              hint: 'Find a customer, number or words',
-              onChanged: (v) {
-                _query = v.trim();
-                _load();
-              },
-            ),
-            FilterChips(
-              children: [
-                ChoiceChip(
-                  label: Text('Open ${_counts['open'] ?? ''}'.trim()),
-                  selected: openList,
-                  onSelected: (_) => _pick('open', _view),
-                ),
-                ChoiceChip(
-                  label: Text('Solved ${_counts['resolved'] ?? ''}'.trim()),
-                  selected: !openList,
-                  onSelected: (_) => _pick('resolved'),
-                ),
-              ],
-            ),
-            if (openList)
-              FilterChips(
-                padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
-                children: [
-                  for (final (id, label) in ticketViews)
-                    if (id != 'unassigned' || _seeAll)
-                      ChoiceChip(
-                        label: Text(label),
-                        selected: _view == id,
-                        onSelected: (_) => _pick('open', id),
-                      ),
-                ],
+            SliverPersistentHeader(
+              pinned: true,
+              delegate: TabsHeader(
+                labels: ['Open', 'Solved'],
+                picked: openList ? 0 : 1,
+                onPick: (i) => i == 0 ? _pick('open', _view) : _pick('resolved'),
+                badges: {0: waiting},
               ),
-            FilterChips(
-              padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
-              children: [
-                for (final (id, label) in [('all', 'Any day'), ('today', 'Today'), ('7', 'Last 7 days'), ('30', 'Last 30 days')])
-                  ChoiceChip(
-                    label: Text(label),
-                    selected: _range == id,
-                    onSelected: (_) {
-                      setState(() => _range = id);
-                      _load();
-                    },
-                  ),
-                ChoiceChip(
-                  avatar: const Icon(Icons.date_range, size: 16),
-                  label: Text(_range == 'custom' && _custom != null ? '${formatDay(_custom!.start)} – ${formatDay(_custom!.end)}' : 'Pick dates'),
-                  selected: _range == 'custom',
-                  onSelected: (_) async {
-                    final now = DateTime.now();
-                    final picked = await showDateRangePicker(context: context, firstDate: DateTime(now.year - 3), lastDate: now, initialDateRange: _custom);
-                    if (picked == null) return;
-                    setState(() {
-                      _custom = picked;
-                      _range = 'custom';
-                    });
+            ),
+            if (openList) SliverToBoxAdapter(child: WordTabs<String>(items: views, picked: _view, onPick: (id) => _pick('open', id))),
+            SliverToBoxAdapter(
+              child: Padding(
+                padding: EdgeInsets.only(top: openList ? 0 : 8),
+                child: SearchField(
+                  hint: 'Find a customer, number or words',
+                  onChanged: (v) {
+                    _query = v.trim();
                     _load();
                   },
                 ),
-              ],
+              ),
             ),
+            if (_range != 'all')
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 0, 16, 6),
+                  child: Align(
+                    alignment: Alignment.centerLeft,
+                    child: InputChip(
+                      avatar: const Icon(Icons.calendar_month_outlined, size: 16),
+                      label: Text(_rangeLabel),
+                      onPressed: _pickRange,
+                      onDeleted: () {
+                        setState(() => _range = 'all');
+                        _load();
+                      },
+                    ),
+                  ),
+                ),
+              ),
             if (_error.isNotEmpty)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                child: Text(_error, style: const TextStyle(color: Brand.red)),
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                  child: Text(_error, style: const TextStyle(color: Brand.red)),
+                ),
               ),
             if (tickets == null)
-              const Padding(
-                padding: EdgeInsets.all(40),
-                child: Center(child: CircularProgressIndicator()),
-              )
+              const SliverToBoxAdapter(child: Padding(padding: EdgeInsets.all(40), child: Center(child: CircularProgressIndicator())))
             else if (tickets.isEmpty)
-              Padding(
-                padding: const EdgeInsets.all(16),
-                child: EmptyState(
-                  icon: Icons.check_circle_outline,
-                  title: _query.isNotEmpty || _range != 'all' || (openList && _view != 'all')
-                      ? 'Nothing here'
-                      : openList
-                      ? 'All caught up'
-                      : 'No solved tickets yet',
-                  text: _query.isNotEmpty || _range != 'all' || (openList && _view != 'all')
-                      ? 'Try another list, search or dates.'
-                      : openList
-                      ? 'No customer is waiting for your team. A ticket comes here when the AI hands a chat over, or someone raises one.'
-                      : 'Tickets your team marks solved are kept here, with what they did.',
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: EmptyState(
+                    icon: Icons.check_circle_outline,
+                    title: filtered ? 'Nothing here' : (openList ? 'All caught up' : 'No solved tickets yet'),
+                    text: filtered
+                        ? 'Try another list, search or dates.'
+                        : openList
+                        ? 'No customer is waiting for your team. A ticket comes here when the AI hands a chat over, or someone raises one.'
+                        : 'Tickets your team marks solved are kept here, with what they did.',
+                  ),
                 ),
               )
             else
-              for (var i = 0; i < tickets.length; i++) ...[
-                if (i > 0) const Divider(indent: 72, height: 1),
-                _row(tickets[i], now),
-              ],
+              SliverList.separated(
+                itemCount: tickets.length,
+                separatorBuilder: (_, _) => const Divider(indent: 72, height: 1),
+                itemBuilder: (_, i) => _row(tickets[i], now),
+              ),
             if (_more > 0)
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-                child: OutlinedButton(onPressed: _loading ? null : () => _load(more: true), child: Text('Show more ($_more)')),
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+                  child: OutlinedButton(onPressed: _loading ? null : () => _load(more: true), child: Text('Show more ($_more)')),
+                ),
+              ),
+            const SliverToBoxAdapter(child: SizedBox(height: 24)),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String get _rangeLabel => switch (_range) {
+    'today' => 'Today',
+    '7' => 'Last 7 days',
+    '30' => 'Last 30 days',
+    'custom' when _custom != null => '${formatDay(_custom!.start)} – ${formatDay(_custom!.end)}',
+    _ => 'Any day',
+  };
+
+  /// Dates in one small sheet (they were a third row of chips).
+  Future<void> _pickRange() async {
+    final picked = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheet) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Padding(
+              padding: EdgeInsets.fromLTRB(20, 0, 20, 8),
+              child: Align(alignment: Alignment.centerLeft, child: Text('Which days', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700))),
+            ),
+            for (final (id, label) in [('all', 'Any day'), ('today', 'Today'), ('7', 'Last 7 days'), ('30', 'Last 30 days'), ('custom', 'Pick dates…')])
+              ListTile(
+                title: Text(label),
+                trailing: _range == id ? const Icon(Icons.check, color: Brand.blue) : null,
+                onTap: () => Navigator.pop(sheet, id),
               ),
           ],
         ),
       ),
     );
+    if (picked == null || !mounted) return;
+    if (picked == 'custom') {
+      final now = DateTime.now();
+      final range = await showDateRangePicker(context: context, firstDate: DateTime(now.year - 3), lastDate: now, initialDateRange: _custom);
+      if (range == null) return;
+      _custom = range;
+    }
+    setState(() => _range = picked);
+    _load();
   }
 
   Widget _row(Map<String, dynamic> t, DateTime now) {

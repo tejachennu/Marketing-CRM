@@ -62,6 +62,7 @@ import 'screens/more/expenses_screen.dart';
 import 'ui/front_desk_icon.dart';
 import 'ui/notice_host.dart';
 import 'ui/splash.dart';
+import 'ui/home_tabs.dart';
 import 'ui/theme.dart';
 import 'screens/onboarding/onboarding_screen.dart';
 import 'screens/onboarding/setup_call_screen.dart';
@@ -239,7 +240,7 @@ class WamaApp extends StatelessWidget {
       'deal' => const DealScreen(dealId: 'd1'),
       'deal_closed' => const DealScreen(dealId: 'd11'),
       'new_deal' => const NewDealScreen(),
-      'deals_tab' => const HomeShell(tab: 3),
+      'deals_tab' => const HomeShell(start: 'deals'),
       'team_members' => const TeamMembersScreen(),
       'whatsapp_locked' => const WhatsAppLockedScreen(feature: 'Chats'),
       'onboarding' => const OnboardingScreen(),
@@ -255,7 +256,7 @@ class WamaApp extends StatelessWidget {
       'video_instagram' => const ExplainerScreen(startId: 'instagram', autoplay: false, holdAt: 0.9),
       'video_ig_chat' => const ExplainerScreen(startId: 'instagram', autoplay: false, startScene: 1, holdAt: 0.9),
       'videos' => const ExplainerLibraryScreen(),
-      'more' => const HomeShell(tab: 4),
+      'more' => const HomeShell(start: 'more'),
       'chat_ai' => ChatScreen(conversation: app.chatsOf('whatsapp').first, showSuggestions: true),
       'instagram' => const InstagramScreen(),
       'instagram_comments' => const InstagramScreen(initialTab: 1),
@@ -292,7 +293,7 @@ class WamaApp extends StatelessWidget {
       ),
       'desk' => const HomeShell(),
       'requests' => const HomeShell(deskTab: 1),
-      'bills' => const HomeShell(tab: 1),
+      'bills' => const HomeShell(start: 'bills'),
       'reviews' => const ReviewsScreen(),
       'team' => const TeamScreen(),
       'attendance' => const AttendanceScreen(),
@@ -313,7 +314,7 @@ class WamaApp extends StatelessWidget {
       'appointment' => AppointmentScreen(appointmentId: '${desk.appointments.firstWhere((a) => a['status'] == 'in_service')['id']}'),
       'bill' => BillScreen(invoiceId: '${desk.invoices.firstWhere((i) => i['status'] == 'unpaid')['id']}'),
       'bill_paid' => BillScreen(invoiceId: '${desk.invoices.firstWhere((i) => i['status'] == 'paid')['id']}'),
-      'chats' => const HomeShell(tab: 2),
+      'chats' => const HomeShell(start: 'chats'),
       'chat' => ChatScreen(conversation: app.chatsOf('whatsapp').first),
       'chat_closed' => ChatScreen(conversation: app.chatsOf('whatsapp')[4]),
       'grow' => const GrowScreen(),
@@ -368,8 +369,11 @@ class _Root extends StatelessWidget {
 /// The tabs at the bottom, as WhatsApp's four: Front Desk, Bills, Chats, More (Contacts, Campaigns,
 /// Reviews and Team are in More). Without Front Desk: Chats and More.
 class HomeShell extends StatefulWidget {
-  const HomeShell({super.key, this.tab = 0, this.deskTab = 0});
+  const HomeShell({super.key, this.tab = 0, this.start, this.deskTab = 0});
   final int tab;
+
+  /// The tab to open by name ('chats', 'deals', 'more'…): the tabs move as connectors switch on and off.
+  final String? start;
 
   /// Front Desk's own tab: 0 Bookings, 1 Requests.
   final int deskTab;
@@ -381,7 +385,7 @@ class _HomeShellState extends State<HomeShell> {
   late int _tab = widget.tab;
 
   /// The tab by name, so switching a connector or Instagram on or off (which moves the tabs) keeps the same one.
-  String? _tabId;
+  late String? _tabId = widget.start;
 
   @override
   Widget build(BuildContext context) {
@@ -390,34 +394,29 @@ class _HomeShellState extends State<HomeShell> {
     final ig = app.instagramOn;
     final igUnread = ig ? app.unreadIn('instagram') : 0;
     final desk = app.frontDeskOn;
-    final store = !desk && app.storeOn;
     final requests = desk ? FrontDesk(app).requests.length : 0;
-    // The Sales Pipeline add-on gets a Deals tab. Five tabs at most: with Front Desk's two, Instagram then lives in More.
-    final deals = app.pipelineOn;
-    final igTab = ig && !(deals && desk);
     final me = '${app.me?['user']?['id'] ?? ''}';
-    final myDue = deals
+    final myDue = app.pipelineOn
         ? dueCount(
             dealsOf([for (final d in (app.cached('pipeline_deals')?['leads'] as List? ?? const [])) Map<String, dynamic>.from(d as Map)], 'me', me),
             [for (final t in (app.cached('pipeline_tasks')?['tasks'] as List? ?? const [])) if ('${(t as Map)['assigned_to']}' == me) Map<String, dynamic>.from(t)],
             DateTime.now(),
           )
         : 0;
+    final openTickets = ((app.cached('tickets') ?? const {})['tickets'] as List? ?? const []).where((t) => t['status'] == 'open').length;
+    final ids = homeTabIds(app);
     final pages = [
-      if (desk) ...[FrontDeskScreen(initialTab: widget.deskTab), const BillsScreen()],
-      if (store) const StoreScreen(asTab: true),
-      const ChatsScreen(),
-      if (deals) const PipelineScreen(asTab: true),
-      if (igTab) const InstagramScreen(asTab: true),
-      const MoreScreen(),
-    ];
-    final ids = [
-      if (desk) ...['desk', 'bills'],
-      if (store) 'store',
-      'chats',
-      if (deals) 'deals',
-      if (igTab) 'instagram',
-      'more',
+      for (final id in ids)
+        switch (id) {
+          'desk' => FrontDeskScreen(initialTab: widget.deskTab),
+          'bills' => const BillsScreen(),
+          'store' => const StoreScreen(asTab: true),
+          'chats' => const ChatsScreen(),
+          'deals' => const PipelineScreen(asTab: true),
+          'tickets' => const TicketsScreen(),
+          'instagram' => const InstagramScreen(asTab: true),
+          _ => const MoreScreen(),
+        },
     ];
     _tabId ??= ids[_tab.clamp(0, ids.length - 1)];
     final tab = ids.contains(_tabId) ? ids.indexOf(_tabId!) : _tab.clamp(0, pages.length - 1);
@@ -440,40 +439,44 @@ class _HomeShellState extends State<HomeShell> {
           }),
           labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
           destinations: [
-            if (desk) ...[
-              NavigationDestination(
-                icon: Badge(isLabelVisible: requests > 0, label: Text('$requests'), backgroundColor: Brand.green, child: const FrontDeskIcon(size: 24)),
-                selectedIcon: Badge(isLabelVisible: requests > 0, label: Text('$requests'), backgroundColor: Brand.green, child: const FrontDeskIcon(size: 24, filled: true)),
-                label: 'Front Desk',
-              ),
-              const NavigationDestination(icon: Icon(Icons.receipt_long_outlined), selectedIcon: Icon(Icons.receipt_long), label: 'Bills'),
-            ],
-            if (store) const NavigationDestination(icon: Icon(Icons.storefront_outlined), selectedIcon: Icon(Icons.storefront), label: 'Store'),
-            NavigationDestination(
-              icon: app.whatsappOn
-                  ? Badge(isLabelVisible: unread > 0, label: Text('$unread'), backgroundColor: Brand.green, child: const Icon(Icons.chat_bubble_outline))
-                  : const Badge(label: Icon(Icons.lock, size: 10, color: Colors.white), backgroundColor: Brand.textSoft, child: Icon(Icons.chat_bubble_outline)),
-              selectedIcon: app.whatsappOn
-                  ? Badge(isLabelVisible: unread > 0, label: Text('$unread'), backgroundColor: Brand.green, child: const Icon(Icons.chat_bubble))
-                  : const Badge(label: Icon(Icons.lock, size: 10, color: Colors.white), backgroundColor: Brand.textSoft, child: Icon(Icons.chat_bubble)),
-              label: ig ? 'WhatsApp' : 'Chats',
-            ),
-            if (deals)
-              NavigationDestination(
-                icon: Badge(isLabelVisible: myDue > 0, label: Text('$myDue'), backgroundColor: Brand.red, child: const Icon(Icons.trending_up)),
-                selectedIcon: Badge(isLabelVisible: myDue > 0, label: Text('$myDue'), backgroundColor: Brand.red, child: const Icon(Icons.trending_up, weight: 700)),
-                label: 'Deals',
-              ),
-            if (igTab)
-              NavigationDestination(
-                icon: Badge(isLabelVisible: igUnread > 0, label: Text('$igUnread'), backgroundColor: Brand.green, child: const Icon(Icons.camera_alt_outlined)),
-                selectedIcon: Badge(isLabelVisible: igUnread > 0, label: Text('$igUnread'), backgroundColor: Brand.green, child: const Icon(Icons.camera_alt)),
-                label: 'Instagram',
-              ),
-            NavigationDestination(
-              icon: Badge(isLabelVisible: app.syncWorthShowing, label: Text('${app.waitingCount}'), backgroundColor: app.failedCount > 0 ? Brand.red : Brand.navy, child: const Icon(Icons.more_horiz)),
-              label: 'More',
-            ),
+            for (final id in ids)
+              switch (id) {
+                'desk' => NavigationDestination(
+                  icon: Badge(isLabelVisible: requests > 0, label: Text('$requests'), backgroundColor: Brand.green, child: const FrontDeskIcon(size: 24)),
+                  selectedIcon: Badge(isLabelVisible: requests > 0, label: Text('$requests'), backgroundColor: Brand.green, child: const FrontDeskIcon(size: 24, filled: true)),
+                  label: 'Front Desk',
+                ),
+                'bills' => const NavigationDestination(icon: Icon(Icons.receipt_long_outlined), selectedIcon: Icon(Icons.receipt_long), label: 'Bills'),
+                'store' => const NavigationDestination(icon: Icon(Icons.storefront_outlined), selectedIcon: Icon(Icons.storefront), label: 'Store'),
+                'chats' => NavigationDestination(
+                  icon: app.whatsappOn
+                      ? Badge(isLabelVisible: unread > 0, label: Text('$unread'), backgroundColor: Brand.green, child: const Icon(Icons.chat_bubble_outline))
+                      : const Badge(label: Icon(Icons.lock, size: 10, color: Colors.white), backgroundColor: Brand.textSoft, child: Icon(Icons.chat_bubble_outline)),
+                  selectedIcon: app.whatsappOn
+                      ? Badge(isLabelVisible: unread > 0, label: Text('$unread'), backgroundColor: Brand.green, child: const Icon(Icons.chat_bubble))
+                      : const Badge(label: Icon(Icons.lock, size: 10, color: Colors.white), backgroundColor: Brand.textSoft, child: Icon(Icons.chat_bubble)),
+                  label: ig ? 'WhatsApp' : 'Chats',
+                ),
+                'deals' => NavigationDestination(
+                  icon: Badge(isLabelVisible: myDue > 0, label: Text('$myDue'), backgroundColor: Brand.red, child: const Icon(Icons.trending_up)),
+                  selectedIcon: Badge(isLabelVisible: myDue > 0, label: Text('$myDue'), backgroundColor: Brand.red, child: const Icon(Icons.trending_up, weight: 700)),
+                  label: 'Deals',
+                ),
+                'tickets' => NavigationDestination(
+                  icon: Badge(isLabelVisible: openTickets > 0, label: Text('$openTickets'), backgroundColor: Brand.red, child: const Icon(Icons.confirmation_number_outlined)),
+                  selectedIcon: Badge(isLabelVisible: openTickets > 0, label: Text('$openTickets'), backgroundColor: Brand.red, child: const Icon(Icons.confirmation_number)),
+                  label: 'Tickets',
+                ),
+                'instagram' => NavigationDestination(
+                  icon: Badge(isLabelVisible: igUnread > 0, label: Text('$igUnread'), backgroundColor: Brand.green, child: const Icon(Icons.camera_alt_outlined)),
+                  selectedIcon: Badge(isLabelVisible: igUnread > 0, label: Text('$igUnread'), backgroundColor: Brand.green, child: const Icon(Icons.camera_alt)),
+                  label: 'Instagram',
+                ),
+                _ => NavigationDestination(
+                  icon: Badge(isLabelVisible: app.syncWorthShowing, label: Text('${app.waitingCount}'), backgroundColor: app.failedCount > 0 ? Brand.red : Brand.navy, child: const Icon(Icons.more_horiz)),
+                  label: 'More',
+                ),
+              },
           ],
         ),
           ),

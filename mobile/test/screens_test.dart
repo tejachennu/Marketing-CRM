@@ -97,7 +97,7 @@ void main() {
       ('setup_catalog', ['Tick all shown']),
       ('setup_history', ['Services']),
       ('tickets', ['Bill not received']),
-      ('tickets', ['Solved 2']),
+      ('tickets', ['Solved']),
       ('tickets', ['Need a reply']),
       ('tickets', ['Bill not received', 'Make a deal']),
       ('tickets', ['Bill not received', 'Mark solved']),

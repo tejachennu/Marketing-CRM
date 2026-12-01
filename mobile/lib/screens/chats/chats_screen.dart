@@ -6,6 +6,7 @@ import '../../data/app_state.dart';
 import '../../data/backend.dart';
 import '../../data/format.dart';
 import '../../ui/skeleton.dart';
+import '../../ui/home_tabs.dart';
 import '../../ui/theme.dart';
 import '../../ui/whatsapp_lock.dart';
 import '../../ui/widgets.dart';
@@ -31,6 +32,8 @@ class ChatsScreen extends StatelessWidget {
         // Tickets always in sight at the top (owner, 1 Dec 2026: "show the tickets also"; it was the last chip,
         // off the screen on phones)
         actions: [
+          // Shown here only when Tickets has no tab of its own in the bottom bar
+          if (!ticketsTabOn(app))
           Padding(
             padding: const EdgeInsets.only(right: 8),
             child: TextButton.icon(

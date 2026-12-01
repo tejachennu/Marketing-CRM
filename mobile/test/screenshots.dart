@@ -14,6 +14,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:wama_mobile/data/app_state.dart';
 import 'package:wama_mobile/data/demo_backend.dart';
 import 'package:wama_mobile/data/local_store.dart';
+import 'package:wama_mobile/screens/chats/tickets_screen.dart';
 import 'package:wama_mobile/screens/auth/login_screen.dart';
 import 'package:wama_mobile/screens/auth/signup_screen.dart';
 import 'package:wama_mobile/screens/more/delete_account_screen.dart';
@@ -142,7 +143,10 @@ void main() {
     'team_add': (() => const TeamMembersScreen(), const ['Add person']),
     'team_share': (() => const TeamMembersScreen(), const ['New WhatsApp chats']),
     'deal_new': (() => const NewDealScreen(), const []),
-    'deals_tab': (() => const HomeShell(tab: 3), const []),
+    'deals_tab': (() => const HomeShell(start: 'deals'), const []),
+    'tickets': (() => const TicketsScreen(), const []),
+    'tickets_solved': (() => const TicketsScreen(), const ['Solved']),
+    'chats_tab': (() => const HomeShell(start: 'chats'), const []),
     'store': (() => const StoreScreen(), const []),
     'store_products': (() => const StoreScreen(initialTab: 1), const []),
     'store_flow': (() => const StoreScreen(initialTab: 2), const []),
