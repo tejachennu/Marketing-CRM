@@ -3,8 +3,9 @@
 /**
  * One ticket (owner, 30 Nov 2026: "improve the tickets flow", then "inka improve chyiu manchi design tho"). Everything
  * needed to finish it without leaving the page: what the customer needs, the chat's latest messages, a reply box
- * (inside WhatsApp's 24-hour window) with reply ideas from the AI, who has it, urgent, make a deal, and "Mark solved"
- * with a note of what was done. After solving, "Next ticket" opens the one below.
+ * (inside WhatsApp's 24-hour window) with reply ideas from the AI, who has it, urgent, make a deal, the customer from
+ * the business app in use (booking and bill, order, deal: ticket-customer.tsx), and "Mark solved" with a note of what
+ * was done. After solving, "Next ticket" opens the one below.
  *
  * `inline`: wide screens show it beside the list (like WhatsApp Web); else it slides over the page (full screen on phones).
  */
@@ -15,6 +16,7 @@ import { getMessagePreview, getServiceWindow, type ChatMessageLike } from '@/lib
 import { canTake, NOTE_MAX, readTicketStatus, ticketChannel, ticketCustomer, ticketTiming } from '@/lib/tickets/rules'
 import { api, Avatar, primaryButton, secondaryButton } from '../salon/ui'
 import { MakeDeal } from './make-deal'
+import { TicketCustomerSection } from './ticket-customer'
 import { ChannelBadge, chatLink, greenChip, greyChip, personName, redChip, TicketChips, type TicketItem, type TicketStage, type TicketTeamMember } from './shared'
 
 // Instagram: 24 hours, 7 days once Meta approves Human Agent (same setting as lib/instagram/rules.ts)
@@ -257,6 +259,9 @@ export function TicketPanel({ orgId, ticket, team, stages, me, can, pipeline = f
             )}
           </div>
         </section>
+
+        {/* The customer from the business app in use: booking and bill, order, deal */}
+        <TicketCustomerSection orgId={orgId} ticketId={ticket.id} firstName={firstName} labelClass={sectionLabel} />
 
         {/* The chat */}
         <section className="px-4 pt-4 pb-4">

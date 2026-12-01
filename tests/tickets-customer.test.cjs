@@ -103,3 +103,42 @@ test('Helpers', () => {
   assert.equal(C.nextBooking([{ id: 'x', starts_at: hours(-3), status: 'booked' }], NOW), null)
   assert.equal(C.nextBooking([{ id: 'y', starts_at: hours(-1), status: 'in_service' }], NOW).id, 'y')
 })
+
+const F = require('../lib/tickets/customer-facts.ts')
+
+test('The ticket panel\'s words for the customer (India time, the business currency)', () => {
+  // 06:00 UTC = 11:30 am India time
+  const now = Date.parse('2026-11-30T06:00:00Z')
+  assert.equal(F.istWhen('2026-11-30T11:00:00Z', now), 'Today 4:30 pm')
+  assert.equal(F.istWhen('2026-12-01T05:00:00Z', now), 'Tomorrow 10:30 am')
+  assert.equal(F.istWhen('2026-11-29T03:30:00Z', now), 'Yesterday 9:00 am')
+  assert.equal(F.istWhen('2026-12-04T06:30:00Z', now), 'Fri, 4 Dec 12:00 pm')
+  // Just after midnight in India is already the next day
+  assert.equal(F.istWhen('2026-11-30T18:45:00Z', now), 'Tomorrow 12:15 am')
+  assert.equal(F.istWhen(null, now), '')
+  const facts = F.customerFacts({
+    connectors: ['salon', 'pipeline'],
+    booking: { id: 'b1', startsAt: '2026-12-01T11:00:00Z', status: 'request', services: ['Facial', 'Threading'] },
+    bill: { id: 'i1', number: 'GS-0007', total: 1180, status: 'unpaid', createdAt: '2026-11-28T06:00:00Z', token: 'tok7' },
+    order: null,
+    deal: { id: 'd1', title: 'Bridal package', value: 150000, stage: 'Quote sent', followUpAt: '2026-11-29T05:00:00Z' },
+  }, now, 'INR')
+  assert.deepEqual(facts.map((f) => f.kind), ['booking', 'bill', 'deal'])
+  assert.equal(facts[0].title, 'Tomorrow 4:30 pm')
+  assert.equal(facts[0].line, 'Facial, Threading · Waiting for your OK')
+  assert.equal(facts[1].title, '₹1,180 · Not paid')
+  assert.equal(facts[1].line, 'GS-0007 · 28 Nov')
+  assert.equal(facts[1].alert, true)
+  assert.equal(facts[1].href, '/i/tok7')
+  assert.equal(facts[2].title, 'Bridal package · ₹1,50,000')
+  assert.equal(facts[2].line, 'Quote sent · Follow-up yesterday 10:30 am')
+  assert.equal(facts[2].alert, true)
+  assert.equal(facts[2].href, '/dashboard/leads?deal=d1')
+  const shop = F.customerFacts({ connectors: ['ecommerce'], booking: null, bill: null, deal: null,
+    order: { id: 'o1', number: 'ORD-1', status: 'payment_pending', paymentStatus: 'pending', total: 99.5, createdAt: '2026-11-29T06:00:00Z' } }, now, 'AED')
+  assert.equal(shop[0].title, 'AED 99.50 · Waiting for payment')
+  assert.equal(shop[0].alert, true)
+  assert.equal(F.nothingYet(['salon', 'ecommerce']), 'No bookings or bills or orders for this customer yet.')
+  assert.equal(F.nothingYet([]), 'Nothing saved about this customer yet.')
+  assert.deepEqual(F.customerFacts(null), [])
+})

@@ -10,15 +10,10 @@ import { CONNECTORS, isConnectorOn, type ConnectorKey } from '../connectors'
 import { activeConnectors } from '../plans'
 import { canSeeAllLeads, type RoleSubject } from '../rbac'
 import { isConsularHelpdesk } from '../workspace-modules'
+import type { TicketCustomer } from './customer-facts'
 
-export interface TicketCustomer {
-  /** The business apps in use: what the screen can show */
-  connectors: ConnectorKey[]
-  booking: { id: string; startsAt: string; status: string; services: string[] } | null
-  bill: { id: string; number: string; total: number; status: string; createdAt: string; token: string | null } | null
-  order: { id: string; number: string; status: string; paymentStatus: string | null; total: number; createdAt: string } | null
-  deal: { id: string; title: string; value: number | null; stage: string | null; followUpAt: string | null } | null
-}
+// The shape the screens read (browser-safe, shared with the ticket panel)
+export type { TicketCustomer }
 
 /** Bookings that still matter: not cancelled, no-show or finished. */
 const DONE_BOOKING = new Set(['cancelled', 'canceled', 'no_show', 'completed', 'billed', 'expired', 'awaiting_payment'])
