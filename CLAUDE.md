@@ -21,7 +21,7 @@ team roles, a Super Admin console, and a public REST API for integrators (`/api/
 ## How the owner likes to work (important)
 
 - The owner (Teja) writes in **Telugu-English mix** ("Tenglish"). Reply in plain, simple English.
-- **Branch: `v4`.** Develop, commit and push there only. No pull requests unless asked.
+- **Branch: `v4`.** Develop, commit and push there (and keep `main`, GitHub's default branch, the same as `v4`: owner's "full push", 2 Dec 2026). No pull requests unless asked.
 - **Never deploy to production unless the owner says so** (e.g. "Deploy it"). "Push it" means git push only.
 - **Design: simple colours.** Navy `#0E1B3D` for text, **one green `#008069`** (hover `#006d5b`, soft background
   `#e7f5f0`, light border `#8fcfbf`, dark-mode green `#00a884` / Tailwind `emerald-*` in `dark:`), the same WhatsApp
@@ -1883,6 +1883,16 @@ Email: `HOSTINGER_SMTP_*`, `SENDGRID_*`. Other: `NEXT_PUBLIC_APP_URL`, `CRON_SEC
 - Before that: billing (₹3,000 plan, Razorpay, trial), AI wallet, team roles, admin console, login
   redesign, WhatsApp commerce (catalog sync, cart, payments, AI shopping assistant), templates manager,
   flow builder, campaigns, landing page.
+
+**Live and on `main`, 2 Dec 2026**: Production was updated to `f1a48f0` (Vercel deployment at 06:55 UTC, promoted in
+Vercel): the live site now answers `/api/mobile/errors`, `/api/onboarding`, `/api/pipeline/team`, `/api/team/auto-assign`.
+The owner then asked for a "full push": **GitHub's default branch is `main`** (it had stopped at 20 Aug: an initial
+commit + contact tags / template approval / campaign column mapping, all already in `v4` in newer form). `main` was
+brought up to `v4` with an "ours" merge (`22020eb`: `v4`'s code exactly, `main`'s old history kept underneath, no force
+push), so **`main`, `v4` and `ccr-8752e0b7-joj9gm` are identical**. Old branches `v1`, `v2`, `v3`, `LASTESTV4`, `BOTV2`
+were left as history. Keep `main` in step with `v4` when pushing (the owner asked for it). Still for the owner after
+going live: Super Admin → Setup → Database security once, `FIREBASE_SERVICE_ACCOUNT` in Vercel, the release signing
+secrets in GitHub.
 
 **APK release of 1 Dec 2026** (owner: "Release apk"): the other session's branch `ccr-7a545d5a-4kbhlw` had one more app
 commit (`2f99fb7`: Tickets as its own bottom tab when there is room, `mobile/lib/ui/home_tabs.dart` `homeTabIds` /
