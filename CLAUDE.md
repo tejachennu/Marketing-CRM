@@ -127,6 +127,20 @@ Email: `HOSTINGER_SMTP_*`, `SENDGRID_*`. Other: `NEXT_PUBLIC_APP_URL`, `CRON_SEC
 
 ## What has been built (recent history, newest first)
 
+- **App: a deal looks like a WhatsApp chat** (owner, 3 Dec 2026, screenshots of the deal page: "WhatsApp chatting laga
+  vundali simple ga motham user info ani details okkade vundali flow of events"). `mobile/lib/screens/pipeline/deal_screen.dart`:
+  top bar = the customer's picture, name and "deal · value · stage" (tap → **Deal info**, like a WhatsApp contact page:
+  big picture, name, phone, deal, value, came in on, Chat / Call / Give, Who has it + the chat's owner, stage steps with
+  Won / Lost / On hold or Reopen, next follow-up, tasks, products and quotes: `_details`, redrawn through `_changes`);
+  Chat and Call icons and a ⋮ menu (Deal info, Give to, Next follow-up, Add a task, Won, Lost, On hold / Reopen); a
+  pinned white line with the stage ("Quote sent · step 3 of 4") and the follow-up, with **Details**; the history as a
+  chat on the WhatsApp wallpaper, oldest at the top: day chips, notes / calls / WhatsApp / meetings as green bubbles on the
+  right with kind, first name and time (`_EventBubble`), what the app did (created, moved, given, follow-up, task,
+  quote) as small yellow lines in the middle (`_EventLine`), then the open tasks under "To do" with a tick
+  (`_TaskCard`); at the bottom a WhatsApp typing bar (kind picker Note / Call / WhatsApp / Meeting, the words, a round
+  send button). Same server calls as before. Checks `deal → Details`, `Details → Give to (Anitha)`; screenshots
+  `deal`, `deal_info`, `deal_give`.
+
 - **The release check's open problems fixed, crash reporting of our own, three simpler screens** (owner, 1 Dec 2026:
   "fix all issues").
   - **Customer files from WhatsApp are real files now**: the webhook saves the downloaded photo / voice note / PDF in

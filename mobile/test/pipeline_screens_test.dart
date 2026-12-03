@@ -8,8 +8,9 @@ void main() {
   screenChecks(
     screens: ['pipeline', 'pipeline_list', 'pipeline_follow', 'pipeline_team', 'deal', 'deal_closed', 'new_deal', 'deals_tab', 'team_members'],
     flows: [
-      ('deal', ['Give to']),
-      ('deal', ['Give to Anitha']),
+      ('deal', ['Details']),
+      ('deal', ['Details', 'Give to']),
+      ('deal', ['Details', 'Give to Anitha']),
       ('pipeline_team', ['Share']),
       ('pipeline_team', ['Teja (you)']),
       ('pipeline', ['Me']),
