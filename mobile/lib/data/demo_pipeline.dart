@@ -80,6 +80,7 @@ class DemoPipeline {
 
   final List<Map<String, dynamic>> _deals = [];
   final List<Map<String, dynamic>> _tasks = [];
+  final Map<String, Map<String, dynamic>> _aiSummaries = {};
   final Map<String, List<Map<String, dynamic>>> _history = {};
   // customer → their chat, chat → who has it
   final Map<String, String> _chatOf = {};
@@ -126,7 +127,7 @@ class DemoPipeline {
   }
 
   Map<String, dynamic>? get(String path, Map<String, String>? query) {
-    if (!path.startsWith('/api/pipeline')) return null;
+    if (!path.startsWith('/api/pipeline') && path != '/api/ai/summarize') return null;
     final q = query ?? const {};
     if (path == '/api/pipeline') {
       return {
@@ -168,6 +169,11 @@ class DemoPipeline {
       final people = [for (final t in team) row('${t['id']}', '${t['full_name']}', '${t['role']}')];
       return {'success': true, 'people': _seeAll ? people : people.where((p) => p['id'] == _me).toList(), 'none': _seeAll ? row(null, 'No owner', null) : null, 'me': _me, 'canAssign': _seeAll};
     }
+    // The deal's AI summary (as /api/ai/summarize: the last ones written)
+    if (path == '/api/ai/summarize') {
+      final saved = _aiSummaries[q['leadId']];
+      return {'analyses': [?saved]};
+    }
     if (path == '/api/pipeline/tasks') {
       final leadId = q['leadId'];
       if (leadId != null) return {'success': true, 'tasks': _tasks.where((t) => t['lead_id'] == leadId).map(_withDeal).toList()};
@@ -208,7 +214,7 @@ class DemoPipeline {
   }
 
   Map<String, dynamic>? send(String method, String path, Map<String, dynamic> body) {
-    if (!path.startsWith('/api/pipeline')) return null;
+    if (!path.startsWith('/api/pipeline') && path != '/api/ai/summarize') return null;
     if (path == '/api/pipeline/leads' && method == 'POST') {
       final id = 'd${_seq++}';
       final contact = body['contact_id'] != null
@@ -280,6 +286,18 @@ class DemoPipeline {
         _log('${deal['id']}', 'status_change', status == 'won' ? 'Won' : status == 'lost' ? 'Lost: ${body['reason']}' : status == 'on_hold' ? 'Put on hold' : 'Reopened');
       }
       return {'success': true, 'lead': deal, 'chatsMoved': chatsMoved};
+    }
+    if (path == '/api/ai/summarize' && method == 'POST') {
+      final deal = _deals.firstWhere((d) => d['id'] == body['leadId'], orElse: () => throw ApiException(404, 'Lead not found'));
+      final analysis = {
+        'summary': '${deal['title']}: the customer is keen and asked about dates. Price was shared; they have not said yes yet.',
+        'lead_rating': 'Warm',
+        'closure_probability': '60%',
+        'suggestions': '1. Call today and confirm the dates.\n2. Send the quote again on WhatsApp.\n3. Offer a small advance to hold the slot.',
+        'created_at': DateTime.now().toUtc().toIso8601String(),
+      };
+      _aiSummaries['${deal['id']}'] = analysis;
+      return {'success': true, 'analysis': analysis};
     }
     if (path == '/api/pipeline/tasks' && method == 'POST') {
       final task = {

@@ -11,6 +11,7 @@ void main() {
       ('deal', ['Details']),
       ('deal', ['Details', 'Change']),
       ('deal', ['Details', 'Move']),
+      ('deal', ['Details', 'Summarize']),
       ('deal', ['Details', 'Give to Anitha']),
       ('pipeline_team', ['Share']),
       ('pipeline_team', ['Teja (you)']),

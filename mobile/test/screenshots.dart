@@ -147,6 +147,7 @@ void main() {
     'deal': (() => const DealScreen(dealId: 'd1'), const []),
     'deal_give': (() => const DealScreen(dealId: 'd1'), const ['Details', 'Move']),
     'deal_info': (() => const DealScreen(dealId: 'd1'), const ['Details']),
+    'deal_ai': (() => const DealScreen(dealId: 'd1'), const ['Details', 'Summarize']),
     'team_members': (() => const TeamMembersScreen(), const []),
     'team_person': (() => const TeamMembersScreen(), const ['Ravi']),
     'team_add': (() => const TeamMembersScreen(), const ['Add person']),

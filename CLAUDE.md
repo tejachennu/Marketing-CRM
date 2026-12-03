@@ -132,7 +132,9 @@ Email: `HOSTINGER_SMTP_*`, `SENDGRID_*`. Other: `NEXT_PUBLIC_APP_URL`, `CRON_SEC
   top bar = the customer's picture, name and "deal · value · stage" (tap → **Deal details**; owner the same day: "details screen design
   asalu baledu clear ga understand avali": a grey page of white cards, each row an icon + a small grey label saying what
   it is + the value + one action (`_InfoCard`, `_InfoRow`): the customer (big picture, name, phone, round Chat / Call /
-  Give), **About the deal** (Deal, Value, Stage with a thin bar and **Move** → a numbered stage list `_pickStage`, or
+  Give), **AI summary** (owner: "Ai summery kuda evu web lo vunatu": the website's `/api/ai/summarize`, GET the last one
+  with the page, Summarize / Refresh POSTs `leadId` + `conversationId`; summary, rating and chance-to-close pills, Next
+  steps, "Written …"; ⋮ menu → AI summary opens Details; demo answers it), **About the deal** (Deal, Value, Stage with a thin bar and **Move** → a numbered stage list `_pickStage`, or
   Result when closed, Came in on, Hot), **Who has it** (Deal is with · Change; WhatsApp chat is with · Give to …),
   **What to do next** (Next follow-up · Change, tasks with ticks, Add task), Products and quotes, then Mark as won / Mark
   as lost / Put on hold or Reopen as coloured rows (`_ActionRow`); `_details`, redrawn through `_changes`);

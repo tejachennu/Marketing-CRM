@@ -28,6 +28,8 @@ class _DealScreenState extends State<DealScreen> {
   List<Map<String, dynamic>> _history = const [];
   List<Map<String, dynamic>> _tasks = const [];
   Map<String, dynamic>? _products;
+  // The AI's last summary of this deal (as the website: /api/ai/summarize)
+  Map<String, dynamic>? _ai;
   String? _conversationId;
   String? _chatOwner;
   bool _hasChatOwner = false;
@@ -58,6 +60,7 @@ class _DealScreenState extends State<DealScreen> {
         app.backend.get('/api/pipeline/leads/${widget.dealId}', q),
         app.backend.get('/api/pipeline/tasks', {...q, 'leadId': widget.dealId}).catchError((_) => <String, dynamic>{}),
         app.backend.get('/api/pipeline/leads/${widget.dealId}/products', q).catchError((_) => <String, dynamic>{}),
+        app.backend.get('/api/ai/summarize', {'leadId': widget.dealId}).catchError((_) => <String, dynamic>{}),
       ]);
       if (!mounted) return;
       final data = results[0];
@@ -69,6 +72,8 @@ class _DealScreenState extends State<DealScreen> {
         _chatOwner = data['chatOwner'] as String?;
         _tasks = [for (final t in (results[1]['tasks'] as List? ?? const [])) Map<String, dynamic>.from(t as Map)];
         _products = results[2].isEmpty ? null : results[2];
+        final analyses = results[3]['analyses'] as List? ?? const [];
+        if (analyses.isNotEmpty && analyses.first is Map) _ai = Map<String, dynamic>.from(analyses.first as Map);
         _loaded = true;
         _error = '';
       });
@@ -178,6 +183,22 @@ class _DealScreenState extends State<DealScreen> {
       'reason': full,
       if (day != null) 'closed_on': '${day!.year}-${two(day!.month)}-${two(day!.day)}',
     }, how == 'won' ? 'Marked as won. Well done!' : 'Marked as lost.', key: 'status');
+  }
+
+  /// Ask the AI to read the chat and the notes and say where the deal stands and what to do next.
+  Future<void> _summarize() async {
+    final app = AppScope.read(context);
+    setState(() => _busy = 'ai');
+    try {
+      final data = await app.ask('/api/ai/summarize', {'leadId': widget.dealId, 'conversationId': ?_conversationId}, timeout: const Duration(seconds: 90));
+      if (!mounted) return;
+      final analysis = data['analysis'];
+      setState(() => _ai = analysis is Map ? Map<String, dynamic>.from(analysis) : _ai);
+    } catch (e) {
+      if (mounted) toast(context, '$e');
+    } finally {
+      if (mounted) setState(() => _busy = '');
+    }
   }
 
   Future<void> _pickFollowUp() async {
@@ -448,7 +469,7 @@ class _DealScreenState extends State<DealScreen> {
             tooltip: 'More',
             enabled: !busy,
             onSelected: (v) => switch (v) {
-              'info' => _openInfo(),
+              'info' || 'ai' => _openInfo(),
               'give' => _give(boot),
               'won' => _close('won'),
               'lost' => _close('lost'),
@@ -460,6 +481,7 @@ class _DealScreenState extends State<DealScreen> {
             },
             itemBuilder: (_) => [
               const PopupMenuItem(value: 'info', child: Text('Deal details')),
+              const PopupMenuItem(value: 'ai', child: Text('AI summary')),
               if (boot.canAssign) const PopupMenuItem(value: 'give', child: Text('Give to…')),
               if (boot.canWrite && open) ...[
                 const PopupMenuItem(value: 'follow', child: Text('Next follow-up')),
@@ -718,6 +740,50 @@ class _DealScreenState extends State<DealScreen> {
                 ),
               ],
             ),
+          ),
+        ],
+      ),
+
+      // What the AI makes of the deal (it reads the WhatsApp chat and the notes)
+      _InfoCard(
+        title: 'AI summary',
+        trailing: TextButton.icon(
+          onPressed: busy ? null : _summarize,
+          icon: _busy == 'ai' ? const SizedBox(width: 16, height: 16, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.auto_awesome, size: 18),
+          label: Text(_busy == 'ai' ? 'Reading…' : (_ai == null ? 'Summarize' : 'Refresh')),
+        ),
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 14),
+            child: _ai == null
+                ? const Text('Reads the WhatsApp chat and the notes, then says where the deal stands and what to do next.', style: TextStyle(color: Brand.muted, height: 1.35))
+                : Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      if ('${_ai!['summary'] ?? ''}'.trim().isNotEmpty) Text('${_ai!['summary']}', style: const TextStyle(fontSize: 15, height: 1.4)),
+                      if ('${_ai!['lead_rating'] ?? ''}'.trim().isNotEmpty || '${_ai!['closure_probability'] ?? ''}'.trim().isNotEmpty) ...[
+                        const SizedBox(height: 10),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 6,
+                          children: [
+                            if ('${_ai!['lead_rating'] ?? ''}'.trim().isNotEmpty) Pill('${_ai!['lead_rating']}', icon: Icons.local_fire_department_outlined),
+                            if ('${_ai!['closure_probability'] ?? ''}'.trim().isNotEmpty) Pill('Chance to close: ${_ai!['closure_probability']}', tone: PillTone.blue),
+                          ],
+                        ),
+                      ],
+                      if ('${_ai!['suggestions'] ?? ''}'.trim().isNotEmpty) ...[
+                        const SizedBox(height: 12),
+                        const Text('Next steps', style: TextStyle(fontSize: 12.5, color: Brand.muted, fontWeight: FontWeight.w600)),
+                        const SizedBox(height: 4),
+                        Text('${_ai!['suggestions']}', style: const TextStyle(fontSize: 15, height: 1.4)),
+                      ],
+                      if (_ai!['created_at'] != null) ...[
+                        const SizedBox(height: 8),
+                        Text('Written ${formatWhen('${_ai!['created_at']}')}', style: const TextStyle(fontSize: 12, color: Brand.faint)),
+                      ],
+                    ],
+                  ),
           ),
         ],
       ),
