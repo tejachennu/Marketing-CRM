@@ -128,6 +128,11 @@ Future<void> main() async {
     if (preview['offline'] == '1') await _demoOffline(app, backend as DemoBackend);
   }
   await app.start();
+  // Signed in: wait a moment for fresh settings, so the app opens on the right tabs (a connector switched on the
+  // website) instead of the saved copy's, then jumping. Never longer than 2.5 s: offline it opens from the saved copy.
+  if (!AppConfig.demo && app.signedIn) {
+    await Future.any([app.load('me', '/api/mobile/me', force: true).then((_) {}, onError: (_) {}), Future<void>.delayed(const Duration(milliseconds: 2500))]);
+  }
   await shown;
   runApp(WamaApp(app: app, screen: preview['screen']));
   // Demo: a customer writes and a booking request comes in (notification screenshots)
@@ -203,6 +208,25 @@ Future<void> _demoOffline(AppState app, DemoBackend backend) async {
   );
 }
 
+/// A tap on an empty part of any screen closes the keyboard. Number pads have no Done key, so without this the
+/// button under a form (Book, Save) stayed hidden behind the keyboard. Buttons, chips and text fields still get
+/// their own taps first (the innermost tap wins), so this only acts on taps nothing else wanted.
+class _TapOutsideClosesKeyboard extends StatelessWidget {
+  const _TapOutsideClosesKeyboard({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => GestureDetector(
+    behavior: HitTestBehavior.translucent,
+    onTap: () {
+      final focus = FocusManager.instance.primaryFocus;
+      // Only a text field's focus: other focus (a picked button, keyboard navigation) stays where it is
+      if (focus?.context?.findAncestorWidgetOfExactType<EditableText>() != null) focus!.unfocus();
+    },
+    child: child,
+  );
+}
+
 class WamaApp extends StatelessWidget {
   const WamaApp({super.key, required this.app, this.screen});
   final AppState app;
@@ -220,7 +244,7 @@ class WamaApp extends StatelessWidget {
         theme: buildTheme(),
         navigatorKey: navigatorKey,
         routes: {'/sync': (_) => const SyncScreen(), '/templates': (_) => const TemplatesScreen()},
-        builder: (context, child) => NoticeHost(app: app, child: child ?? const SizedBox.shrink()),
+        builder: (context, child) => NoticeHost(app: app, child: _TapOutsideClosesKeyboard(child: child ?? const SizedBox.shrink())),
         home: screen != null ? _preview(screen!) : const _Root(),
       ),
     );
@@ -442,6 +466,11 @@ class _HomeShellState extends State<HomeShell> {
         },
     ];
     _tabId ??= ids[_tab.clamp(0, ids.length - 1)];
+    // The connector changed (Front Desk ↔ E-commerce): stay on the same kind of tab
+    if (!ids.contains(_tabId)) {
+      final same = {'desk': 'store', 'bills': 'store', 'store': 'desk'}[_tabId];
+      if (same != null && ids.contains(same)) _tabId = same;
+    }
     final tab = ids.contains(_tabId) ? ids.indexOf(_tabId!) : _tab.clamp(0, pages.length - 1);
     // Android back on another tab goes to the first tab first (as WhatsApp), then leaves the app
     return PopScope(

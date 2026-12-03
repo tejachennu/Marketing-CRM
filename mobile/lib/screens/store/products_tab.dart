@@ -4,7 +4,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 
 import '../../data/app_state.dart';
-import '../../data/format.dart' show appCurrency, showPhone;
+import '../../data/format.dart' show appCurrency, numOrNull, showPhone;
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../campaigns/audience.dart' show phoneDigits;
@@ -80,8 +80,8 @@ class _ProductsTabState extends State<ProductsTab> with AutomaticKeepAliveClient
       setState(() {
         _products = [for (final p in (data['products'] as List? ?? const [])) Map<String, dynamic>.from(p as Map)];
         _page = page;
-        _pages = (pagination['pages'] as num?)?.toInt() ?? 1;
-        _total = (pagination['total'] as num?)?.toInt() ?? 0;
+        _pages = numOrNull(pagination['pages'])?.toInt() ?? 1;
+        _total = numOrNull(pagination['total'])?.toInt() ?? 0;
         if (data['catalog'] is Map) _counts = Map<String, dynamic>.from(data['catalog'] as Map);
         _error = '';
       });
@@ -114,8 +114,8 @@ class _ProductsTabState extends State<ProductsTab> with AutomaticKeepAliveClient
       _settleTries = 0;
       await _load(1, silent: true);
       if (quiet || !mounted) return;
-      final removed = (data['removed'] as num? ?? 0) > 0 ? ' ${data['removed']} no longer in the catalog removed.' : '';
-      final skipped = (data['skipped'] as num? ?? 0) > 0 ? ' ${data['skipped']} with your own changes left as they are.' : '';
+      final removed = (numOrNull(data['removed']) ?? 0) > 0 ? ' ${data['removed']} no longer in the catalog removed.' : '';
+      final skipped = (numOrNull(data['skipped']) ?? 0) > 0 ? ' ${data['skipped']} with your own changes left as they are.' : '';
       if (data['error'] != null) {
         toast(context, 'Synced ${data['synced'] ?? 0} of ${data['total'] ?? 0} products. Some could not be saved: ${data['error']}');
       } else {
@@ -135,15 +135,16 @@ class _ProductsTabState extends State<ProductsTab> with AutomaticKeepAliveClient
       _settleTries = 0;
       await _load(_page, silent: true);
       if (!mounted) return;
-      if (data['requestError'] != null && (data['sent'] ?? 0) == 0) {
+      final sent = numOrNull(data['sent']) ?? 0, rejected = numOrNull(data['rejected']) ?? 0;
+      if (data['requestError'] != null && sent == 0) {
         await showMessage(context, 'Nothing was added to your catalog', '${data['requestError']}');
         return;
       }
-      if ((data['sent'] ?? 0) > 0) toast(context, '${data['sent']} product${data['sent'] == 1 ? '' : 's'} sent to your WhatsApp catalog. They usually appear within a few minutes.');
-      if ((data['rejected'] ?? 0) > 0) {
-        final examples = (data['problems'] as List? ?? const []).map((p) => '• ${p['title']}: ${(p['errors'] as List).first}').join('\n');
-        await showMessage(context, '${data['rejected']} product${data['rejected'] == 1 ? ' was' : 's were'} not added', '$examples\n\nChoose “Needs attention” to see and fix them.');
-      } else if ((data['sent'] ?? 0) == 0) {
+      if (sent > 0) toast(context, '${data['sent']} product${sent == 1 ? '' : 's'} sent to your WhatsApp catalog. They usually appear within a few minutes.');
+      if (rejected > 0) {
+        final examples = (data['problems'] as List? ?? const []).whereType<Map>().map((p) => '• ${p['title']}: ${(p['errors'] as List? ?? const []).firstOrNull ?? 'refused'}').join('\n');
+        await showMessage(context, '${data['rejected']} product${rejected == 1 ? ' was' : 's were'} not added', '$examples\n\nChoose “Needs attention” to see and fix them.');
+      } else if (sent == 0) {
         toast(context, 'Every product is already in your WhatsApp catalog.');
       }
     } catch (e) {
@@ -309,7 +310,7 @@ class _ProductsTabState extends State<ProductsTab> with AutomaticKeepAliveClient
     final manage = app.allowed('shop_products');
     final canEdit = app.can('write');
     final products = _products;
-    final notSent = (_counts['notSent'] as num?)?.toInt() ?? 0;
+    final notSent = numOrNull(_counts['notSent'])?.toInt() ?? 0;
     final filtered = _search.isNotEmpty || _availability != 'all' || _catalog != 'all';
     return Scaffold(
       backgroundColor: Brand.page,
@@ -366,7 +367,7 @@ class _ProductsTabState extends State<ProductsTab> with AutomaticKeepAliveClient
                   ),
                 if (_catalogLinked) ...[
                   ChoiceChip(
-                    label: Text('Needs attention${(_counts['attention'] ?? 0) > 0 ? ' ${_counts['attention']}' : ''}'),
+                    label: Text('Needs attention${(numOrNull(_counts['attention']) ?? 0) > 0 ? ' ${_counts['attention']}' : ''}'),
                     selected: _catalog == 'attention',
                     onSelected: (on) {
                       setState(() => _catalog = on ? 'attention' : 'all');
@@ -430,7 +431,7 @@ class _ProductsTabState extends State<ProductsTab> with AutomaticKeepAliveClient
                 text: filtered
                     ? 'Try a different name, SKU or filter.'
                     : _catalogLinked
-                    ? 'Add a product here, or tap “Sync catalog” to list what is already in your WhatsApp catalog.'
+                    ? 'Add a product here, or tap More → “Sync from WhatsApp catalog” to list what is already in it.'
                     : 'Link your Meta catalog in the Store tab to sell in WhatsApp, or add a product to share as a website link.',
               )
             else
@@ -603,6 +604,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
         'category': _category.text.trim(),
         'language': _writeLanguage,
       });
+      if (!mounted) return;
       setState(() {
         _description.text = '${data['description'] ?? ''}';
         if (_title.text.trim().isEmpty) _title.text = '${data['title'] ?? ''}';

@@ -129,9 +129,13 @@ Email: `HOSTINGER_SMTP_*`, `SENDGRID_*`. Other: `NEXT_PUBLIC_APP_URL`, `CRON_SEC
 
 - **App: a deal looks like a WhatsApp chat** (owner, 3 Dec 2026, screenshots of the deal page: "WhatsApp chatting laga
   vundali simple ga motham user info ani details okkade vundali flow of events"). `mobile/lib/screens/pipeline/deal_screen.dart`:
-  top bar = the customer's picture, name and "deal · value · stage" (tap → **Deal info**, like a WhatsApp contact page:
-  big picture, name, phone, deal, value, came in on, Chat / Call / Give, Who has it + the chat's owner, stage steps with
-  Won / Lost / On hold or Reopen, next follow-up, tasks, products and quotes: `_details`, redrawn through `_changes`);
+  top bar = the customer's picture, name and "deal · value · stage" (tap → **Deal details**; owner the same day: "details screen design
+  asalu baledu clear ga understand avali": a grey page of white cards, each row an icon + a small grey label saying what
+  it is + the value + one action (`_InfoCard`, `_InfoRow`): the customer (big picture, name, phone, round Chat / Call /
+  Give), **About the deal** (Deal, Value, Stage with a thin bar and **Move** → a numbered stage list `_pickStage`, or
+  Result when closed, Came in on, Hot), **Who has it** (Deal is with · Change; WhatsApp chat is with · Give to …),
+  **What to do next** (Next follow-up · Change, tasks with ticks, Add task), Products and quotes, then Mark as won / Mark
+  as lost / Put on hold or Reopen as coloured rows (`_ActionRow`); `_details`, redrawn through `_changes`);
   Chat and Call icons and a ⋮ menu (Deal info, Give to, Next follow-up, Add a task, Won, Lost, On hold / Reopen); a
   pinned white line with the stage ("Quote sent · step 3 of 4") and the follow-up, with **Details**; the history as a
   chat on the WhatsApp wallpaper, oldest at the top: day chips, notes / calls / WhatsApp / meetings as green bubbles on the
@@ -141,6 +145,88 @@ Email: `HOSTINGER_SMTP_*`, `SENDGRID_*`. Other: `NEXT_PUBLIC_APP_URL`, `CRON_SEC
   send button). Same server calls as before. Checks `deal → Details`, `Details → Give to (Anitha)`; screenshots
   `deal`, `deal_info`, `deal_give`.
 
+- **Sales Pipeline: forms on deals (web link or WhatsApp form) and an admin Dashboard** (owner, 2 Dec 2026: "a sale
+  having dynamic forms, 2 types, WhatsApp form or custom form link ... create it in the settings ... share it ... filling
+  status for that particular deal ... admin dashboard ... data analytics, team performance"; picked: status on the deal,
+  one form that works both ways, dashboard = sales + forms + team).
+  - Rules `lib/pipeline/forms-rules.ts` (browser-safe: `cleanForm` ≤20 questions, types text / long / number / email /
+    phone / date / choice / multi, choices 2–20 of ≤30 letters (WhatsApp's limit), ids `f1…` kept on edit; `cleanAnswers`
+    (lenient for WhatsApp), `answerRows`, `answersSummary`, `formScreens` → `compileMetaFlowJSON` (8 questions a screen
+    `STEP_A…`, choice ids `o1…`, a choice question over 30 letters goes above as text), `answersFromWhatsApp`, `formHash`,
+    flow token `lf:<request id>`, `formMessage`, `FORM_STARTERS` (Your requirement, Book a visit, Details for your order)).
+  - Storage `lib/pipeline/forms-store.ts` (lock **724519052**, migration `20261225_pipeline_forms.sql`): `lead_forms`
+    (questions, intro, thanks, `stage_on_fill`, `active`, WhatsApp form `wa_flow_id` / `wa_hash` / `wa_status` / `wa_error`)
+    and `lead_form_requests` (one per form sent from a deal: own link `token`, a copy of the questions in `snapshot`,
+    status sent → opened → filled / cancelled, `channel`, `answers`, `filled_via` web | whatsapp). A form already sent is
+    switched off, not deleted. `publishWhatsAppForm` makes a Meta Flow (category LEAD_GENERATION) the first time it is sent
+    and again after the questions change (Meta's published forms cannot change; requests keep their own). Filling
+    (`saveAnswers`, once): deal history line with the answers, `last_activity_at`, moves an open deal to `stage_on_fill`,
+    pop-up to the deal's owner. `sendRequestOnWhatsApp`: WhatsApp form when it can be published, else the link as text;
+    both only inside the 24-hour window (else the screen offers Send from my WhatsApp / Copy link).
+  - APIs: `GET/POST/PUT/DELETE /api/pipeline/forms` (changes need `leads_setup`; POST `action: 'whatsapp'` publishes now),
+    `GET/POST /api/pipeline/leads/[id]/forms` (send `{formId, send: 'whatsapp'|'link'}`, `action: 'cancel' | 'shared'`),
+    `POST /api/public/form/[token]` (`{seen}` / `{answers}`, rate-limited), `GET /api/pipeline/dashboard` (people who see
+    every deal). Webhook: a filled WhatsApp form with an `lf:` token goes to `handleFormReply` before the commerce engine
+    (chat line "[Filled the form]").
+  - Customer page **`/form/<token>`** (`components/forms/public-form.tsx`; always light, required / choices / dates,
+    thank-you, WhatsApp / Call). **`/f/<token>` is the Front Desk feedback form: do not reuse it.**
+  - Screens: Sales Pipeline → **Forms** tab (`pipeline-forms.tsx`, managers: list with sent / filled / rate and WhatsApp
+    state, builder with starters, questions up / down, "Must answer", choices one per line, thank-you, stage when filled,
+    switch off) and **Dashboard** tab (`pipeline-dashboard.tsx`, see-all people: range filter, tiles Won / Win rate / New
+    deals / Open now / Forms filled / Follow-ups late, sales day by day (week by week over 62 days, `salesTrend` in
+    `lib/pipeline/dashboard.ts`) with hover and a table, team table (cards on phones) from `pipelineReport` + `teamBoard` +
+    forms (`dashboardTeam`), forms funnel and by form (`formsReport`), open deals by stage, chats waiting). On phones both
+    are buttons under the tiles. Deal sheet → **Forms** (`deal-forms.tsx`: status chips, answers, Send a form, share
+    again, cancel). Tests `tests/pipeline-forms.test.cjs`. Checked in a local browser with made-up answers at 320 / 390 /
+    1280 (no sideways scroll). **Not tried against the real database or Meta yet; the mobile app has no forms or
+    dashboard yet.** Next free lock: **724519053**.
+  - Second pass (same day, "improve design and code"): one `ColumnChart` (`components/pipeline/column-chart.tsx`, also
+    used by Reports → Month by month; the latest label ends at the chart's edge), form builder **Edit | Preview** (the
+    real customer page in `preview` mode, nothing sent) and live choice checks, a "2 of 5 answered" line on the
+    customer page, team table with faces, win-rate bars and the top seller. Review fixes: WhatsApp answers that cannot
+    be read or saved throw (webhook 500 → WhatsApp sends again; saved once), cancel only on the deal it was sent from,
+    counts paged past 1,000 rows (`allRows`), the 24-hour window checked before making a WhatsApp form, a form Meta
+    already published (lost answer) is used instead of stuck as "not accepted", the business number on the form page
+    carries its country code, a failed check never deletes a sent form. Known and left: two sends at the very same
+    moment can each publish a WhatsApp form (both work; one is unused).
+  - **Photo or file questions** (owner, 2 Dec 2026: "file upload"): field type `file` (up to `MAX_FILES_PER_QUESTION` 3,
+    `MAX_FILE_BYTES` 10 MB, `FILE_ENDINGS` photos / PDF / Word / Excel, nothing that runs). The customer's browser uploads
+    straight to storage through `POST /api/public/form/[token]/upload` (`fileUploadAddress`: open form, its own file
+    question, signed upload address in the request's own folder `forms/<org>/<request>/<field>/`); the answer is the list
+    of stored paths and `cleanAnswers(..., { fileFolder })` drops any path outside that folder. Files are in the
+    **private** bucket `lead-form-files` (made on the first upload); the deal sheet opens them through 1-hour links
+    (`fileLinks`). A form that asks for a file always goes as a link (`asksForFile`, `whatsAppState` 'off'): a WhatsApp form
+    returns files encrypted, not read here. The page has its own storage client (no saved sign-in). Not tried against
+    real Supabase storage yet.
+- **AI phone calling, Super Admin prototype** (owner, 26 Nov 2026: "bulk calling ... data teesukuntam ... super admin
+  level, we make the calls"). Built on **Sarvam Voice Agents** (docs.sarvam.ai/voice-agents: Sarvam places the call,
+  talks in English / Telugu / Hindi, posts the result to our webhook; Twilio is unsuitable for Indian numbers).
+  `lib/ai-calls/rules.ts` (pure: `indianMobile`, `readPeople` pasted lines or CSV with headings, ≤500, `cleanRun` ≤8
+  questions, `agentVariables` {name, greeting, questions}, `readSarvamWebhook`, `answersPrompt` / `readAnswers`,
+  `resultsCsv`, `runCounts`), `lib/ai-calls/store.ts` (lock **724519051**, migration `20261224_ai_calls.sql`:
+  `ai_call_runs`, `ai_calls`; `placeSarvamCall` POST apps.sarvam.ai/api/outbounds/v1/orgs/{org}/workspaces/{ws}/outbounds
+  with `X-API-Key`; dialer `advanceRun` ≤4 calls at once (Pay-as-you-go limit), claims queued → calling before calling,
+  pauses the run on a set-up refusal, gives up a call after 20 min with no result; `saveCallResult` once per attempt +
+  OpenAI answers/summary). Routes `GET/POST /api/superadmin/ai-calls` (create / start / pause / tick / retry / delete,
+  `?runId=&csv=1`), `POST /api/webhooks/ai-calls?token=AI_CALL_WEBHOOK_SECRET` (Sarvam's webhook is unsigned). Screen:
+  Super Admin → **AI calling** (`components/superadmin/ai-calling.tsx`: set-up steps + agent prompt to paste, new list,
+  lists, run page with Start / Pause / Call again / Download, answers, summary, transcript; ticks every 8 s while
+  calling). Env names in `.env.example`. **Needs the owner**: a Sarvam agent with variables name/greeting/questions,
+  a phone number (KYC) linked, the env set in Vercel, a deploy. Only call people who agreed (TRAI); not tried live yet.
+  (Merged into v4 on 2 Dec 2026; the lock moved from 724519039, which staff attendance took.) 724519052 is now pipeline forms.
+- **App release pass on the iPhone simulator** (26 Nov 2026: owner "whatever I press shows bugs ... production"):
+  iOS return address `com.magnetora.wamacrm` registered (Google sign-in came back to "Safari cannot open the page"),
+  Flutter deep linking off on iOS and Android (Supabase reads the link; Flutter opened a second home screen), photo /
+  camera wording and UPI app list in Info.plist. `plainError(e)` in `mobile/lib/data/backend.dart` turns every failure
+  into plain words (server text with code words → a sentence by status; app bugs → "Something went wrong") and is used
+  on every screen and in the outbox. Start-up waits up to 2.5 s for fresh `/api/mobile/me` (no jump from a saved
+  connector), tabs map desk/bills ↔ store when the connector changes. ~65 fixes across Front Desk, Store, Chats /
+  Instagram / AI, More / templates / campaigns / sign-in (double taps sending twice, setState after await, undisposed
+  controllers, stale lists, template link blank pre-filled with Meta's example, Products buttons in one row, Shop
+  reports never "▼100%" while there were sales, chart labels ₹20k). Server: AI suggestions answer the customer's latest
+  message (they answered older questions when our side wrote last), "Same as last time" pairs each service with its
+  person, plain chatbot errors. Still open: campaign forms don't ask for link / title blanks (the server sends the
+  approved example), `is_ai` marker for AI-sent messages, realtime drop leaves no foreground chat notice.
 - **The release check's open problems fixed, crash reporting of our own, three simpler screens** (owner, 1 Dec 2026:
   "fix all issues").
   - **Customer files from WhatsApp are real files now**: the webhook saves the downloaded photo / voice note / PDF in
@@ -185,7 +271,7 @@ Email: `HOSTINGER_SMTP_*`, `SENDGRID_*`. Other: `NEXT_PUBLIC_APP_URL`, `CRON_SEC
     with a removable "Urgent · Last 7 days" chip.
   - Tests `mobile/test/fix_all_test.dart`, flows in `screens_test.dart` (Filter, Save bill asks, Make the bill asks).
     Merged with the other session's `v4` work (team switches, app security, demo videos) before the deploy.
-    **Next free lock: 724519051.**
+    **Next free lock: 724519052 (AI calling took 724519051).**
 
 - **App security hardening** (owner, 1 Dec 2026: "audit the whole mobile application ... security wise also improve").
   - The sign-in (Supabase session) is kept in the phone's locked store (Android Keystore / iOS Keychain,

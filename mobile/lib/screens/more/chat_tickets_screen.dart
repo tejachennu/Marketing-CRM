@@ -55,7 +55,7 @@ class _ChatTicketsScreenState extends State<ChatTicketsScreen> {
       if (mounted) {
         setState(() {
           // The server's or the app's own words (no internet), never a raw error
-          _error = e is ApiException || e is OfflineException ? '$e' : 'Something went wrong. Try again in a minute.';
+          _error = e is ApiException || e is OfflineException ? plainError(e) : 'Something went wrong. Try again in a minute.';
           _loading = false;
         });
       }
@@ -75,7 +75,7 @@ class _ChatTicketsScreenState extends State<ChatTicketsScreen> {
       }, method: 'PATCH');
       if (mounted) toast(context, _emails && _recipients.isEmpty ? 'Saved. Tick at least one person to get ticket emails.' : 'Chat and ticket settings saved.');
     } catch (e) {
-      if (mounted) toast(context, '$e');
+      if (mounted) toast(context, plainError(e));
     } finally {
       if (mounted) setState(() => _saving = false);
     }

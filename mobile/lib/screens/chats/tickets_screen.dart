@@ -39,10 +39,19 @@ class _TicketsScreenState extends State<TicketsScreen> {
   String _error = '';
   int _ask = 0;
 
+  /// The search waits until typing pauses (not one request per letter).
+  Timer? _typing;
+
   @override
   void initState() {
     super.initState();
     _load(meta: true);
+  }
+
+  @override
+  void dispose() {
+    _typing?.cancel();
+    super.dispose();
   }
 
   String _day(DateTime d) => '${d.year}-${d.month.toString().padLeft(2, '0')}-${d.day.toString().padLeft(2, '0')}';
@@ -85,7 +94,7 @@ class _TicketsScreenState extends State<TicketsScreen> {
       setState(() {
         _tickets = more ? [...?_tickets, ...list] : list;
         _counts = Map<String, dynamic>.from(data['counts'] as Map? ?? const {});
-        _more = (data['more'] as num?)?.toInt() ?? 0;
+        _more = numOrNull(data['more'])?.toInt() ?? 0;
         if (meta) {
           _team = [for (final u in (data['team'] as List? ?? const [])) Map<String, dynamic>.from(u)];
           _stages = [for (final s in (data['stages'] as List? ?? const [])) Map<String, dynamic>.from(s)];
@@ -109,6 +118,17 @@ class _TicketsScreenState extends State<TicketsScreen> {
     } finally {
       if (mounted && ask == _ask) setState(() => _loading = false);
     }
+  }
+
+  /// A new filter, search or dates: the old rows go at once (a spinner until the new ones come), so a tap never
+  /// opens a ticket from the list that was on screen before.
+  void _filtered(VoidCallback change) {
+    setState(() {
+      change();
+      _tickets = null;
+      _more = 0;
+    });
+    _load();
   }
 
   /// After a change: this list, and the open tickets the chats use.
@@ -341,8 +361,11 @@ class _TicketsScreenState extends State<TicketsScreen> {
             SearchField(
               hint: 'Find a customer, number or words',
               onChanged: (v) {
-                _query = v.trim();
-                _load();
+                _typing?.cancel();
+                _typing = Timer(const Duration(milliseconds: 400), () {
+                  if (!mounted || v.trim() == _query) return;
+                  _filtered(() => _query = v.trim());
+                });
               },
             ),
             // Open | Solved, and one Filter button for the lists and dates (the tiles above are the quick ways in)
@@ -399,10 +422,13 @@ class _TicketsScreenState extends State<TicketsScreen> {
                 child: Text(_error, style: const TextStyle(color: Brand.red)),
               ),
             if (tickets == null)
-              const Padding(
-                padding: EdgeInsets.all(40),
-                child: Center(child: CircularProgressIndicator()),
-              )
+              // (no spinner forever when the list could not be fetched: the reason shows above, pull down to try again)
+              _loading || _error.isEmpty
+                  ? const Padding(
+                      padding: EdgeInsets.all(40),
+                      child: Center(child: CircularProgressIndicator()),
+                    )
+                  : const SizedBox.shrink()
             else if (tickets.isEmpty)
               Padding(
                 padding: const EdgeInsets.all(16),

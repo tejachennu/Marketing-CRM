@@ -4,6 +4,7 @@ import '../../data/app_state.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import 'knowledge_screen.dart';
+import '../../data/backend.dart';
 
 /// Try the AI chatbot: ask what a customer would ask and see its reply, with the knowledge base
 /// answers it used. Nothing goes to customers from here. Needs the internet.
@@ -18,6 +19,7 @@ class AssistantScreen extends StatefulWidget {
 
 class _AssistantScreenState extends State<AssistantScreen> {
   final _text = TextEditingController();
+  final _scroll = ScrollController();
   final List<Map<String, dynamic>> _chat = [];
   String _session = 'new';
   bool _busy = false;
@@ -26,6 +28,20 @@ class _AssistantScreenState extends State<AssistantScreen> {
   void initState() {
     super.initState();
     if (widget.demoQuestion != null) WidgetsBinding.instance.addPostFrameCallback((_) => _ask(widget.demoQuestion!));
+  }
+
+  @override
+  void dispose() {
+    _text.dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  /// The newest message at the bottom stays in view (a long chat would hide the answer below the screen).
+  void _toBottom() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted && _scroll.hasClients) _scroll.animateTo(_scroll.position.maxScrollExtent, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
+    });
   }
 
   Future<void> _ask(String question) async {
@@ -43,6 +59,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
       _busy = true;
     });
     _text.clear();
+    _toBottom();
     try {
       final data = await app.ask('/api/ai/playground-chat', {
         'action': 'send_message',
@@ -59,12 +76,20 @@ class _AssistantScreenState extends State<AssistantScreen> {
           'content': '${data['reply'] ?? ''}',
           'faqs': [for (final f in (data['matchedFaqs'] as List? ?? const [])) '${f['title'] ?? ''}'].where((t) => t.isNotEmpty).toList(),
           'handover': data['isRiseTicket'] == true,
+          // The quick buttons the customer would see under the reply (a tap asks the question behind it)
+          'buttons': [
+            for (final b in (data['buttons'] as List? ?? const []))
+              if (b is Map && '${b['title'] ?? ''}'.isNotEmpty) {'title': '${b['title']}', 'question': '${b['question'] ?? b['title']}'},
+          ],
         }),
       );
     } catch (e) {
-      if (mounted) setState(() => _chat.add({'role': 'error', 'content': '$e'.replaceFirst('Exception: ', '')}));
+      if (mounted) setState(() => _chat.add({'role': 'error', 'content': plainError(e)}));
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() => _busy = false);
+        _toBottom();
+      }
     }
   }
 
@@ -88,6 +113,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
           const SyncBanner(),
           Expanded(
             child: ListView(
+              controller: _scroll,
               padding: const EdgeInsets.all(16),
               children: [
                 if (_chat.isEmpty) ...[
@@ -105,7 +131,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
                     ],
                   ),
                 ],
-                for (final m in _chat) _Message(message: m),
+                for (final m in _chat) _Message(message: m, onAsk: _busy ? null : _ask),
                 if (_busy)
                   const Padding(
                     padding: EdgeInsets.all(12),
@@ -138,6 +164,7 @@ class _AssistantScreenState extends State<AssistantScreen> {
                   const SizedBox(width: 6),
                   IconButton.filled(
                     style: IconButton.styleFrom(backgroundColor: Brand.blue),
+                    tooltip: 'Send',
                     onPressed: _busy ? null : () => _ask(_text.text),
                     icon: const Icon(Icons.send, color: Colors.white),
                   ),
@@ -152,8 +179,11 @@ class _AssistantScreenState extends State<AssistantScreen> {
 }
 
 class _Message extends StatelessWidget {
-  const _Message({required this.message});
+  const _Message({required this.message, this.onAsk});
   final Map<String, dynamic> message;
+
+  /// A quick button was tapped: ask the question behind it.
+  final ValueChanged<String>? onAsk;
   @override
   Widget build(BuildContext context) {
     final role = message['role'];
@@ -203,6 +233,17 @@ class _Message extends StatelessWidget {
             if (faqs.isNotEmpty) ...[
               const SizedBox(height: 8),
               Wrap(spacing: 6, runSpacing: 4, children: [for (final f in faqs) Pill('$f', icon: Icons.menu_book_outlined)]),
+            ],
+            if ((message['buttons'] as List? ?? const []).isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final b in message['buttons'] as List)
+                    ActionChip(label: Text('${b['title']}'), onPressed: onAsk == null ? null : () => onAsk!('${b['question']}')),
+                ],
+              ),
             ],
             if (message['handover'] == true) ...[
               const SizedBox(height: 8),

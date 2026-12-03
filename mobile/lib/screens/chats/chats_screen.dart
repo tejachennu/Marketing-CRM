@@ -130,7 +130,7 @@ class _ChatListState extends State<ChatList> {
         _moreLeft = data['hasMore'] == true && got.isNotEmpty;
       });
     } catch (e) {
-      if (mounted) toast(context, e is ApiException || e is OfflineException ? '$e' : 'More chats could not be loaded. Please try again.');
+      if (mounted) toast(context, e is ApiException || e is OfflineException ? plainError(e) : 'More chats could not be loaded. Please try again.');
     } finally {
       if (mounted) setState(() => _loadingMore = false);
     }
@@ -167,7 +167,7 @@ class _ChatListState extends State<ChatList> {
 
   bool _matches(ChatFilter f, Map<String, dynamic> c, String me) => switch (f) {
         ChatFilter.all => true,
-        ChatFilter.unread => ((c['unread_count'] as num?) ?? 0) > 0,
+        ChatFilter.unread => (numOrNull(c['unread_count']) ?? 0) > 0,
         ChatFilter.waiting => chatWaiting(c),
         ChatFilter.mine => me.isNotEmpty && c['assigned_to'] == me,
         ChatFilter.aiOff => c['auto_reply_enabled'] == false,
@@ -289,7 +289,7 @@ class ChatRow extends StatelessWidget {
     final contact = c['contact'] as Map?;
     final raw = contactName(contact);
     final name = instagram ? raw : (RegExp(r'^\+?\d[\d\s-]{7,}$').hasMatch(raw) ? showPhone(raw) : raw);
-    final unread = (c['unread_count'] as num?)?.toInt() ?? 0;
+    final unread = numOrNull(c['unread_count'])?.toInt() ?? 0;
     final last = c['last_message'] as Map? ?? const {};
     final mine = last['sender_type'] != null && last['sender_type'] != 'contact';
     final body = messageText(last['body']).trim();

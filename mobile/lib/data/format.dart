@@ -148,3 +148,7 @@ String showPhone(Object? raw) {
   if (digits.length == 11 && digits.startsWith('1')) return '+1 ${digits.substring(1, 4)} ${digits.substring(4, 7)} ${digits.substring(7)}';
   return text;
 }
+
+/// A number from server data, or null when there is none. Numbers sometimes arrive as text (Postgres decimals,
+/// typed values): read them instead of crashing on a cast.
+num? numOrNull(Object? value) => value is num ? value : value == null ? null : num.tryParse('$value');

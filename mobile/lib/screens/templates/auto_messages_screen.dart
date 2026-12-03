@@ -4,6 +4,8 @@ import '../../data/app_state.dart';
 import '../../ui/skeleton.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
+import '../../data/backend.dart';
+import '../../data/format.dart';
 
 /// The WhatsApp templates for the messages Front Desk or the shop sends by itself, as on the web: each message has a
 /// suggested wording the business sends to Meta for approval as it is or after editing it, then sees where it stands
@@ -69,7 +71,7 @@ class _AutoMessagesScreenState extends State<AutoMessagesScreen> {
         });
       }
     } catch (e) {
-      if (mounted) setState(() => _error = '$e'.replaceFirst('Exception: ', ''));
+      if (mounted) setState(() => _error = plainError(e));
     }
   }
 
@@ -81,7 +83,7 @@ class _AutoMessagesScreenState extends State<AutoMessagesScreen> {
       if (mounted) await widget.onChanged?.call(context);
       if (mounted && done != null) toast(context, done);
     } catch (e) {
-      if (mounted) toast(context, '$e'.replaceFirst('Exception: ', ''));
+      if (mounted) toast(context, plainError(e));
     } finally {
       if (mounted) setState(() => _busy = null);
     }
@@ -521,7 +523,7 @@ class _AutoMessageEditorState extends State<AutoMessageEditor> {
       if (mounted) {
         setState(() {
           _sending = false;
-          _problems = ['$e'.replaceFirst('Exception: ', '')];
+          _problems = [plainError(e)];
         });
       }
     }
@@ -660,7 +662,7 @@ class _PickSheetState extends State<_PickSheet> {
     final suggested = [for (final f in ((widget.view['suggestion'] as Map?)?['fieldKeys'] as List? ?? const [])) '$f'];
     final hasLink = _maps(widget.view['buttons']).any((b) => b['type'] == 'URL');
     final options = widget.account.where((t) => hasLink || t['urlButton'] != true).toList();
-    final blanks = (_picked?['blanks'] as num?)?.toInt() ?? 0;
+    final blanks = numOrNull(_picked?['blanks'])?.toInt() ?? 0;
     return Padding(
       padding: EdgeInsets.fromLTRB(20, 0, 20, 16 + MediaQuery.of(context).viewInsets.bottom + MediaQuery.of(context).padding.bottom),
       child: SingleChildScrollView(
@@ -683,7 +685,7 @@ class _PickSheetState extends State<_PickSheet> {
                 subtitle: Text('${t['body']}', maxLines: 2, overflow: TextOverflow.ellipsis),
                 onTap: () => setState(() {
                   _picked = t;
-                  final n = (t['blanks'] as num?)?.toInt() ?? 0;
+                  final n = numOrNull(t['blanks'])?.toInt() ?? 0;
                   _fields = [for (var i = 0; i < n; i++) i < suggested.length ? suggested[i] : '${fields[i.clamp(0, fields.length - 1)]['key']}'];
                 }),
               ),

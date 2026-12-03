@@ -471,3 +471,13 @@ class FlatRow extends StatelessWidget {
     ),
   );
 }
+
+/// Throws away text boxes used inside a pop-up sheet or dialog once it has finished sliding closed.
+/// Disposing them the moment the sheet's future returns breaks the closing animation (red error screen).
+void disposeAfterClose(List<ChangeNotifier> controllers) {
+  Future<void>.delayed(const Duration(milliseconds: 600), () {
+    for (final c in controllers) {
+      c.dispose();
+    }
+  });
+}

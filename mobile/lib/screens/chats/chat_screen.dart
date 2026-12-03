@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -5,6 +7,7 @@ import 'package:flutter/services.dart';
 import '../../data/app_state.dart';
 import '../../data/backend.dart';
 import '../../data/format.dart';
+import '../../data/local_store.dart' show OutboxItem;
 import '../../ui/skeleton.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
@@ -19,10 +22,27 @@ const _maxUpload = 4 * 1024 * 1024;
 
 /// An error in plain words for a toast: the server's or the app's own words, else [fallback].
 String _plainError(Object e, String fallback) {
-  final text = '$e';
-  if (e is ApiException || e is OfflineException) return text;
-  if (text.startsWith('Exception: ')) return text.substring(11);
+  if (e is ApiException || e is OfflineException) return plainError(e);
+  // Our own `throw Exception('words')` keeps its words; code words and app bugs get the fallback
+  if (e is Exception) {
+    final text = plainError(e);
+    if (text != plainError(Error())) return text;
+  }
   return fallback;
+}
+
+/// Change one field of a chat in the list kept on the phone (WhatsApp or Instagram), so the list shows it at once
+/// and does not flip back for a moment after the change was sent and before the lists are fetched again.
+void _patchChat(AppState app, String id, Map<String, dynamic> fields) {
+  for (final key in AppState.chatLists.values) {
+    final data = app.cached(key);
+    final list = [for (final c in (data?['conversations'] as List? ?? const [])) Map<String, dynamic>.from(c as Map)];
+    final at = list.indexWhere((c) => '${c['id']}' == id);
+    if (data == null || at < 0) continue;
+    list[at] = {...list[at], ...fields};
+    unawaited(app.store.write(key, {...data, 'conversations': list}).then((_) => app.changed()));
+    return;
+  }
 }
 
 /// One chat (WhatsApp or Instagram: the screen follows the chat's channel), with everything the web inbox has:
@@ -88,19 +108,23 @@ class _ChatScreenState extends State<ChatScreen> {
       if (_moreBefore && !_olderFailed && _scroll.position.pixels > _scroll.position.maxScrollExtent - 600) _loadOlder();
     });
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       final app = AppScope.read(context);
       // No notifications for the chat on screen; new messages appear here live
       app.chatOpened(_id);
       _app = app;
       _reload();
-      if (((_conversation(app)['unread_count'] as num?) ?? 0) > 0) {
-        app.enqueue(kind: 'chat_setting', label: 'Mark ${contactName(widget.conversation['contact'])} read', method: 'PATCH', path: '/api/conversations', body: {'conversationId': _id, 'read': true});
-      }
+      if (((_conversation(app)['unread_count'] as num?) ?? 0) > 0) _markRead(app);
       if (widget.showSuggestions) _suggest();
     });
   }
 
   AppState? _app;
+
+  void _markRead(AppState app) {
+    app.enqueue(kind: 'chat_setting', label: 'Mark ${contactName(widget.conversation['contact'])} read', method: 'PATCH', path: '/api/conversations', body: {'conversationId': _id, 'read': true});
+    _patchChat(app, _id, {'unread_count': 0});
+  }
 
   @override
   void dispose() {
@@ -166,12 +190,36 @@ class _ChatScreenState extends State<ChatScreen> {
 
   List<Map<String, dynamic>> _messages(AppState app, Map<String, dynamic>? saved) {
     final server = _serverMessages(saved);
+    // A message just sent can arrive live from the server a moment before the phone takes it off its waiting list:
+    // it is shown once (each server message stands for one waiting one, matched by its words or its file)
+    final used = <Object?>{};
+    bool arrived(OutboxItem item) {
+      // Not tried yet (offline) or refused: it is not on the server
+      if (item.state.name == 'failed' || item.attempts == 0) return false;
+      final text = '${item.body['message'] ?? ''}'.trim();
+      final media = '${item.body['mediaUrl'] ?? ''}';
+      final since = item.createdAt.subtract(const Duration(seconds: 10));
+      for (final m in server.reversed) {
+        if (m['sender_type'] == 'contact' || used.contains(m['id'])) continue;
+        final at = DateTime.tryParse('${m['created_at'] ?? ''}');
+        if (at == null || at.isBefore(since)) break;
+        final same = text.isNotEmpty ? messageText(m['body']).trim() == text : media.isNotEmpty && m['media_url'] == media;
+        if (same) {
+          used.add(m['id']);
+          return true;
+        }
+      }
+      return false;
+    }
+
     final waiting = [
       for (final item in app.pending('message'))
-        if (item.body['conversationId'] == _id)
+        if (item.body['conversationId'] == _id && !arrived(item))
           {
             'id': item.id,
-            'body': item.body['message'],
+            // A WhatsApp reply keeps its quote while it waits, the way the server saves it ("[reply:<id>]words";
+            // the server keeps no quote on Instagram)
+            'body': _ig || item.body['replyToMessageId'] == null ? item.body['message'] : '[reply:${item.body['replyToMessageId']}]${item.body['message'] ?? ''}',
             'media_url': item.body['mediaUrl'],
             'sender_type': 'user',
             'created_at': item.createdAt.toUtc().toIso8601String(),
@@ -288,7 +336,11 @@ class _ChatScreenState extends State<ChatScreen> {
       if (data['aiPaused'] == true) throw Exception(data['error'] ?? 'AI is paused for your workspace right now. Message us on WhatsApp and we will switch it back on.');
       setState(
         () => _suggestions = [
-          for (final s in (data['suggestions'] as List? ?? const [])) s is String ? {'text': s} : Map<String, dynamic>.from(s),
+          for (final s in (data['suggestions'] as List? ?? const []))
+            if (s is String && s.trim().isNotEmpty)
+              {'text': s.trim()}
+            else if (s is Map && '${s['text'] ?? ''}'.trim().isNotEmpty)
+              Map<String, dynamic>.from(s),
         ],
       );
     } catch (e) {
@@ -367,6 +419,7 @@ class _ChatScreenState extends State<ChatScreen> {
       path: '/api/conversations',
       body: {'conversationId': _id, 'autoReply': on},
     );
+    _patchChat(app, _id, {'auto_reply_enabled': on});
     toast(context, on ? 'AI replies are on for this chat.' : 'AI replies are off. You answer this chat yourself.');
   }
 
@@ -459,6 +512,8 @@ class _ChatScreenState extends State<ChatScreen> {
                   setState(() => _replyTo = message);
                 },
               ),
+            // A photo or file on its own has no words to copy
+            if (!const {'', '[Media Attachment]'}.contains(messageText(message['body']).trim()))
             ListTile(
               leading: const Icon(Icons.copy),
               title: const Text('Copy text'),
@@ -603,7 +658,9 @@ class _ChatScreenState extends State<ChatScreen> {
     final saved = app.cached(_key);
     final messages = _messages(app, saved);
     _moreBefore = _olderMore ?? (saved?['hasMore'] == true);
-    final open = _windowOpen(app, messages);
+    // Until the chat's messages are known (the first fetch), the reply window is not judged: no "more than 24 hours"
+    // note flashing up while the chat loads
+    final open = (saved == null && !_loadTried) || _windowOpen(app, messages);
     final name = contactName(conv['contact']);
     final aiOn = conv['auto_reply_enabled'] != false;
     final ticket = _openTicket(app);
@@ -773,7 +830,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                 enabled: canWrite && open && m['_waiting'] != true,
                                 onReply: () => setState(() => _replyTo = m),
                                 child: GestureDetector(
-                                  onLongPress: () => _messageActions(m, canReply: canWrite && m['_waiting'] != true),
+                                  onLongPress: () => _messageActions(m, canReply: canWrite && open && m['_waiting'] != true),
                                   onTap: notSent && canWrite ? () => _notSent(app, m, open: open) : null,
                                   child: _Bubble(message: m, tail: entry.firstOfRun, quoted: quotedId == null ? null : byId[quotedId], contactName: name),
                                 ),
@@ -945,6 +1002,7 @@ class _ChatScreenState extends State<ChatScreen> {
                                   ),
                                   PopupMenuButton<String>(
                                     tooltip: 'Attach',
+                                    enabled: !_uploading,
                                     icon: _uploading ? const SizedBox(width: 20, height: 20, child: CircularProgressIndicator(strokeWidth: 2)) : const Icon(Icons.attach_file, color: Brand.muted),
                                     onSelected: (choice) async {
                                       if (choice == 'file') return _attach(app);

@@ -313,6 +313,10 @@ Future<void> uploadProductsSheet(BuildContext context, VoidCallback onDone) asyn
   if (file == null || !context.mounted) return;
   try {
     final sheet = readSheet(file.name, await file.readAsBytes());
+    if (sheet.rows.isEmpty) {
+      if (context.mounted) toast(context, 'No products found in ${file.name}. The first row needs the headings, like Name and Price, and each product a row below it.');
+      return;
+    }
     final rows = [sheet.headers, for (final r in sheet.rows) [for (final h in sheet.headers) r[h] ?? '']];
     if (!context.mounted) return;
     final ok = await confirmAction(context, title: 'Add ${sheet.rows.length} products?', message: 'From ${file.name}. A SKU you already have updates that product. Needs the headings Name and Price (Stock, SKU, Category, Description, Photo link, Weight (grams), HSN, GST % are optional).', yes: 'Add products');

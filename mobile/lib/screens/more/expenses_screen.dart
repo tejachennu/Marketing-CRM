@@ -767,6 +767,8 @@ class _ExpenseFormScreenState extends State<ExpenseFormScreen> {
         actions: [if (widget.expense != null) IconButton(tooltip: 'Remove', onPressed: _saving ? null : _remove, icon: const Icon(Icons.delete_outline))],
       ),
       body: ListView(
+        // Scrolling closes the keyboard (the number pad has no Done key), so Save can be reached
+        keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
         padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
         children: [
           TextField(

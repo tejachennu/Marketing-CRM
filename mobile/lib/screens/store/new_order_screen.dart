@@ -39,6 +39,7 @@ class _NewOrderScreenState extends State<NewOrderScreen> {
   final _search = TextEditingController();
   Timer? _debounce;
   List<Map<String, dynamic>> _found = const [];
+  int _ask = 0;
   final List<_Line> _lines = [];
   final _street = TextEditingController();
   final _area = TextEditingController();
@@ -81,11 +82,13 @@ class _NewOrderScreenState extends State<NewOrderScreen> {
     }
     _debounce = Timer(const Duration(milliseconds: 250), () async {
       final app = AppScope.read(context);
+      final ask = ++_ask;
       try {
         final data = await app.backend.get('/api/commerce/products', {'organizationId': app.orgId, 'limit': '8', 'search': text.trim()});
-        if (mounted) setState(() => _found = [for (final p in (data['products'] as List? ?? const [])) Map<String, dynamic>.from(p as Map)]);
+        // An older search that answers late does not replace a newer one
+        if (mounted && ask == _ask) setState(() => _found = [for (final p in (data['products'] as List? ?? const [])) Map<String, dynamic>.from(p as Map)]);
       } catch (_) {
-        if (mounted) setState(() => _found = const []);
+        if (mounted && ask == _ask) setState(() => _found = const []);
       }
     });
   }
@@ -247,7 +250,14 @@ class _NewOrderScreenState extends State<NewOrderScreen> {
                         ),
                         IconButton(
                           tooltip: 'Remove',
-                          onPressed: () => setState(() => _lines.remove(l)),
+                          onPressed: () {
+                            setState(() => _lines.remove(l));
+                            // Its boxes leave the screen in this frame; free them after it
+                            WidgetsBinding.instance.addPostFrameCallback((_) {
+                              l.name.dispose();
+                              l.priceText.dispose();
+                            });
+                          },
                           icon: const Icon(Icons.delete_outline, color: Brand.muted),
                         ),
                       ],

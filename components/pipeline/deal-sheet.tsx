@@ -13,6 +13,7 @@ import { ContactActions, FollowUpBadge, customerLine, money, personName, pickedC
 import { SendTemplate } from './send-template'
 import { DealProducts } from './deal-products'
 import { DealTasks } from './deal-tasks'
+import { DealForms } from './deal-forms'
 import { currencySymbol } from '@/lib/money'
 import { istDate } from '@/lib/salon/spoken'
 
@@ -330,6 +331,8 @@ export function DealSheet({ data, dealId, startClosing = null, onClose, onChange
           <DealProducts orgId={orgId} deal={deal} currency={currency} canWrite={canWrite} conversationId={conversationId} flash={flash}
             onDealChanged={(lead) => { setDeal(lead); fillForm(lead); onChanged(lead) }} onHistoryChanged={refreshHistory} />
 
+          <DealForms orgId={orgId} deal={deal} team={team} canWrite={canWrite} flash={flash} onHistoryChanged={refreshHistory} />
+
           {/* Details */}
           <section className="rounded-2xl border border-[#e3e8f2] dark:border-slate-700">
             <button type="button" onClick={() => setShowDetails((v) => !v)} aria-expanded={showDetails} className="w-full flex items-center justify-between gap-3 px-3.5 py-3 text-left cursor-pointer">
@@ -387,7 +390,7 @@ export function DealSheet({ data, dealId, startClosing = null, onClose, onChange
               <ol className="space-y-0">
                 {history.map((item) => (
                   <li key={item.id} className="relative pl-5 pb-3.5 border-l border-[#e3e8f2] dark:border-slate-700 ml-1.5 last:pb-0">
-                    <span className={`absolute -left-[5px] top-1.5 h-2.5 w-2.5 rounded-full ${['note', 'call', 'whatsapp', 'meeting', 'email', 'quote', 'task'].includes(item.type) ? 'bg-[#008069]' : 'bg-[#c0c8d8] dark:bg-slate-600'}`} />
+                    <span className={`absolute -left-[5px] top-1.5 h-2.5 w-2.5 rounded-full ${['note', 'call', 'whatsapp', 'meeting', 'email', 'quote', 'task', 'form'].includes(item.type) ? 'bg-[#008069]' : 'bg-[#c0c8d8] dark:bg-slate-600'}`} />
                     <p className="text-[12.5px] text-[#6B7894]"><span className="font-semibold text-[#4a5672] dark:text-slate-300">{ACTIVITY_LABEL[item.type] || item.type}</span> · {item.by} · {timeAgo(item.created_at)}</p>
                     {item.content && <p className="text-[14.5px] text-[#0E1B3D] dark:text-slate-200 whitespace-pre-line [overflow-wrap:anywhere]">{item.content}</p>}
                   </li>

@@ -67,6 +67,37 @@ class DemoLaunch {
     return null;
   }
 
+  /// A bill made with a membership card, as the server does it: a service with sessions left is free (one session is
+  /// used), the card's discount comes off the other lines. Unknown card: the lines as they are.
+  List<Map<String, dynamic>> applyCard(String? id, List<Map<String, dynamic>> lines) {
+    final card = _cards.where((c) => c['id'] == id).firstOrNull;
+    if (card == null) return lines;
+    final pct = ((card['plan'] as Map?)?['discount_percent'] as num? ?? 0).clamp(0, 100);
+    final sessions = [for (final s in card['sessions'] as List? ?? const []) s as Map];
+    return [
+      for (final line in lines)
+        () {
+          final price = line['price'] as num? ?? 0;
+          final session = sessions.where((s) => s['service_id'] == (line['service_id'] ?? line['id']) && (s['total'] as num) > (s['used'] as num)).firstOrNull;
+          if (session != null && price > 0) {
+            session['used'] = (session['used'] as num) + 1;
+            return {...line, 'name': '${line['name']} (membership)', 'price': 0};
+          }
+          return pct > 0 && price > 0 ? {...line, 'price': (price * (1 - pct / 100) * 100).round() / 100} : line;
+        }(),
+    ];
+  }
+
+  /// Takes what it can of [total] from the card's credit and returns it (0 for no card).
+  num takeCredit(String? id, num total) {
+    final card = _cards.where((c) => c['id'] == id).firstOrNull;
+    if (card == null) return 0;
+    final balance = card['credit_balance'] as num? ?? 0;
+    final used = balance < total ? balance : total;
+    card['credit_balance'] = ((balance - used) * 100).round() / 100;
+    return used;
+  }
+
   Map<String, dynamic>? send(String method, String path, Map<String, dynamic> body) {
     path = path.split('?').first;
     if (path == '/api/salon/memberships') {

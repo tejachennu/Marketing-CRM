@@ -149,6 +149,17 @@ class _ArticleScreenState extends State<ArticleScreen> {
   late final _title = TextEditingController(text: widget.article?['title'] ?? '');
   late final _content = TextEditingController(text: widget.article?['content'] ?? '');
   bool _tried = false;
+
+  /// Saving or removing has started: a second tap does not add it twice.
+  bool _busy = false;
+
+  @override
+  void dispose() {
+    _title.dispose();
+    _content.dispose();
+    super.dispose();
+  }
+
   String? get _titleErr => _tried ? textError(_title.text, what: 'the question or topic', min: 3, max: 120) : null;
   String? get _contentErr => _tried ? textError(_content.text, what: 'the answer', min: 10, max: 3000) : null;
 
@@ -164,26 +175,29 @@ class _ArticleScreenState extends State<ArticleScreen> {
             IconButton(
               tooltip: 'Remove',
               icon: const Icon(Icons.delete_outline, color: Brand.red),
-              onPressed: () async {
-                final ok = await showDialog<bool>(
-                  context: context,
-                  builder: (context) => AlertDialog(
-                    title: const Text('Remove this answer?'),
-                    content: const Text('The AI stops using it.'),
-                    actions: [
-                      TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
-                      TextButton(
-                        onPressed: () => Navigator.pop(context, true),
-                        style: TextButton.styleFrom(foregroundColor: Brand.red),
-                        child: const Text('Remove'),
-                      ),
-                    ],
-                  ),
-                );
-                if (ok != true) return;
-                await app.enqueue(kind: 'knowledge', label: 'Remove answer: ${widget.article!['title']}', method: 'DELETE', path: '/api/knowledge?id=${widget.article!['id']}', body: {});
-                if (context.mounted) Navigator.pop(context);
-              },
+              onPressed: _busy
+                  ? null
+                  : () async {
+                      final ok = await showDialog<bool>(
+                        context: context,
+                        builder: (context) => AlertDialog(
+                          title: const Text('Remove this answer?'),
+                          content: const Text('The AI stops using it.'),
+                          actions: [
+                            TextButton(onPressed: () => Navigator.pop(context, false), child: const Text('Cancel')),
+                            TextButton(
+                              onPressed: () => Navigator.pop(context, true),
+                              style: TextButton.styleFrom(foregroundColor: Brand.red),
+                              child: const Text('Remove'),
+                            ),
+                          ],
+                        ),
+                      );
+                      if (ok != true || _busy) return;
+                      setState(() => _busy = true);
+                      await app.enqueue(kind: 'knowledge', label: 'Remove answer: ${widget.article!['title']}', method: 'DELETE', path: '/api/knowledge?id=${widget.article!['id']}', body: {});
+                      if (context.mounted) Navigator.pop(context);
+                    },
             ),
         ],
       ),
@@ -228,19 +242,33 @@ class _ArticleScreenState extends State<ArticleScreen> {
             border: Border(top: BorderSide(color: Brand.line)),
           ),
           child: FilledButton.icon(
-            onPressed: () async {
-              final title = _title.text.trim(), content = _content.text.trim();
-              setState(() => _tried = true);
-              if (_titleErr != null || _contentErr != null) return;
-              if (editing) {
-                await app.enqueue(kind: 'knowledge', label: 'Change answer: $title', method: 'PATCH', path: '/api/knowledge', body: {'id': widget.article!['id'], 'title': title, 'content': content});
-              } else {
-                await app.enqueue(kind: 'knowledge', label: 'New answer: $title', path: '/api/knowledge', body: {'organizationId': app.orgId, 'type': 'manual', 'title': title, 'content': content});
-              }
-              if (!context.mounted) return;
-              toast(context, app.online ? 'Saved. The AI uses it from now on.' : 'Saved on the phone. It syncs when you are online.');
-              Navigator.pop(context);
-            },
+            onPressed: _busy
+                ? null
+                : () async {
+                    final title = _title.text.trim(), content = _content.text.trim();
+                    setState(() => _tried = true);
+                    if (_titleErr != null || _contentErr != null) return;
+                    setState(() => _busy = true);
+                    if (editing) {
+                      await app.enqueue(
+                        kind: 'knowledge',
+                        label: 'Change answer: $title',
+                        method: 'PATCH',
+                        path: '/api/knowledge',
+                        body: {'id': widget.article!['id'], 'title': title, 'content': content},
+                      );
+                    } else {
+                      await app.enqueue(
+                        kind: 'knowledge',
+                        label: 'New answer: $title',
+                        path: '/api/knowledge',
+                        body: {'organizationId': app.orgId, 'type': 'manual', 'title': title, 'content': content},
+                      );
+                    }
+                    if (!context.mounted) return;
+                    toast(context, app.online ? 'Saved. The AI uses it from now on.' : 'Saved on the phone. It syncs when you are online.');
+                    Navigator.pop(context);
+                  },
             icon: const Icon(Icons.check),
             label: const Text('Save answer'),
           ),

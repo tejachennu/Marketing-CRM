@@ -13,6 +13,7 @@ import 'logic.dart';
 import 'setup_templates.dart';
 import 'members_screen.dart';
 import 'website_settings_screen.dart';
+import '../../data/backend.dart';
 
 /// Front Desk setup, as on the web: services and categories, the team, business details and
 /// logo, WhatsApp (assistant, hours, reminders, feedback), the booking flow and message
@@ -41,7 +42,7 @@ Future<bool> saveSetup(BuildContext context, Future<Object?> Function(AppState a
     if (done != null && context.mounted) toast(context, done);
     return true;
   } catch (e) {
-    final message = '$e'.replaceFirst('Exception: ', '');
+    final message = plainError(e);
     if (onError != null) {
       onError(message);
     } else if (context.mounted) {
@@ -1016,7 +1017,7 @@ class StaffSetup extends StatelessWidget {
                         ),
                         Text(
                           [
-                            (m['service_ids'] as List? ?? const []).isEmpty ? 'All services' : '${(m['service_ids'] as List).length} services',
+                            (m['service_ids'] as List? ?? const []).isEmpty ? 'All services' : '${(m['service_ids'] as List).length} service${(m['service_ids'] as List).length == 1 ? '' : 's'}',
                             (((num.tryParse('${m['commission_percent'] ?? 0}') ?? 0)) > 0) ? '${m['commission_percent']}% commission' : 'No commission',
                             if (m['phone'] != null) '${m['phone']}',
                           ].join(' · '),
@@ -1268,7 +1269,7 @@ class _BusinessSetupState extends State<BusinessSetup> {
       await app.load('setup', '/api/salon/setup', force: true);
       if (mounted) toast(context, 'Logo saved. New bills show it.');
     } catch (e) {
-      if (mounted) toast(context, '$e'.replaceFirst('Exception: ', ''));
+      if (mounted) toast(context, plainError(e));
     } finally {
       if (mounted) setState(() => _logoBusy = false);
     }
@@ -1447,7 +1448,7 @@ class _WhatsAppSetupState extends State<WhatsAppSetup> {
   late final Set<int> _closed = {for (final d in (s['closed_weekdays'] as List? ?? const [])) (d as num).toInt()};
   late bool _reminders = s['reminders_enabled'] != false;
   late bool _feedback = s['feedback_enabled'] != false;
-  late int _delay = (s['feedback_delay_minutes'] as num?)?.toInt() ?? 120;
+  late int _delay = numOrNull(s['feedback_delay_minutes'])?.toInt() ?? 120;
   late final _review = TextEditingController(text: s['review_link'] ?? '');
   bool _tried = false;
   bool _saving = false;

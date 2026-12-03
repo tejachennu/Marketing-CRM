@@ -9,7 +9,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../config.dart';
 import '../../data/app_state.dart';
-import '../../data/format.dart' show appCurrency, formatWhen, showPhone;
+import '../../data/format.dart' show appCurrency, formatWhen, numOrNull, showPhone;
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../chats/chat_screen.dart';
@@ -20,6 +20,7 @@ import 'shop_catchup.dart';
 import 'shop_more.dart';
 import 'store_logic.dart';
 import 'store_settings.dart';
+import '../../data/backend.dart';
 
 /// E-commerce, as on the web's Commerce page: Orders, Products, Go live (order flow) and Store
 /// settings, with the store's totals and the set-up checklist. Same APIs as the web.
@@ -55,9 +56,9 @@ class StoreScreenState extends State<StoreScreen> {
         error = '';
       });
       final products = await app.backend.get('/api/commerce/products', {'organizationId': app.orgId, 'limit': '1'});
-      if (mounted) setState(() => productCount = ((products['pagination'] as Map?)?['total'] as num?)?.toInt());
+      if (mounted) setState(() => productCount = numOrNull((products['pagination'] as Map?)?['total'])?.toInt());
     } catch (e) {
-      if (mounted) setState(() => error = '$e');
+      if (mounted) setState(() => error = plainError(e));
     }
   }
 
@@ -355,7 +356,7 @@ Future<void> openLink(BuildContext context, String url) async {
 }
 
 /// An error in plain words: no "Exception:" or "FormatException:" in front.
-String plain(Object e) => e is FormatException ? e.message : '$e'.replaceFirst(RegExp(r'^\w*Exception: '), '');
+String plain(Object e) => e is FormatException ? e.message : plainError(e);
 
 /// One upload can carry about 4 MB. A bigger phone photo is made smaller first (longest side 1600, then
 /// 1200 pixels); if it is still too big, the owner is asked for a smaller one.
@@ -480,8 +481,8 @@ class _OrdersTabState extends State<OrdersTab> with AutomaticKeepAliveClientMixi
       setState(() {
         _orders = [for (final o in (data['orders'] as List? ?? const [])) Map<String, dynamic>.from(o as Map)];
         _page = page;
-        _pages = (pagination['pages'] as num?)?.toInt() ?? 1;
-        _total = (pagination['total'] as num?)?.toInt() ?? 0;
+        _pages = numOrNull(pagination['pages'])?.toInt() ?? 1;
+        _total = numOrNull(pagination['total'])?.toInt() ?? 0;
         _error = '';
         _loadedAt = DateTime.now();
       });
@@ -556,7 +557,7 @@ class _OrdersTabState extends State<OrdersTab> with AutomaticKeepAliveClientMixi
         ),
       ),
     );
-    final refundDue = (summary?['refundDue'] as num?)?.toInt() ?? 0;
+    final refundDue = numOrNull(summary?['refundDue'])?.toInt() ?? 0;
     return RefreshIndicator(
       onRefresh: () async {
         await widget.store.loadOrg();
@@ -784,7 +785,7 @@ class _OrderScreenState extends State<OrderScreen> {
     setState(() => _busy = action);
     try {
       final data = await app.ask('/api/commerce/orders', {'orderId': _order['id'], ...changes}, method: 'PATCH');
-      if (data['order'] is Map) setState(() => _order = {..._order, ...Map<String, dynamic>.from(data['order'] as Map)});
+      if (data['order'] is Map && mounted) setState(() => _order = {..._order, ...Map<String, dynamic>.from(data['order'] as Map)});
       _changed = true;
       return data;
     } catch (e) {
@@ -845,7 +846,7 @@ class _OrderScreenState extends State<OrderScreen> {
     setState(() => _busy = 'remind');
     try {
       final data = await app.ask('/api/commerce/orders', {'orderId': _order['id'], 'action': 'remind'});
-      if (data['order'] is Map) setState(() => _order = {..._order, ...Map<String, dynamic>.from(data['order'] as Map)});
+      if (data['order'] is Map && mounted) setState(() => _order = {..._order, ...Map<String, dynamic>.from(data['order'] as Map)});
       if (mounted) toast(context, 'Reminder sent: the customer got ${reminderSent[data['step']] ?? 'the next step'}.');
     } catch (e) {
       if (mounted) toast(context, plain(e));
@@ -923,8 +924,9 @@ class _OrderScreenState extends State<OrderScreen> {
     final flag = paymentFlag(order);
     final canEdit = app.can('write');
     // Part may already be refunded from "Returns and refunds"
-    final total = (order['total_amount'] is num ? order['total_amount'] as num : num.tryParse('${order['total_amount']}') ?? 0);
-    final refundLeft = total - (num.tryParse('${address['refunded_amount'] ?? 0}') ?? 0);
+    final total = asNum(order['total_amount']);
+    final refundLeft = total - asNum(address['refunded_amount']);
+    final speed = '${address['delivery_speed'] ?? ''}'.trim().isEmpty ? 'standard' : '${address['delivery_speed']}';
     Widget section(String title, List<Widget> children, {Widget? trailing}) => Padding(
       padding: const EdgeInsets.only(bottom: 10),
       child: Panel(
@@ -1002,7 +1004,10 @@ class _OrderScreenState extends State<OrderScreen> {
               ),
             section('Customer', [
               Text(customerName(order), style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
-              Text('${(order['contact'] as Map?)?['phone_number'] ?? ''}'.isEmpty ? 'No phone number' : showPhone((order['contact'] as Map)['phone_number']), style: const TextStyle(color: Brand.muted)),
+              Text(
+                '${(order['contact'] as Map?)?['phone_number'] ?? ''}'.trim().isEmpty ? 'No phone number' : showPhone((order['contact'] as Map?)?['phone_number']),
+                style: const TextStyle(color: Brand.muted),
+              ),
               if ('${order['customer_note'] ?? ''}'.trim().isNotEmpty) ...[
                 const SizedBox(height: 6),
                 Text('Note with the cart: “${order['customer_note']}”', style: const TextStyle(color: Brand.textSoft)),
@@ -1028,7 +1033,12 @@ class _OrderScreenState extends State<OrderScreen> {
                               style: const TextStyle(fontWeight: FontWeight.w600),
                             ),
                             Text(
-                              '${item['quantity']} × ${formatMoney(item['unit_price'], currency)} · SKU ${item['retailer_id']}',
+                              [
+                                '${item['quantity']} × ${formatMoney(item['unit_price'], currency)}',
+                                if ('${item['variant_name'] ?? ''}'.trim().isNotEmpty) '${item['variant_name']}',
+                                // Items typed in by hand have no real SKU
+                                if (!const ['', 'null', 'SHOP-ITEM'].contains('${item['retailer_id'] ?? ''}')) 'SKU ${item['retailer_id']}',
+                              ].join(' · '),
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(fontSize: 12.5, color: Brand.muted),
@@ -1044,8 +1054,8 @@ class _OrderScreenState extends State<OrderScreen> {
               if (items.isEmpty) const Text('No item details were recorded for this order.', style: TextStyle(color: Brand.muted)),
               const Divider(height: 18),
               line('Subtotal', formatMoney(order['subtotal'], currency)),
-              line('Shipping${address['delivery_speed'] == 'express' ? ' (express)' : ''}', ((order['shipping_fee'] as num?) ?? 0) > 0 ? formatMoney(order['shipping_fee'], currency) : 'Free'),
-              if (((order['tax_amount'] as num?) ?? 0) > 0) line('Tax', formatMoney(order['tax_amount'], currency)),
+              line('Shipping${address['delivery_speed'] == 'express' ? ' (express)' : ''}', asNum(order['shipping_fee']) > 0 ? formatMoney(order['shipping_fee'], currency) : 'Free'),
+              if (asNum(order['tax_amount']) > 0) line('Tax', formatMoney(order['tax_amount'], currency)),
               line('Total', formatMoney(order['total_amount'], currency), bold: true),
             ]),
             section('Payment', [
@@ -1058,7 +1068,7 @@ class _OrderScreenState extends State<OrderScreen> {
                     ),
                     if (order['payment_status'] == 'paid' && order['payment_method'] != null)
                       TextSpan(
-                        text: ' · ${paymentMethodLabels[order['payment_method']] ?? order['payment_method']}',
+                        text: ' · ${order['payment_method'] == 'cod' && handoverOf(order) == 'pickup' ? 'Paid at pick up' : paymentMethodLabels[order['payment_method']] ?? order['payment_method']}',
                         style: const TextStyle(color: Brand.muted),
                       ),
                   ],
@@ -1086,7 +1096,7 @@ class _OrderScreenState extends State<OrderScreen> {
                   Text(formatAddress(address)),
                   if ('${address['phone_number'] ?? ''}'.isNotEmpty) Text(showPhone(address['phone_number'])),
                   Text(
-                    '${'${address['delivery_speed'] ?? 'standard'}'[0].toUpperCase()}${'${address['delivery_speed'] ?? 'standard'}'.substring(1)} delivery',
+                    '${speed[0].toUpperCase()}${speed.substring(1)} delivery',
                     style: const TextStyle(color: Brand.muted),
                   ),
                   if ('${address['notes'] ?? ''}'.isNotEmpty) Text('Note: ${address['notes']}', style: const TextStyle(color: Brand.muted)),

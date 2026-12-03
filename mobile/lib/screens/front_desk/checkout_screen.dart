@@ -29,11 +29,11 @@ class _CheckoutScreenState extends State<CheckoutScreen> {
   String? get _method => _payment == notPicked ? null : _payment;
   bool _whatsapp = true;
 
+  /// The bill is being queued: a second tap would bill the visit twice.
+  bool _saving = false;
+
   /// The customer's membership card used on this bill (the server takes its sessions, discount and credit).
   Map<String, dynamic>? _card;
-
-  /// The bill is on its way: a second tap does not make a second one.
-  bool _saving = false;
 
   List<Map<String, dynamic>> _lines(FrontDesk desk) => [..._booked, ..._extra.map(desk.service).whereType<Map<String, dynamic>>()];
 

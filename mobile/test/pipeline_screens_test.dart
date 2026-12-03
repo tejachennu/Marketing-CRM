@@ -9,7 +9,8 @@ void main() {
     screens: ['pipeline', 'pipeline_list', 'pipeline_follow', 'pipeline_team', 'deal', 'deal_closed', 'new_deal', 'deals_tab', 'team_members'],
     flows: [
       ('deal', ['Details']),
-      ('deal', ['Details', 'Give to']),
+      ('deal', ['Details', 'Change']),
+      ('deal', ['Details', 'Move']),
       ('deal', ['Details', 'Give to Anitha']),
       ('pipeline_team', ['Share']),
       ('pipeline_team', ['Teja (you)']),

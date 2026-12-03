@@ -11,6 +11,7 @@ import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../store/online_payments.dart';
 import 'setup_screen.dart';
+import '../../data/backend.dart';
 
 /// Front Desk → Setup → Website and booking, as on the web: the business website on/off and its link, words,
 /// colour, photos, what it shows, Instagram posts, the AI chat, the buttons it shows (Call, WhatsApp, Book now, Shop
@@ -87,7 +88,7 @@ class _WebsiteSettingsScreenState extends State<WebsiteSettingsScreen> {
         _saved = _snapshot();
       });
     } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() => _error = plainError(e));
     }
   }
 
@@ -121,7 +122,7 @@ class _WebsiteSettingsScreenState extends State<WebsiteSettingsScreen> {
         _set('gallery', [...(_site!['gallery'] as List? ?? const []), url].take(12).toList());
       }
     } catch (e) {
-      if (mounted) toast(context, '$e'.replaceFirst('Exception: ', ''));
+      if (mounted) toast(context, plainError(e));
     } finally {
       if (mounted) setState(() => _uploading = null);
     }
@@ -135,11 +136,13 @@ class _WebsiteSettingsScreenState extends State<WebsiteSettingsScreen> {
       if (!mounted) return;
       setState(() {
         _site = Map<String, dynamic>.from(data['site'] as Map? ?? site);
+        // The server answers with the link, Instagram and why the AI chat may be hidden, as they are now
+        _meta = {..._meta, ...data};
         _saved = _snapshot();
       });
       toast(context, 'Website saved.');
     } catch (e) {
-      if (mounted) toast(context, '$e');
+      if (mounted) toast(context, plainError(e));
     } finally {
       if (mounted) setState(() => _saving = false);
     }

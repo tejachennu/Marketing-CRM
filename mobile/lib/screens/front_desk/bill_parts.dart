@@ -184,6 +184,7 @@ class BillSummary extends StatelessWidget {
                       children: [
                         Text('${lineCount(lines[i]) > 1 ? '${lineCount(lines[i])} × ' : ''}${lines[i]['name'] ?? 'Service'}', style: const TextStyle(fontSize: 14.5, fontWeight: FontWeight.w600)),
                         if (i < who.length && who[i] != null) Text('by ${desk.staffName(who[i])}', style: const TextStyle(fontSize: 12.5, color: Brand.muted)),
+                        if (lines[i]['member_from'] != null) Text('Member price (was ${formatRupees(lines[i]['member_from'])})', style: const TextStyle(fontSize: 12.5, color: Brand.blue)),
                       ],
                     ),
                   ),
@@ -425,13 +426,20 @@ class _MembershipCardsState extends State<MembershipCards> {
   @override
   void initState() {
     super.initState();
-    WidgetsBinding.instance.addPostFrameCallback((_) => _look());
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _look();
+    });
   }
 
   @override
   void didUpdateWidget(MembershipCards old) {
     super.didUpdateWidget(old);
-    if (old.contactId != widget.contactId || old.phone != widget.phone) _look();
+    // After this frame: _look can tell the bill screen to drop its card, and that screen is being built right now
+    if (old.contactId != widget.contactId || old.phone != widget.phone) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _look();
+      });
+    }
   }
 
   @override

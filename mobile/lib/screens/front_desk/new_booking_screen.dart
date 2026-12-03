@@ -26,6 +26,8 @@ class _NewBookingScreenState extends State<NewBookingScreen> {
   int? _dayOffset;
   String? _time;
   bool _tried = false;
+
+  /// The booking is being queued: a second tap would book it twice.
   bool _saving = false;
   final _notes = TextEditingController();
 
@@ -36,6 +38,12 @@ class _NewBookingScreenState extends State<NewBookingScreen> {
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _loadDay();
     });
+  }
+
+  @override
+  void dispose() {
+    _notes.dispose();
+    super.dispose();
   }
 
   /// Today when the screen opened: the day chips and the picked day count from it, so a booking made just after
@@ -120,9 +128,11 @@ class _NewBookingScreenState extends State<NewBookingScreen> {
     if (phoneError('${_customer['phone'] ?? ''}') != null) return toast(context, 'Check the mobile number.');
     if (_services.isEmpty) return toast(context, 'Choose at least one service.');
     if (_time == null) return toast(context, 'Choose a time.');
+    if (_saving) return;
+    setState(() => _saving = true);
     final parts = _time!.split(':').map(int.parse).toList();
     final start = fromIst(_day, parts[0], parts[1]);
-    final minutes = _services.map(desk.service).fold<int>(0, (s, x) => s + ((x?['duration_minutes'] as num?)?.toInt() ?? 30));
+    final minutes = _services.map(desk.service).fold<int>(0, (s, x) => s + (numOrNull(x?['duration_minutes'])?.toInt() ?? 30));
     final localId = AppState.newLocalId();
     final day = '${_day.year}-${_day.month.toString().padLeft(2, '0')}-${_day.day.toString().padLeft(2, '0')}';
     // One tap books once (a quick second tap on a slow phone made two bookings and two WhatsApps)
@@ -171,6 +181,8 @@ class _NewBookingScreenState extends State<NewBookingScreen> {
           const SyncBanner(),
           Expanded(
             child: ListView(
+              // Scrolling closes the keyboard (the number pad has no Done key), so the Book button shows again
+              keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
               padding: const EdgeInsets.fromLTRB(16, 16, 16, 24),
               children: [
                 FormSection(

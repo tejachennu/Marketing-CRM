@@ -205,20 +205,34 @@ class _SourcesScreenState extends State<SourcesScreen> {
   String _error = '';
   bool _busy = false;
 
+  /// While a source is being read, the list is checked again every 15 seconds (it says Ready or why not by itself).
+  Timer? _recheck;
+
   @override
   void initState() {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) => _load());
   }
 
+  @override
+  void dispose() {
+    _recheck?.cancel();
+    super.dispose();
+  }
+
   Future<void> _load() async {
     final app = AppScope.read(context);
     try {
       final data = await app.backend.get('/api/knowledge/sources', {'organizationId': app.orgId});
-      if (mounted) setState(() => _sources = [for (final s in (data['sources'] as List? ?? const [])) Map<String, dynamic>.from(s as Map)]);
+      if (!mounted) return;
+      setState(() => _sources = [for (final s in (data['sources'] as List? ?? const [])) Map<String, dynamic>.from(s as Map)]);
     } catch (e) {
-      if (mounted) setState(() => _error = plain(e));
+      if (!mounted) return;
+      if (_sources != null) toast(context, plain(e));
+      setState(() => _error = plain(e));
     }
+    _recheck?.cancel();
+    if (mounted && (_sources ?? const []).any((s) => s['status'] == 'processing')) _recheck = Timer(const Duration(seconds: 15), _load);
   }
 
   void _retry() {
@@ -261,6 +275,7 @@ class _SourcesScreenState extends State<SourcesScreen> {
         ),
       ),
     );
+    if (ok == true && url.text.trim().isEmpty && mounted) toast(context, 'Type your website address.');
     if (ok == true && url.text.trim().isNotEmpty) await _add({'kind': 'website', 'url': url.text.trim(), 'wholeSite': whole}, 'Reading your website. It takes a minute or two.');
     // (Not freed here: the dialog still draws this text box while it slides away; it goes with the dialog.)
   }
@@ -445,7 +460,8 @@ class _ReplyStyleScreenState extends State<ReplyStyleScreen> {
   Widget build(BuildContext context) {
     final canEdit = AppScope.of(context).can('manage');
     final s = _settings, st = _style;
-    Widget toggle(String label, String sub, bool value, ValueChanged<bool> set) => SwitchListTile(value: value, onChanged: canEdit ? set : null, contentPadding: EdgeInsets.zero, title: Text(label), subtitle: Text(sub));
+    Widget toggle(String label, String sub, bool value, ValueChanged<bool> set) =>
+        SwitchListTile(value: value, onChanged: canEdit ? set : null, contentPadding: EdgeInsets.zero, title: Text(label), subtitle: sub.isEmpty ? null : Text(sub));
     return Scaffold(
       backgroundColor: Brand.page,
       appBar: AppBar(title: const Text('How the AI replies')),

@@ -6,7 +6,7 @@
  */
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { AlarmClock, BarChart3, Flame, KanbanSquare, List, Loader2, Plus, Search, Settings2, TrendingUp, Wallet } from 'lucide-react'
+import { AlarmClock, BarChart3, ClipboardList, Flame, KanbanSquare, LayoutDashboard, List, Loader2, Plus, Search, Settings2, TrendingUp, Wallet } from 'lucide-react'
 import { announceConnectorBadges, announceConnectorTab, onTabRequest } from '@/lib/connector-nav'
 import { followUpState } from '@/lib/pipeline/rules'
 import { taskState } from '@/lib/pipeline/extras-rules'
@@ -21,10 +21,12 @@ import { PipelineList } from './pipeline-list'
 import { ImportDeals } from './import-deals'
 import { PipelineReports } from './pipeline-reports'
 import { PipelineSetup } from './pipeline-setup'
+import { PipelineForms } from './pipeline-forms'
+import { PipelineDashboard } from './pipeline-dashboard'
 import { money, selectInput, type Deal, type PipelineData, type Stage } from './shared'
 
-type Tab = 'board' | 'list' | 'follow-ups' | 'reports' | 'setup'
-const TABS: Tab[] = ['board', 'list', 'follow-ups', 'reports', 'setup']
+type Tab = 'board' | 'list' | 'follow-ups' | 'reports' | 'dashboard' | 'forms' | 'setup'
+const TABS: Tab[] = ['board', 'list', 'follow-ups', 'reports', 'dashboard', 'forms', 'setup']
 const BOARD_LIMIT = 500
 
 const readParam = (name: string) => (typeof window === 'undefined' ? null : new URLSearchParams(window.location.search).get(name))
@@ -200,8 +202,12 @@ export function PipelineApp() {
     { id: 'list', label: 'List', icon: List },
     { id: 'follow-ups', label: 'Follow-ups', icon: AlarmClock, badge: due },
     { id: 'reports', label: 'Reports', icon: BarChart3 },
-    ...(me.canManage ? [{ id: 'setup' as const, label: 'Stages', icon: Settings2 }] : []),
+    // Admins and managers who see every deal: the whole team's numbers and the forms in one place
+    ...(me.seeAll ? [{ id: 'dashboard' as const, label: 'Dashboard', icon: LayoutDashboard }] : []),
+    ...(me.canManage ? [{ id: 'forms' as const, label: 'Forms', icon: ClipboardList }, { id: 'setup' as const, label: 'Stages', icon: Settings2 }] : []),
   ]
+  // Phones: the bottom bar has Board, List, Follow-ups and Reports; these sit under the tiles
+  const extraTabs = tabs.filter((t) => t.id === 'dashboard' || t.id === 'forms')
   const tile = 'min-w-0 rounded-2xl border border-[#e3e8f2] dark:border-slate-800 bg-white dark:bg-[#111b21] px-3.5 py-3 text-left'
 
   return (
@@ -243,6 +249,17 @@ export function PipelineApp() {
             </button>
           </div>
 
+          {!!extraTabs.length && (
+            <div className="md:hidden flex gap-2 overflow-x-auto -mx-1 px-1">
+              {extraTabs.map(({ id, label, icon: Icon }) => (
+                <button key={id} type="button" onClick={() => go(tab === id ? 'board' : id)} aria-pressed={tab === id}
+                  className={`shrink-0 inline-flex items-center gap-1.5 h-10 px-3.5 rounded-xl border text-[14px] font-semibold cursor-pointer ${tab === id ? 'border-[#008069] bg-[#e7f5f0] text-[#006d5b] dark:bg-emerald-950/40 dark:text-emerald-300' : 'border-[#e3e8f2] dark:border-slate-700 bg-white dark:bg-[#111b21] text-[#4a5672] dark:text-slate-300'}`}>
+                  <Icon size={16} /> {label}
+                </button>
+              ))}
+            </div>
+          )}
+
           <div className="flex flex-col @6xl:flex-row @6xl:items-center gap-3">
           <div role="tablist" aria-label="Sales Pipeline" className="max-md:hidden inline-flex self-start shrink-0 rounded-2xl bg-white dark:bg-[#111b21] border border-[#e3e8f2] dark:border-slate-800 p-1 shadow-[0_1px_2px_rgba(14,27,61,0.04)]">
             {tabs.map(({ id, label, icon: Icon, badge }) => (
@@ -283,6 +300,8 @@ export function PipelineApp() {
         {tab === 'list' && <PipelineList data={data} onOpen={(id) => showDeal(id)} refreshKey={refreshKey} onImport={() => setImporting(true)} />}
         {tab === 'follow-ups' && <PipelineFollowUps data={data} deals={deals} tasks={tasks} onOpen={(id) => showDeal(id)} onUpdated={updated} onTaskChanged={taskChanged} flash={flash} />}
         {tab === 'reports' && <PipelineReports key={refreshKey} data={data} range={range} onRangeChange={setRange} />}
+        {tab === 'dashboard' && me.seeAll && <PipelineDashboard data={data} range={range} onRangeChange={setRange} />}
+        {tab === 'forms' && me.canManage && <PipelineForms orgId={data.orgId} flash={flash} />}
         {tab === 'setup' && me.canManage && <PipelineSetup orgId={data.orgId} flash={flash} onStagesChange={(stages: Stage[]) => setData({ ...data, stages })} />}
       </div>
 

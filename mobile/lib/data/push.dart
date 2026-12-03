@@ -135,6 +135,9 @@ class Push {
   Future<void> stop(Backend backend, LocalStore store) async {
     final token = _token;
     _token = null;
+    // Signed out: the app's own notices (booking checks, background notices) speak again until a phone registers
+    _ready = false;
+    Notifier.instance.pushOn = false;
     if (token == null) return;
     try {
       await backend.send('DELETE', '/api/mobile/devices', {'token': token}).timeout(const Duration(seconds: 6));

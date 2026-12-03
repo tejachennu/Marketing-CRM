@@ -179,7 +179,7 @@ class _IgChatsState extends State<_IgChats> {
       if (mounted) {
         setState(() {
           _messagesOff = data['messagesOff'] == true;
-          _waitMinutes = (data['waitMinutes'] as num?)?.toInt() ?? 0;
+          _waitMinutes = numOrNull(data['waitMinutes'])?.toInt() ?? 0;
         });
       }
     } catch (_) {
@@ -233,6 +233,9 @@ class _IgCommentsState extends State<_IgComments> {
   String _error = '';
   String _busy = '';
 
+  /// The newest load asked for: an older answer (the other filter) that arrives later is dropped.
+  int _ask = 0;
+
   @override
   void initState() {
     super.initState();
@@ -241,20 +244,29 @@ class _IgCommentsState extends State<_IgComments> {
 
   Future<void> _load({bool sync = false}) async {
     final app = AppScope.read(context);
+    final ask = ++_ask;
     try {
       final results = await Future.wait([
         app.backend.get('/api/instagram/comments', {'organizationId': app.orgId, 'filter': _all ? 'all' : 'open', if (sync) 'sync': '1'}),
         if (_posts.isEmpty) app.backend.get('/api/instagram/posts', {'organizationId': app.orgId}).catchError((_) => <String, dynamic>{}),
       ]);
-      if (!mounted) return;
+      if (!mounted || ask != _ask) return;
       setState(() {
         _error = '';
         _comments = [for (final c in (results[0]['comments'] as List? ?? const [])) Map<String, dynamic>.from(c)];
         if (results.length > 1) _posts = {for (final p in (results[1]['posts'] as List? ?? const [])) '${p['id']}': p as Map};
       });
     } catch (e) {
-      if (mounted) setState(() => _error = plain(e));
+      if (!mounted || ask != _ask) return;
+      // The comments already on screen stay; the reason shows as a note
+      if (_comments != null) toast(context, plain(e));
+      setState(() => _error = plain(e));
     }
+  }
+
+  void _retry() {
+    setState(() => _error = '');
+    _load(sync: true);
   }
 
   Future<void> _act(Map c, String action, {String text = ''}) async {
@@ -336,7 +348,13 @@ class _IgCommentsState extends State<_IgComments> {
           child: RefreshIndicator(
             onRefresh: () => _load(sync: true),
             child: list == null
-                ? (_error.isNotEmpty ? ListView(children: [EmptyState(icon: Icons.cloud_off, title: 'Could not load', text: _error)]) : const SkeletonList(rows: 5))
+                ? (_error.isNotEmpty
+                      ? ListView(
+                          children: [
+                            EmptyState(icon: Icons.cloud_off, title: 'Could not load comments', text: _error, action: FilledButton(onPressed: _retry, child: const Text('Try again'))),
+                          ],
+                        )
+                      : const SkeletonList(rows: 5))
                 : list.isEmpty
                 ? ListView(
                     children: [
@@ -353,7 +371,8 @@ class _IgCommentsState extends State<_IgComments> {
                     separatorBuilder: (_, _) => const Divider(height: 1, indent: 64),
                     itemBuilder: (context, i) {
                       final c = list[i];
-                      final post = _posts['${c['media_id']}'];
+                      // The server sends each comment's post; the posts list is the fallback
+                      final post = (c['post'] as Map?) ?? _posts['${c['media_id']}'];
                       final hidden = c['hidden'] == true;
                       final answered = c['replied_at'] != null || c['private_reply_at'] != null;
                       final busy = _busy.startsWith('${c['comment_id']}:');
@@ -462,8 +481,15 @@ class _IgPostsState extends State<_IgPosts> {
       final data = await app.backend.get('/api/instagram/posts', {'organizationId': app.orgId, if (fresh) 'fresh': '1'});
       if (mounted) setState(() => _posts = [for (final p in (data['posts'] as List? ?? const [])) Map<String, dynamic>.from(p)]);
     } catch (e) {
-      if (mounted) setState(() => _error = plain(e));
+      if (!mounted) return;
+      if (_posts != null) toast(context, plain(e));
+      setState(() => _error = plain(e));
     }
+  }
+
+  void _retry() {
+    setState(() => _error = '');
+    _load(fresh: true);
   }
 
   @override
@@ -485,7 +511,13 @@ class _IgPostsState extends State<_IgPosts> {
       body: RefreshIndicator(
         onRefresh: () => _load(fresh: true),
         child: posts == null
-            ? (_error.isNotEmpty ? ListView(children: [EmptyState(icon: Icons.cloud_off, title: 'Could not load', text: _error)]) : const SkeletonCards())
+            ? (_error.isNotEmpty
+                  ? ListView(
+                      children: [
+                        EmptyState(icon: Icons.cloud_off, title: 'Could not load your posts', text: _error, action: FilledButton(onPressed: _retry, child: const Text('Try again'))),
+                      ],
+                    )
+                  : const SkeletonCards())
             : posts.isEmpty
             ? ListView(children: const [EmptyState(icon: Icons.grid_on, title: 'No posts yet', text: 'Your Instagram posts show here. Tap New post to put one up from your phone.')])
             : GridView.builder(
@@ -575,6 +607,13 @@ class _NewIgPostScreenState extends State<NewIgPostScreen> {
     }
   }
 
+  /// Take a photo off the post: it is removed from our storage too (it was uploaded only for this post).
+  void _remove(String url) {
+    setState(() => _photos.remove(url));
+    final app = _app;
+    if (app != null) app.backend.send('DELETE', '/api/instagram/photos', {'organizationId': app.orgId, 'urls': [url]}).catchError((_) => <String, dynamic>{});
+  }
+
   Future<void> _post() async {
     if (_photos.isEmpty) return toast(context, 'Add at least one photo.');
     setState(() => _posting = true);
@@ -628,7 +667,7 @@ class _NewIgPostScreenState extends State<NewIgPostScreen> {
                             top: 2,
                             right: 2,
                             child: InkWell(
-                              onTap: () => setState(() => _photos.remove(url)),
+                              onTap: () => _remove(url),
                               child: Container(
                                 decoration: const BoxDecoration(color: Colors.black54, shape: BoxShape.circle),
                                 padding: const EdgeInsets.all(2),
@@ -744,8 +783,10 @@ class _IgAutoRepliesState extends State<_IgAutoReplies> {
       'hideWords': _hide.text.split(',').map((w) => w.trim()).where((w) => w.isNotEmpty).toList(),
     };
     try {
-      await AppScope.read(context).ask('/api/instagram', {'automation': automation}, method: 'PUT');
-      widget.onSaved?.call(automation);
+      final saved = await AppScope.read(context).ask('/api/instagram', {'automation': automation}, method: 'PUT');
+      // The server's cleaned copy (empty rules dropped, words in lower case) is what stays
+      final clean = saved['automation'] is Map ? Map<String, dynamic>.from(saved['automation'] as Map) : automation;
+      widget.onSaved?.call(clean);
       if (mounted) toast(context, 'Auto replies saved.');
     } catch (e) {
       if (mounted) toast(context, plain(e));

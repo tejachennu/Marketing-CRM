@@ -15,7 +15,8 @@ class ExtraBlank {
   /// The fixed start of a link (shown before the box).
   final String prefix;
 
-  /// What the template was approved with, filled in to start.
+  /// What the template was approved with (Meta's example). Shown only as a hint, never filled in: an example link
+  /// ending sent as it is gives the customer a broken link.
   final String suggested;
 }
 
@@ -39,7 +40,7 @@ class TemplateParts {
         final examples = ((c['example'] as Map?)?['header_text'] as List?) ?? const [];
         final keys = RegExp(r'\{\{\s*([\w]+)\s*\}\}').allMatches(header!).map((m) => m.group(1)!).toSet().toList();
         for (var i = 0; i < keys.length; i++) {
-          extras.add(ExtraBlank('header_text_${i + 1}', 'Title {{${keys[i]}}}', '', i < examples.length ? '${examples[i]}' : ''));
+          extras.add(ExtraBlank('header_text_${i + 1}', 'Title blank ${keys[i]}', '', i < examples.length ? '${examples[i]}' : ''));
         }
       }
       if (type == 'BODY') body = '${c['text'] ?? ''}';
@@ -176,7 +177,15 @@ class _TemplatePickerState extends State<_TemplatePicker> {
           child: ListView(
             shrinkWrap: true,
             children: [
-              Text(parts == null ? 'Send a template' : _chosen!['name'], style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700)),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(parts == null ? 'Send a template' : '${_chosen!['name']}', style: const TextStyle(fontSize: 19, fontWeight: FontWeight.w700)),
+                  ),
+                  // The sheet is almost full height, so tapping outside does not reach: a way out that is easy to find
+                  IconButton(tooltip: 'Close', onPressed: () => Navigator.pop(context), icon: const Icon(Icons.close)),
+                ],
+              ),
               const SizedBox(height: 4),
               Text(parts == null ? 'Only templates Meta approved can be sent.' : 'Fill the blanks. This is how it will look.', style: const TextStyle(color: Brand.muted)),
               const SizedBox(height: 14),
@@ -197,9 +206,8 @@ class _TemplatePickerState extends State<_TemplatePicker> {
                         final chosen = TemplateParts(t);
                         final blanks = chosen.blanks;
                         if (blanks.isNotEmpty && widget.firstName.isNotEmpty) _values[blanks.first] = widget.firstName;
-                        for (final extra in chosen.extras) {
-                          if (extra.suggested.isNotEmpty) _values[extra.key] = extra.suggested;
-                        }
+                        // Title and link blanks start empty: Meta's approval example is only a hint (sent as it is,
+                        // it would give the customer a broken link)
                       }),
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.start,
@@ -231,7 +239,7 @@ class _TemplatePickerState extends State<_TemplatePicker> {
                     padding: const EdgeInsets.only(bottom: 10),
                     child: TextFormField(
                       initialValue: _values[blank],
-                      decoration: InputDecoration(labelText: 'Blank {{$blank}}'),
+                      decoration: InputDecoration(labelText: 'Blank $blank'),
                       onChanged: (v) => setState(() => _values[blank] = v),
                     ),
                   ),
@@ -240,7 +248,12 @@ class _TemplatePickerState extends State<_TemplatePicker> {
                     padding: const EdgeInsets.only(bottom: 10),
                     child: TextFormField(
                       initialValue: _values[extra.key],
-                      decoration: InputDecoration(labelText: extra.label, helperText: extra.prefix.isEmpty ? null : 'Link: ${extra.prefix}…', helperMaxLines: 2),
+                      decoration: InputDecoration(
+                        labelText: extra.label,
+                        hintText: extra.suggested.isEmpty ? null : 'like ${extra.suggested}',
+                        helperText: extra.prefix.isEmpty ? null : 'Link: ${extra.prefix}…',
+                        helperMaxLines: 2,
+                      ),
                       onChanged: (v) => setState(() => _values[extra.key] = v),
                     ),
                   ),

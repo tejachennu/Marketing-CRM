@@ -7,6 +7,7 @@ import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../chats/chat_screen.dart';
 import 'campaigns_screen.dart';
+import '../../data/backend.dart';
 
 /// One campaign: how it did, what went out, who replied (to answer them), and each person's state.
 /// Send now / cancel a scheduled one, stop one that is sending, or send again to those who missed it.
@@ -61,7 +62,7 @@ class _CampaignScreenState extends State<CampaignScreen> {
       await AppScope.read(context).load(_key, '/api/campaigns', query: {'id': widget.campaignId}, force: true, rethrowErrors: true);
       if (mounted && _error != null) setState(() => _error = null);
     } catch (e) {
-      if (mounted) setState(() => _error = '$e'.replaceFirst('Exception: ', ''));
+      if (mounted) setState(() => _error = plainError(e));
     }
   }
 
@@ -95,7 +96,7 @@ class _CampaignScreenState extends State<CampaignScreen> {
       if (mounted) toast(context, done);
       _load();
     } catch (e) {
-      if (mounted) toast(context, '$e'.replaceFirst('Exception: ', ''));
+      if (mounted) toast(context, plainError(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -108,11 +109,11 @@ class _CampaignScreenState extends State<CampaignScreen> {
     final c = Map<String, dynamic>.from(data?['campaign'] as Map? ?? const {});
     final people = [for (final p in (data?['conversations'] as List? ?? const [])) Map<String, dynamic>.from(p)];
     final status = '${c['status'] ?? ''}';
-    final total = (c['total_contacts'] as num?)?.toInt() ?? people.length;
-    final sent = (c['sent_count'] as num?)?.toInt() ?? 0;
-    final failed = (c['failed_count'] as num?)?.toInt() ?? 0;
+    final total = numOrNull(c['total_contacts'])?.toInt() ?? people.length;
+    final sent = numOrNull(c['sent_count'])?.toInt() ?? 0;
+    final failed = numOrNull(c['failed_count'])?.toInt() ?? 0;
     // The campaign's own totals when the server has them, else counted from the people listed
-    int most(Object? saved, int counted) => [(saved as num?)?.toInt() ?? 0, counted].reduce((a, b) => a > b ? a : b);
+    int most(Object? saved, int counted) => [numOrNull(saved)?.toInt() ?? 0, counted].reduce((a, b) => a > b ? a : b);
     final delivered = most(c['delivered_count'], people.where((p) => p['dispatch_status'] == 'DELIVERED' || p['dispatch_status'] == 'READ').length);
     final read = most(c['read_count'], people.where((p) => p['dispatch_status'] == 'READ').length);
     final replied = people.where((p) => p['has_replied'] == true).toList()
@@ -347,7 +348,7 @@ class _CampaignScreenState extends State<CampaignScreen> {
                   final p = replied[i];
                   final contact = _contact(p);
                   final last = p['last_message'] as Map?;
-                  final unread = (p['unread_count'] as num?)?.toInt() ?? 0;
+                  final unread = numOrNull(p['unread_count'])?.toInt() ?? 0;
                   return ListTile(
                     contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
                     leading: Avatar(contactName(contact), size: 42),

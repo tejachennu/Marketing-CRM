@@ -1,5 +1,4 @@
 import 'package:flutter/painting.dart' show Color;
-
 import '../../data/format.dart';
 
 /// The store's rules, mirrored from the web (`lib/commerce/commerce-utils.ts`,
@@ -46,11 +45,33 @@ const _transitions = {
 
 List<String> nextStatuses(Object? status) => _transitions['$status'] ?? const [];
 
+/// A number from the server, which may arrive as a number or as text.
+num asNum(Object? value) => value is num ? value : num.tryParse('${value ?? ''}') ?? 0;
+
 bool needsRefund(Map order) => order['status'] == 'canceled' && order['payment_status'] == 'paid';
 
 /// "₹1,050", "$12.50": always in the business's currency (one for the whole business, More → Currency). The
 /// currency saved on an order or product is not used: the older default made most of them USD.
 String formatMoney(Object? amount, [Object? currency]) => formatRupees(amount);
+
+/// An offer's name; when none was typed, made from the offer like the server does ("10% off",
+/// "Free delivery on ₹999 or more"; defaultTitle in lib/commerce/discounts.ts).
+String offerTitle(Map d) {
+  final title = '${d['title'] ?? ''}'.trim();
+  if (title.isNotEmpty) return title;
+  String n(Object? v) {
+    final x = asNum(v);
+    return x == x.roundToDouble() ? '${x.toInt()}' : '$x';
+  }
+  final min = asNum(d['min_order']);
+  final above = min > 0 ? ' on ${formatMoney(min)} or more' : '';
+  return switch (d['kind']) {
+    'percent' => '${n(d['value'])}% off$above',
+    'flat' => '${formatMoney(d['value'])} off$above',
+    'free_delivery' => 'Free delivery$above',
+    _ => 'Buy ${n(d['buy_qty'])} get ${n(d['get_qty'])} free$above',
+  };
+}
 
 String customerName(Map order) {
   final contact = (order['contact'] as Map?) ?? const {};
@@ -71,6 +92,9 @@ String itemSummary(Map order) {
   if (order['payment_status'] == 'paid') return ('Paid', false);
   if (order['payment_status'] == 'refunded') return ('Refunded', false);
   if (order['payment_status'] == 'failed') return ('Last payment attempt failed', true);
+  if (order['status'] == 'canceled') return ('Not paid (order canceled)', false);
+  final handover = '${(order['shipping_address'] as Map?)?['handover'] ?? ''}';
+  if (handover == 'pickup') return ('To be collected when they pick it up', false);
   if (order['payment_method'] == 'cod') return ('To be collected on delivery', false);
   return ('Not paid yet', false);
 }
@@ -164,7 +188,7 @@ bool isInCatalog(Map product) {
   return (product['metadata'] as Map?)?['source'] == 'meta' || state == 'synced' || state == 'pending';
 }
 
-bool inStock(Map product) => product['is_available'] != false && ((product['inventory_count'] as num?) ?? 1) > 0;
+bool inStock(Map product) => product['is_available'] != false && (numOrNull(product['inventory_count']) ?? 1) > 0;
 
 Map productAttributes(Map product) {
   final attributes = (product['metadata'] as Map?)?['attributes'];
@@ -276,7 +300,7 @@ List<GoLiveCheck> goLiveChecks(Map org, Map? meta) {
   } else if (status != null) {
     final linked = status['linked'] as Map?;
     final name = '${linked?['name'] ?? catalogId}';
-    final count = linked?['product_count'] as num?;
+    final count = numOrNull(linked?['product_count']);
     if (linked == null) {
       checks.add(
         GoLiveCheck(
@@ -313,7 +337,7 @@ List<GoLiveCheck> goLiveChecks(Map org, Map? meta) {
   } else if (catalog['product_count'] == 0) {
     checks.add(GoLiveCheck('catalog', t, 'error', '“${catalog['name'] ?? catalogId}” has no products yet. Add products in the Products tab.', fix: 'store_settings'));
   } else {
-    final count = catalog['product_count'] as num?;
+    final count = numOrNull(catalog['product_count']);
     checks.add(GoLiveCheck('catalog', t, 'ok', '${catalog['name'] ?? catalogId}${count != null ? ' · $count product${count == 1 ? '' : 's'}' : ''}'));
   }
 

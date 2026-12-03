@@ -27,21 +27,30 @@ void openNotice(AppState app, String payload, {bool waited = false}) {
   }
   if (payload.startsWith('chat:')) {
     final id = payload.substring(5);
+    // Already on screen: nothing to open (a second copy would stack on top)
+    if (app.openChatId == id) return;
     final conv = app.findChat(id);
     if (conv != null) {
       nav.push(MaterialPageRoute(builder: (_) => ChatScreen(conversation: Map<String, dynamic>.from(conv))));
     } else {
-      // Not loaded yet (the app was just opened by the notification): bring the chats up to date, then open it
-      unawaited(
-        app.syncNow().then((_) {
-          final fresh = app.findChat(id);
-          if (fresh != null) navigatorKey.currentState?.push(MaterialPageRoute(builder: (_) => ChatScreen(conversation: Map<String, dynamic>.from(fresh))));
-        }),
-      );
+      // Not loaded yet (the app was just opened by the notification): bring the chats up to date, then open it;
+      // an older chat that is not among the newest is fetched by itself
+      unawaited(() async {
+        await app.syncNow();
+        var fresh = app.findChat(id);
+        if (fresh == null) {
+          try {
+            final data = await app.backend.get('/api/conversations', {'organizationId': app.orgId, 'id': id});
+            final list = data['conversations'] as List? ?? const [];
+            if (list.isNotEmpty) fresh = Map<String, dynamic>.from(list.first as Map);
+          } catch (_) {}
+        }
+        if (fresh != null && app.openChatId != id) navigatorKey.currentState?.push(MaterialPageRoute(builder: (_) => ChatScreen(conversation: Map<String, dynamic>.from(fresh!))));
+      }());
     }
-  } else if (payload == 'bookings') {
+  } else if (payload == 'bookings' && app.frontDeskOn) {
     nav.push(MaterialPageRoute(builder: (_) => const FrontDeskScreen(initialTab: 1)));
-  } else if (payload == 'tickets') {
+  } else if (payload == 'tickets' && app.whatsappOn) {
     nav.push(MaterialPageRoute(builder: (_) => const TicketsScreen()));
   } else if (payload == 'orders' && app.storeOn) {
     nav.push(MaterialPageRoute(builder: (_) => const StoreScreen()));

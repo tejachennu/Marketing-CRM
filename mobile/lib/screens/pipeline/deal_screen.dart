@@ -336,9 +336,9 @@ class _DealScreenState extends State<DealScreen> {
             if (deal == null) return const Scaffold(body: SizedBox.shrink());
             final boot = PipelineBoot.of(AppScope.of(ctx));
             return Scaffold(
-              backgroundColor: Colors.white,
-              appBar: AppBar(title: const Text('Deal info')),
-              body: RefreshIndicator(onRefresh: _load, child: ListView(padding: const EdgeInsets.only(bottom: 32), children: _details(ctx, boot, deal))),
+              backgroundColor: Brand.page,
+              appBar: AppBar(title: const Text('Deal details')),
+              body: RefreshIndicator(onRefresh: _load, child: ListView(padding: const EdgeInsets.only(bottom: 24), children: _details(ctx, boot, deal))),
             );
           },
         ),
@@ -459,7 +459,7 @@ class _DealScreenState extends State<DealScreen> {
               _ => null,
             },
             itemBuilder: (_) => [
-              const PopupMenuItem(value: 'info', child: Text('Deal info')),
+              const PopupMenuItem(value: 'info', child: Text('Deal details')),
               if (boot.canAssign) const PopupMenuItem(value: 'give', child: Text('Give to…')),
               if (boot.canWrite && open) ...[
                 const PopupMenuItem(value: 'follow', child: Text('Next follow-up')),
@@ -617,179 +617,361 @@ class _DealScreenState extends State<DealScreen> {
     );
   }
 
-  /// Everything about the deal (the details page): the customer, value, who has it and their chat, stage, won / lost,
-  /// follow-up, tasks, products and quotes.
+  /// Move the deal to another stage: the stages as a list, the current one ticked.
+  Future<void> _pickStage(PipelineBoot boot, int at) async {
+    final picked = await showModalBottomSheet<int>(
+      context: context,
+      showDragHandle: true,
+      builder: (sheet) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            const Padding(padding: EdgeInsets.fromLTRB(20, 0, 20, 8), child: Text('Move to which stage?', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700))),
+            for (var i = 0; i < boot.stages.length; i++)
+              ListTile(
+                leading: CircleAvatar(
+                  radius: 14,
+                  backgroundColor: i <= at ? Brand.blue : Brand.page,
+                  child: Text('${i + 1}', style: TextStyle(fontSize: 13, fontWeight: FontWeight.w700, color: i <= at ? Colors.white : Brand.muted)),
+                ),
+                title: Text('${boot.stages[i]['name']}', style: TextStyle(fontWeight: i == at ? FontWeight.w700 : FontWeight.w500)),
+                trailing: i == at ? const Icon(Icons.check, color: Brand.blue) : null,
+                onTap: () => Navigator.pop(sheet, i),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (picked == null || picked == at || !mounted) return;
+    await _change({'pipeline_stage_id': boot.stages[picked]['id']}, 'Moved to ${boot.stages[picked]['name']}.', key: 'stage');
+  }
+
+  /// Everything about the deal (the Details page), like a WhatsApp contact page: the customer on top, then white cards
+  /// with one fact per row (icon, a small grey label saying what it is, the value, and what you can do with it).
   List<Widget> _details(BuildContext context, PipelineBoot boot, Map<String, dynamic> deal) {
     final app = AppScope.of(context);
     final status = '${deal['status'] ?? 'active'}';
     final open = status == 'active';
     final owner = deal['assigned_to'];
     final stageIndex = boot.stageIndex(deal['pipeline_stage_id']);
+    final stageName = stageIndex >= 0 && stageIndex < boot.stages.length ? '${boot.stages[stageIndex]['name']}' : 'No stage';
     final chatElsewhere = _hasChatOwner && owner != null && _chatOwner != owner;
     final openTasks = _tasks.where((t) => t['done_at'] == null).toList();
     final doneTasks = _tasks.where((t) => t['done_at'] != null).toList();
     final lines = [for (final l in (_products?['items'] as List? ?? const [])) Map<String, dynamic>.from(l as Map)];
     final quotes = [for (final q in (_products?['quotes'] as List? ?? const [])) Map<String, dynamic>.from(q as Map)];
     final created = DateTime.tryParse('${deal['created_at']}');
+    final phone = dealPhone(deal) ?? '';
     final busy = _busy.isNotEmpty;
+    final write = boot.canWrite && !busy;
 
-    Widget action(IconData icon, String label, VoidCallback? onTap) => Expanded(
-      child: Material(
-        color: Brand.page,
-        borderRadius: BorderRadius.circular(14),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(14),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(vertical: 10),
-            child: Column(children: [Icon(icon, color: Brand.blue), const SizedBox(height: 4), Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Brand.textSoft))]),
+    Widget round(IconData icon, String label, VoidCallback? onTap) => Expanded(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(12),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Column(
+            children: [
+              Container(
+                width: 48,
+                height: 48,
+                decoration: BoxDecoration(shape: BoxShape.circle, border: Border.all(color: Brand.line)),
+                child: Icon(icon, color: Brand.blue),
+              ),
+              const SizedBox(height: 6),
+              Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600, color: Brand.blue)),
+            ],
           ),
         ),
       ),
     );
 
+    final closedLine = [
+      statusLabels[status] ?? status,
+      if (deal['won_at'] != null) formatDay(toIst(DateTime.parse('${deal['won_at']}'))),
+      if (deal['lost_at'] != null) formatDay(toIst(DateTime.parse('${deal['lost_at']}'))),
+    ].join(' on ');
+
     return [
-      // Like a WhatsApp contact page: the picture, the name, then the big numbers
-      Padding(
-        padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
-        child: Column(
-          children: [
-            Avatar(dealCustomer(deal), size: 84),
-            const SizedBox(height: 10),
-            Text(dealCustomer(deal), textAlign: TextAlign.center, style: const TextStyle(fontSize: 21, fontWeight: FontWeight.w700)),
-            if (dealPhone(deal) != null && '${dealPhone(deal)}'.isNotEmpty) Text(showPhone(dealPhone(deal)), style: const TextStyle(color: Brand.muted)),
-            const SizedBox(height: 6),
-            Text('${deal['title'] ?? 'Untitled deal'}', textAlign: TextAlign.center, style: const TextStyle(fontSize: 15, color: Brand.textSoft)),
-            const SizedBox(height: 8),
-            Text(deal['value'] == null ? 'No value yet' : dealMoney(deal['value']), style: TextStyle(fontSize: deal['value'] == null ? 16 : 28, fontWeight: FontWeight.w700, color: deal['value'] == null ? Brand.faint : Brand.text)),
-            Text(
-              [if (created != null) 'Came in on ${formatDay(toIst(created))}', if (deal['priority'] == 'high' && open) 'Hot'].join(' · '),
-              style: const TextStyle(fontSize: 13, color: Brand.muted),
-            ),
-            const SizedBox(height: 14),
-            Row(
-              children: [
-                action(Icons.chat_outlined, _conversationId != null ? 'Chat' : 'WhatsApp', () => openCustomerChat(context, app, deal, _conversationId)),
-                const SizedBox(width: 8),
-                action(Icons.call_outlined, 'Call', () => callCustomer(context, dealPhone(deal))),
-                if (boot.canAssign) ...[
-                  const SizedBox(width: 8),
-                  action(Icons.person_add_alt, 'Give', busy ? null : () => _give(boot)),
-                ],
-              ],
-            ),
-          ],
-        ),
-      ),
-      const Divider(height: 1),
-
-      // Who has the deal, and who has the chat
-      const GreenLabel('Who has it'),
-      ListTile(
-        leading: owner == null ? const CircleAvatar(radius: 20, backgroundColor: Brand.page, child: Icon(Icons.person_off_outlined, color: Brand.faint)) : Avatar(boot.who(owner), size: 40),
-        title: Text(owner == null ? 'No one yet' : boot.who(owner), style: const TextStyle(fontWeight: FontWeight.w600)),
-        subtitle: const Text('Has the deal'),
-        trailing: boot.canAssign ? TextButton(onPressed: busy ? null : () => _give(boot), child: Text(_busy == 'owner' ? 'Giving…' : 'Give to')) : null,
-      ),
-      if (_hasChatOwner)
-        ListTile(
-          leading: const CircleAvatar(radius: 20, backgroundColor: Brand.blueSoft, child: Icon(Icons.forum_outlined, color: Brand.blue, size: 20)),
-          title: Text(_chatOwner == null ? 'No one has the chat' : 'Chat with ${boot.who(_chatOwner)}', style: const TextStyle(fontWeight: FontWeight.w600)),
-          subtitle: Text(chatElsewhere ? 'Not the same person as the deal' : 'The customer\'s WhatsApp chat', style: TextStyle(color: chatElsewhere ? Brand.red : Brand.muted)),
-          trailing: chatElsewhere && boot.canAssign
-              ? TextButton(onPressed: busy ? null : () => _chatToOwner(boot), child: Text(_busy == 'chat' ? 'Giving…' : 'Give to ${firstName(boot.who(owner))}'))
-              : null,
-        ),
-
-      // Stage as steps, or how it closed
-      GreenLabel(open ? 'Stage' : 'Closed'),
-      if (!open)
-        ListTile(
-          title: Text(
-            [statusLabels[status] ?? status, if (deal['won_at'] != null) formatWhen('${deal['won_at']}'), if (deal['lost_at'] != null) formatWhen('${deal['lost_at']}')].join(' · '),
-            style: TextStyle(fontWeight: FontWeight.w600, color: status == 'won' ? Brand.blue : Brand.text),
-          ),
-          subtitle: '${deal['won_lost_reason'] ?? ''}'.isEmpty ? null : Text('${deal['won_lost_reason']}'),
-          trailing: boot.canWrite ? TextButton(onPressed: busy ? null : () => _change({'status': 'active'}, 'Deal reopened.', key: 'status'), child: const Text('Reopen')) : null,
-        )
-      else ...[
-        _StageSteps(
-          stages: boot.stages,
-          at: stageIndex,
-          onPick: !boot.canWrite || busy ? null : (i) => _change({'pipeline_stage_id': boot.stages[i]['id']}, 'Moved to ${boot.stages[i]['name']}.', key: 'stage'),
-        ),
-        if (boot.canWrite)
+      // The customer
+      _InfoCard(
+        children: [
           Padding(
-            padding: const EdgeInsets.fromLTRB(8, 2, 8, 0),
-            child: Wrap(
+            padding: const EdgeInsets.fromLTRB(16, 20, 16, 8),
+            child: Column(
               children: [
-                TextButton.icon(onPressed: busy ? null : () => _close('won'), icon: const Icon(Icons.emoji_events_outlined), label: const Text('Won')),
-                TextButton.icon(onPressed: busy ? null : () => _close('lost'), style: TextButton.styleFrom(foregroundColor: Brand.textSoft), icon: const Icon(Icons.block), label: const Text('Lost')),
-                TextButton(onPressed: busy ? null : () => _change({'status': 'on_hold'}, 'Put on hold.', key: 'status'), style: TextButton.styleFrom(foregroundColor: Brand.textSoft), child: const Text('On hold')),
+                Avatar(dealCustomer(deal), size: 88),
+                const SizedBox(height: 12),
+                Text(dealCustomer(deal), textAlign: TextAlign.center, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.w700)),
+                if (phone.isNotEmpty) ...[
+                  const SizedBox(height: 2),
+                  Text(showPhone(phone), style: const TextStyle(fontSize: 15, color: Brand.muted)),
+                ],
+                const SizedBox(height: 10),
+                Row(
+                  children: [
+                    round(Icons.chat_outlined, 'Chat', () => openCustomerChat(context, app, deal, _conversationId)),
+                    round(Icons.call_outlined, 'Call', phone.isEmpty ? null : () => callCustomer(context, phone)),
+                    if (boot.canAssign) round(Icons.person_add_alt, 'Give', busy ? null : () => _give(boot)),
+                  ],
+                ),
               ],
             ),
           ),
-
-        // Next follow-up: one line
-        const GreenLabel('Next follow-up'),
-        ListTile(
-          title: FollowText(deal['next_follow_up_at'] as String?, empty: 'Not set', size: 15),
-          trailing: boot.canWrite ? TextButton(onPressed: busy ? null : () => _changeFollowUp(deal), child: const Text('Change')) : null,
-          onTap: boot.canWrite && !busy ? () => _changeFollowUp(deal) : null,
-        ),
-      ],
-
-      // Tasks
-      GreenLabel(
-        'Tasks${openTasks.isEmpty ? '' : ' · ${openTasks.length}'}',
-        trailing: boot.canWrite ? TextButton.icon(onPressed: () => _addTask(boot), icon: const Icon(Icons.add, size: 18), label: const Text('Add')) : null,
+        ],
       ),
-      if (!_loaded && _error.isEmpty)
-        const Padding(padding: EdgeInsets.all(16), child: LinearProgressIndicator())
-      else if (!_loaded)
-        const SizedBox.shrink()
-      else if (_tasks.isEmpty)
-        const Padding(padding: EdgeInsets.fromLTRB(16, 0, 16, 4), child: Text('No tasks. Add one to get a reminder when it is time.', style: TextStyle(color: Brand.muted)))
-      else
-        for (final t in [...openTasks, ...doneTasks])
-          ListTile(
-            leading: IconButton(
-              tooltip: t['done_at'] == null ? 'Mark done' : 'Not done yet',
-              // Only a manager, the person it is for, or whoever made it (as the server)
-              onPressed: boot.canWrite && (boot.canAssign || '${t['assigned_to']}' == boot.me || '${t['created_by']}' == boot.me) ? () => _tick(t) : null,
-              icon: Icon(t['done_at'] == null ? Icons.radio_button_unchecked : Icons.check_circle, color: Brand.blue),
-            ),
-            title: Text('${t['title']}', style: TextStyle(decoration: t['done_at'] != null ? TextDecoration.lineThrough : null, color: t['done_at'] != null ? Brand.faint : Brand.text)),
-            subtitle: t['done_at'] != null
-                ? null
-                : Row(children: [Flexible(child: FollowText(t['due_at'] as String?, empty: 'No time')), if ('${t['assigned_to']}' != boot.me) ...[const SizedBox(width: 10), OwnerTag(boot.who(t['assigned_to']))]]),
+
+      // The deal itself
+      _InfoCard(
+        title: 'About the deal',
+        children: [
+          _InfoRow(icon: Icons.work_outline, label: 'Deal', value: '${deal['title'] ?? 'Untitled deal'}'),
+          _InfoRow(
+            icon: Icons.currency_rupee,
+            label: 'Value',
+            value: deal['value'] == null ? 'Not set yet' : dealMoney(deal['value']),
+            valueStyle: deal['value'] == null ? const TextStyle(fontSize: 16, color: Brand.faint) : const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
           ),
+          if (open)
+            _InfoRow(
+              icon: Icons.linear_scale,
+              label: 'Stage',
+              value: stageIndex >= 0 ? '$stageName  ·  step ${stageIndex + 1} of ${boot.stages.length}' : stageName,
+              below: stageIndex >= 0 ? _StageBar(count: boot.stages.length, at: stageIndex) : null,
+              action: write ? 'Move' : null,
+              onTap: write ? () => _pickStage(boot, stageIndex) : null,
+            )
+          else
+            _InfoRow(
+              icon: status == 'won' ? Icons.emoji_events_outlined : Icons.flag_outlined,
+              label: 'Result',
+              value: closedLine,
+              valueStyle: TextStyle(fontSize: 16, fontWeight: FontWeight.w700, color: status == 'won' ? Brand.blue : Brand.text),
+              note: '${deal['won_lost_reason'] ?? ''}'.isEmpty ? null : '${deal['won_lost_reason']}',
+            ),
+          _InfoRow(
+            icon: Icons.event_outlined,
+            label: 'Came in on',
+            value: created == null ? '—' : formatDay(toIst(created)),
+            note: deal['priority'] == 'high' && open ? 'Hot deal' : null,
+          ),
+        ],
+      ),
+
+      // Who works on it
+      _InfoCard(
+        title: 'Who has it',
+        children: [
+          _InfoRow(
+            leading: owner == null ? null : Avatar(boot.who(owner), size: 36),
+            icon: Icons.person_off_outlined,
+            label: 'Deal is with',
+            value: owner == null ? 'No one yet' : boot.who(owner),
+            action: boot.canAssign ? (_busy == 'owner' ? 'Giving…' : 'Change') : null,
+            onTap: boot.canAssign && !busy ? () => _give(boot) : null,
+          ),
+          if (_hasChatOwner)
+            _InfoRow(
+              icon: Icons.forum_outlined,
+              label: 'WhatsApp chat is with',
+              value: _chatOwner == null ? 'No one' : boot.who(_chatOwner),
+              note: chatElsewhere ? 'Not the same person as the deal' : null,
+              noteColor: Brand.red,
+              action: chatElsewhere && boot.canAssign ? (_busy == 'chat' ? 'Giving…' : 'Give to ${firstName(boot.who(owner))}') : null,
+              onTap: chatElsewhere && boot.canAssign && !busy ? () => _chatToOwner(boot) : null,
+            ),
+        ],
+      ),
+
+      // What to do next
+      _InfoCard(
+        title: 'What to do next',
+        trailing: boot.canWrite ? TextButton.icon(onPressed: () => _addTask(boot), icon: const Icon(Icons.add, size: 18), label: const Text('Add task')) : null,
+        children: [
+          if (open)
+            _InfoRow(
+              icon: Icons.alarm,
+              label: 'Next follow-up',
+              valueWidget: FollowText(deal['next_follow_up_at'] as String?, empty: 'Not set', size: 16),
+              action: write ? 'Change' : null,
+              onTap: write ? () => _changeFollowUp(deal) : null,
+            ),
+          if (!_loaded && _error.isEmpty)
+            const Padding(padding: EdgeInsets.all(16), child: LinearProgressIndicator())
+          else if (_loaded && _tasks.isEmpty)
+            const _InfoRow(icon: Icons.task_alt, label: 'Tasks', value: 'No tasks yet', valueStyle: TextStyle(fontSize: 15, color: Brand.faint))
+          else
+            for (final t in [...openTasks, ...doneTasks])
+              _InfoRow(
+                leading: IconButton(
+                  tooltip: t['done_at'] == null ? 'Mark done' : 'Not done yet',
+                  // Only a manager, the person it is for, or whoever made it (as the server)
+                  onPressed: boot.canWrite && (boot.canAssign || '${t['assigned_to']}' == boot.me || '${t['created_by']}' == boot.me) ? () => _tick(t) : null,
+                  icon: Icon(t['done_at'] == null ? Icons.radio_button_unchecked : Icons.check_circle, color: Brand.blue),
+                ),
+                icon: Icons.task_alt,
+                label: t['done_at'] != null ? 'Task · done' : ('${t['assigned_to']}' == boot.me ? 'Task for you' : 'Task for ${firstName(boot.who(t['assigned_to']))}'),
+                value: '${t['title']}',
+                valueStyle: t['done_at'] != null ? const TextStyle(fontSize: 15, color: Brand.faint, decoration: TextDecoration.lineThrough) : null,
+                below: t['done_at'] != null ? null : FollowText(t['due_at'] as String?, empty: 'No time'),
+              ),
+        ],
+      ),
 
       // Products and quotes (made on the website)
-      if (lines.isNotEmpty || quotes.isNotEmpty) ...[
-        const GreenLabel('Products and quotes'),
-        for (final l in lines)
-          ListTile(
-            dense: true,
-            title: Text('${l['name']}'),
-            subtitle: Text('${l['quantity']} × ${dealMoney(l['price'])}${(l['gst_rate'] as num? ?? 0) > 0 ? ' · GST ${l['gst_rate']}%' : ''}'),
-          ),
-        if (lines.isNotEmpty)
-          ListTile(
-            dense: true,
-            title: const Text('Total', style: TextStyle(fontWeight: FontWeight.w700)),
-            trailing: Text(dealMoney((_products?['totals'] as Map?)?['total']), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
-          ),
-        for (final q in quotes)
-          ListTile(
-            dense: true,
-            leading: const Icon(Icons.description_outlined),
-            title: Text('${q['number']} · ${dealMoney(q['total'])}'),
-            subtitle: Text(quoteState(q, DateTime.now())),
-          ),
-      ],
+      if (lines.isNotEmpty || quotes.isNotEmpty)
+        _InfoCard(
+          title: 'Products and quotes',
+          children: [
+            for (final l in lines)
+              _InfoRow(
+                icon: Icons.inventory_2_outlined,
+                label: '${l['quantity']} × ${dealMoney(l['price'])}${(l['gst_rate'] as num? ?? 0) > 0 ? ' · GST ${l['gst_rate']}%' : ''}',
+                value: '${l['name']}',
+              ),
+            if (lines.isNotEmpty)
+              _InfoRow(icon: Icons.receipt_long_outlined, label: 'Total', value: dealMoney((_products?['totals'] as Map?)?['total']), valueStyle: const TextStyle(fontSize: 17, fontWeight: FontWeight.w700)),
+            for (final q in quotes) _InfoRow(icon: Icons.description_outlined, label: 'Quote ${q['number']} · ${quoteState(q, DateTime.now())}', value: dealMoney(q['total'])),
+          ],
+        ),
+
+      // Close the deal, like WhatsApp's actions at the bottom of a contact
+      if (boot.canWrite)
+        _InfoCard(
+          children: open
+              ? [
+                  _ActionRow(icon: Icons.emoji_events_outlined, text: 'Mark as won', color: Brand.blue, onTap: busy ? null : () => _close('won')),
+                  _ActionRow(icon: Icons.block, text: 'Mark as lost', color: Brand.red, onTap: busy ? null : () => _close('lost')),
+                  _ActionRow(icon: Icons.pause_circle_outline, text: 'Put on hold', color: Brand.textSoft, onTap: busy ? null : () => _change({'status': 'on_hold'}, 'Put on hold.', key: 'status')),
+                ]
+              : [_ActionRow(icon: Icons.replay, text: 'Reopen this deal', color: Brand.blue, onTap: busy ? null : () => _change({'status': 'active'}, 'Deal reopened.', key: 'status'))],
+        ),
     ];
   }
+}
+
+/// A white card on the grey page, with an optional green title.
+class _InfoCard extends StatelessWidget {
+  const _InfoCard({required this.children, this.title, this.trailing});
+  final List<Widget> children;
+  final String? title;
+  final Widget? trailing;
+  @override
+  Widget build(BuildContext context) => Container(
+    margin: const EdgeInsets.only(bottom: 10),
+    color: Colors.white,
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (title != null)
+          Padding(
+            padding: EdgeInsets.fromLTRB(16, 12, trailing == null ? 16 : 4, trailing == null ? 4 : 0),
+            child: Row(
+              children: [
+                Expanded(child: Text(title!, style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w700, color: Brand.blue))),
+                ?trailing,
+              ],
+            ),
+          ),
+        ...children,
+      ],
+    ),
+  );
+}
+
+/// One fact: an icon, a small grey label saying what it is, the value (and a line under it), and what you can do.
+class _InfoRow extends StatelessWidget {
+  const _InfoRow({
+    required this.icon,
+    required this.label,
+    this.value,
+    this.valueWidget,
+    this.valueStyle,
+    this.note,
+    this.noteColor = Brand.muted,
+    this.below,
+    this.leading,
+    this.action,
+    this.onTap,
+  });
+  final IconData icon;
+  final String label;
+  final String? value;
+  final Widget? valueWidget;
+  final TextStyle? valueStyle;
+  final String? note;
+  final Color noteColor;
+  final Widget? below;
+  final Widget? leading;
+  final String? action;
+  final VoidCallback? onTap;
+  @override
+  Widget build(BuildContext context) => InkWell(
+    onTap: onTap,
+    child: Padding(
+      padding: const EdgeInsets.fromLTRB(16, 10, 12, 10),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.center,
+        children: [
+          SizedBox(width: 40, child: Center(child: leading ?? Icon(icon, color: Brand.muted, size: 24))),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(label, style: const TextStyle(fontSize: 12.5, color: Brand.muted)),
+                const SizedBox(height: 2),
+                valueWidget ?? Text(value ?? '', style: valueStyle ?? const TextStyle(fontSize: 16, color: Brand.text, fontWeight: FontWeight.w500)),
+                if (note != null) ...[const SizedBox(height: 2), Text(note!, style: TextStyle(fontSize: 13, color: noteColor))],
+                if (below != null) ...[const SizedBox(height: 6), below!],
+              ],
+            ),
+          ),
+          if (action != null) ...[
+            const SizedBox(width: 8),
+            Text(action!, style: TextStyle(fontWeight: FontWeight.w600, color: onTap == null ? Brand.faint : Brand.blue)),
+          ],
+        ],
+      ),
+    ),
+  );
+}
+
+/// A thin bar of the stages: done in green, the rest grey.
+class _StageBar extends StatelessWidget {
+  const _StageBar({required this.count, required this.at});
+  final int count;
+  final int at;
+  @override
+  Widget build(BuildContext context) => Row(
+    children: [
+      for (var i = 0; i < count; i++)
+        Expanded(
+          child: Container(
+            height: 5,
+            margin: EdgeInsets.only(right: i == count - 1 ? 0 : 4),
+            decoration: BoxDecoration(color: i <= at ? Brand.blue : Brand.line, borderRadius: BorderRadius.circular(3)),
+          ),
+        ),
+    ],
+  );
+}
+
+/// Won / lost / on hold at the bottom: a coloured icon and words, like WhatsApp's Block and Report rows.
+class _ActionRow extends StatelessWidget {
+  const _ActionRow({required this.icon, required this.text, required this.color, required this.onTap});
+  final IconData icon;
+  final String text;
+  final Color color;
+  final VoidCallback? onTap;
+  @override
+  Widget build(BuildContext context) => ListTile(
+    onTap: onTap,
+    minTileHeight: 52,
+    leading: SizedBox(width: 40, child: Icon(icon, color: color)),
+    title: Text(text, style: TextStyle(fontSize: 16, color: color, fontWeight: FontWeight.w600)),
+  );
 }
 
 /// "Today", "Yesterday", "To do": a small chip in the middle, like WhatsApp's day chips.
@@ -909,62 +1091,4 @@ class _TaskCard extends StatelessWidget {
       ],
     ),
   );
-}
-
-/// The stages as a line of steps: done and current in green, the rest grey; tap one to move the deal there.
-/// Names under the steps when there is room (five or fewer), else only the current one.
-class _StageSteps extends StatelessWidget {
-  const _StageSteps({required this.stages, required this.at, required this.onPick});
-  final List<Map<String, dynamic>> stages;
-  final int at;
-  final ValueChanged<int>? onPick;
-  @override
-  Widget build(BuildContext context) {
-    final names = stages.length <= 5;
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 4, 12, 0),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              for (var i = 0; i < stages.length; i++)
-                Expanded(
-                  child: Tooltip(
-                    message: 'Move to ${stages[i]['name']}',
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(8),
-                      onTap: onPick == null || i == at ? null : () => onPick!(i),
-                      child: Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 8),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Container(height: 6, decoration: BoxDecoration(color: i <= at ? Brand.blue : Brand.line, borderRadius: BorderRadius.circular(3))),
-                            if (names) ...[
-                              const SizedBox(height: 6),
-                              Text(
-                                '${stages[i]['name']}',
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(fontSize: 12, fontWeight: i == at ? FontWeight.w700 : FontWeight.w500, color: i == at ? Brand.blue : i < at ? Brand.textSoft : Brand.faint),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ),
-            ],
-          ),
-          if (!names && at >= 0)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(3, 0, 3, 4),
-              child: Text('${stages[at]['name']} · step ${at + 1} of ${stages.length}', style: const TextStyle(fontWeight: FontWeight.w700, color: Brand.blue)),
-            ),
-        ],
-      ),
-    );
-  }
 }

@@ -100,7 +100,7 @@ class _SignupScreenState extends State<SignupScreen> {
         // The account exists; signing in will work once the internet is back
         final messenger = ScaffoldMessenger.of(context);
         Navigator.of(context).popUntil((route) => route.isFirst);
-        messenger.showSnackBar(SnackBar(content: Text('$e')));
+        messenger.showSnackBar(SnackBar(content: Text(plainError(e))));
         return;
       }
       // Only the server's "that code is not right" turns the boxes red (not a dropped connection)
@@ -144,6 +144,8 @@ class _SignupScreenState extends State<SignupScreen> {
   }
 
   Future<void> _sendCode() async {
+    // The keyboard's Done can fire while the button's request is still on its way
+    if (_busy) return;
     setState(() => _triedLogin = true);
     if ((_emailErr ?? _passwordErr) != null) return;
     await _run(() async {

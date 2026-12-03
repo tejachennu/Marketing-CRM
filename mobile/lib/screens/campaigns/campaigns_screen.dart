@@ -10,6 +10,7 @@ import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import 'campaign_screen.dart';
 import 'new_campaign_screen.dart';
+import '../../data/backend.dart';
 
 export 'new_campaign_screen.dart' show NewCampaignScreen;
 
@@ -47,7 +48,7 @@ Future<bool> startDueCampaigns(AppState app) async {
   if (!app.online) return false;
   try {
     final data = await app.backend.get('/api/campaigns/scheduled', {'organizationId': app.orgId});
-    return ((data['triggeredCount'] as num?) ?? 0) > 0;
+    return (numOrNull(data['triggeredCount']) ?? 0) > 0;
   } catch (_) {
     return false;
   }
@@ -107,7 +108,7 @@ class _CampaignsScreenState extends State<CampaignsScreen> {
         _more.addAll([for (final c in (data['campaigns'] as List? ?? const [])) Map<String, dynamic>.from(c)]);
       });
     } catch (e) {
-      if (mounted) toast(context, 'Could not load more. ${'$e'.replaceFirst('Exception: ', '')}');
+      if (mounted) toast(context, 'Could not load more. ${plainError(e)}');
     } finally {
       if (mounted) setState(() => _loadingMore = false);
     }
@@ -150,7 +151,7 @@ class _CampaignsScreenState extends State<CampaignsScreen> {
           ];
     final campaigns = [...waiting.reversed, for (final c in (data?['campaigns'] as List? ?? const [])) Map<String, dynamic>.from(c), ..._more];
     final pages = ((data?['pagination'] as Map?)?['pages'] as num?)?.toInt() ?? 1;
-    int count(String key) => (summary?[key] as num?)?.toInt() ?? 0;
+    int count(String key) => numOrNull(summary?[key])?.toInt() ?? 0;
 
     final searchBox = SearchField(
       controller: _searchBox,
@@ -307,12 +308,12 @@ class CampaignCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = campaign;
     final status = '${c['status']}';
-    final total = (c['total_contacts'] as num?) ?? 0;
-    final sent = (c['sent_count'] as num?) ?? 0;
-    final read = (c['read_count'] as num?) ?? 0;
-    final failed = (c['failed_count'] as num?) ?? 0;
-    final replies = (c['active_chats_count'] as num?) ?? 0;
-    final toReply = (c['unread_chats_count'] as num?) ?? 0;
+    final total = numOrNull(c['total_contacts']) ?? 0;
+    final sent = numOrNull(c['sent_count']) ?? 0;
+    final read = numOrNull(c['read_count']) ?? 0;
+    final failed = numOrNull(c['failed_count']) ?? 0;
+    final replies = numOrNull(c['active_chats_count']) ?? 0;
+    final toReply = numOrNull(c['unread_chats_count']) ?? 0;
     final scheduled = status == 'SCHEDULED' && c['scheduled_at'] != null;
     final when = formatWhen(c['created_at']);
     final (icon, iconBg, iconFg) = switch (status) {

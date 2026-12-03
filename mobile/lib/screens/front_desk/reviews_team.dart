@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../data/app_state.dart';
 import '../../data/attendance_logic.dart';
@@ -68,6 +69,10 @@ class _ReviewsTabState extends State<ReviewsTab> {
   DateRangeChoice _range = const DateRangeChoice('month');
   bool _toCallOnly = false;
 
+  /// Reviews marked "Called back" on this screen: they stay marked (and off the count) until the list is fetched
+  /// again, also after the change has synced and left the outbox.
+  final Set<String> _calledBack = {};
+
   /// Lists whose load has finished (well or not), to tell "still loading" from "could not load".
   final Set<String> _tried = {};
 
@@ -90,11 +95,17 @@ class _ReviewsTabState extends State<ReviewsTab> {
     final key = _key('reviews', _range);
     final data = app.cached(key);
     final summary = Map<String, dynamic>.from(data?['summary'] as Map? ?? const {});
-    final followed = {for (final item in app.pending('review')) '${item.body['id']}'};
+    final followed = {..._calledBack, for (final item in app.pending('review')) '${item.body['id']}'};
+    final all = [for (final r in (data?['reviews'] as List? ?? const [])) Map<String, dynamic>.from(r)];
+    // The server's count of who to call back, less the ones marked here that it does not know about yet
+    final markedHere = all.where((r) => (r['rating'] as num) <= 2 && r['followed_up_at'] == null && followed.contains('${r['id']}')).length;
+    final toCall = ((numOrNull(summary['toCall']) ?? 0) - markedHere).clamp(0, 1 << 30);
     final reviews = [
-      for (final r in (data?['reviews'] as List? ?? const [])) {...Map<String, dynamic>.from(r), if (followed.contains('${r['id']}')) 'followed_up_at': 'now'},
+      for (final r in all) {...r, if (followed.contains('${r['id']}') && r['followed_up_at'] == null) 'followed_up_at': 'now'},
     ].where((r) => !_toCallOnly || ((r['rating'] as num) <= 2 && r['followed_up_at'] == null)).toList();
-    return ListView(
+    return RefreshIndicator(
+      onRefresh: _load,
+      child: ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
       children: [
         RangeBar(
@@ -118,7 +129,7 @@ class _ReviewsTabState extends State<ReviewsTab> {
                     _Stat('Average', summary['average'] == null ? '—' : '${summary['average']}★'),
                     _Stat('Reviews', '${summary['count'] ?? 0}'),
                     _Stat('Happy', summary['happyPercent'] == null ? '—' : '${summary['happyPercent']}%'),
-                    _Stat('To call back', '${summary['toCall'] ?? 0}', attention: (summary['toCall'] ?? 0) > 0),
+                    _Stat('To call back', '$toCall', attention: toCall > 0),
                   ],
                 ),
                 const SizedBox(height: 12),
@@ -162,7 +173,7 @@ class _ReviewsTabState extends State<ReviewsTab> {
             runSpacing: 8,
             children: [
               ChoiceChip(label: const Text('All reviews'), selected: !_toCallOnly, onSelected: (_) => setState(() => _toCallOnly = false)),
-              ChoiceChip(label: Text('To call back · ${summary['toCall'] ?? 0}'), selected: _toCallOnly, onSelected: (_) => setState(() => _toCallOnly = true)),
+              ChoiceChip(label: Text('To call back · $toCall'), selected: _toCallOnly, onSelected: (_) => setState(() => _toCallOnly = true)),
             ],
           ),
           const SizedBox(height: 10),
@@ -206,19 +217,26 @@ class _ReviewsTabState extends State<ReviewsTab> {
                               if (r['customer_phone'] != null)
                                 Expanded(
                                   child: OutlinedButton.icon(
-                                    onPressed: () {
-                                      Clipboard.setData(ClipboardData(text: '${r['customer_phone']}'));
-                                      toast(context, 'Number copied: ${r['customer_phone']}');
+                                    // Opens the phone's dialler; where it cannot, the number is copied instead
+                                    onPressed: () async {
+                                      final phone = '${r['customer_phone']}';
+                                      final called = await launchUrl(Uri.parse('tel:${phone.replaceAll(RegExp(r'[^0-9+]'), '')}')).catchError((_) => false);
+                                      if (called || !context.mounted) return;
+                                      Clipboard.setData(ClipboardData(text: phone));
+                                      toast(context, 'Number copied: ${showPhone(phone)}');
                                     },
                                     icon: const Icon(Icons.call_outlined, size: 18),
-                                    label: const Text('Copy number'),
+                                    label: const Text('Call'),
                                   ),
                                 ),
                               const SizedBox(width: 8),
                               Expanded(
                                 child: FilledButton(
-                                  onPressed: () {
-                                    app.enqueue(
+                                  onPressed: () async {
+                                    final id = '${r['id']}';
+                                    setState(() => _calledBack.add(id));
+                                    toast(context, 'Marked as called back.');
+                                    await app.enqueue(
                                       kind: 'review',
                                       label: 'Called back ${r['customer_name'] ?? ''}',
                                       method: 'PATCH',
@@ -238,7 +256,6 @@ class _ReviewsTabState extends State<ReviewsTab> {
                                         ],
                                       });
                                     }
-                                    toast(context, 'Marked as called back.');
                                   },
                                   child: const Text('Called back'),
                                 ),
@@ -253,6 +270,7 @@ class _ReviewsTabState extends State<ReviewsTab> {
           ],
         ],
       ],
+      ),
     );
   }
 }
@@ -289,9 +307,11 @@ class _TeamTabState extends State<TeamTab> {
     final key = _key('team', _range);
     final data = app.cached(key);
     final totals = Map<String, dynamic>.from(data?['totals'] as Map? ?? const {});
-    final staff = [for (final s in (data?['staff'] as List? ?? const [])) Map<String, dynamic>.from(s)]..sort((a, b) => ((b['revenue'] as num?) ?? 0).compareTo((a['revenue'] as num?) ?? 0));
-    final top = staff.isEmpty ? 1 : ((staff.first['revenue'] as num?) ?? 1).clamp(1, double.infinity);
-    return ListView(
+    final staff = [for (final s in (data?['staff'] as List? ?? const [])) Map<String, dynamic>.from(s)]..sort((a, b) => (numOrNull(b['revenue']) ?? 0).compareTo(numOrNull(a['revenue']) ?? 0));
+    final top = staff.isEmpty ? 1 : (numOrNull(staff.first['revenue']) ?? 1).clamp(1, double.infinity);
+    return RefreshIndicator(
+      onRefresh: _load,
+      child: ListView(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
       children: [
         RangeBar(
@@ -310,9 +330,9 @@ class _TeamTabState extends State<TeamTab> {
           Panel(
             child: Row(
               children: [
-                _Stat('Sales', shortRupees((totals['revenue'] as num?) ?? 0)),
+                _Stat('Sales', shortRupees(numOrNull(totals['revenue']) ?? 0)),
                 _Stat('Services', '${totals['services'] ?? 0}'),
-                _Stat('Commission', shortRupees((totals['commission'] as num?) ?? 0)),
+                _Stat('Commission', shortRupees(numOrNull(totals['commission']) ?? 0)),
                 _Stat('Rating', totals['averageRating'] == null ? '—' : '${totals['averageRating']}★'),
               ],
             ),
@@ -350,7 +370,7 @@ class _TeamTabState extends State<TeamTab> {
                             crossAxisAlignment: CrossAxisAlignment.end,
                             children: [
                               Text(formatRupees(m['revenue']), style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16)),
-                              Text('Commission ${formatRupees(((m['commission'] as num?) ?? 0).round())}', style: const TextStyle(fontSize: 12, color: Brand.muted)),
+                              Text('Commission ${formatRupees((numOrNull(m['commission']) ?? 0).round())}', style: const TextStyle(fontSize: 12, color: Brand.muted)),
                             ],
                           ),
                         ),
@@ -360,13 +380,13 @@ class _TeamTabState extends State<TeamTab> {
                   const SizedBox(height: 10),
                   ClipRRect(
                     borderRadius: BorderRadius.circular(99),
-                    child: LinearProgressIndicator(minHeight: 7, value: ((m['revenue'] as num?) ?? 0) / top, backgroundColor: Brand.lineSoft, color: Brand.blue),
+                    child: LinearProgressIndicator(minHeight: 7, value: (numOrNull(m['revenue']) ?? 0) / top, backgroundColor: Brand.lineSoft, color: Brand.blue),
                   ),
                   if ((m['topServices'] as List? ?? const []).isNotEmpty) ...[
                     const SizedBox(height: 8),
                     Text('Most done: ${(m['topServices'] as List).map((t) => '${t['name']} (${t['count']})').join(', ')}', style: const TextStyle(fontSize: 12.5, color: Brand.textSoft)),
                   ],
-                  if (((m['commissionPercent'] as num?) ?? 0) > 0)
+                  if ((numOrNull(m['commissionPercent']) ?? 0) > 0)
                     Padding(
                       padding: const EdgeInsets.only(top: 4),
                       child: Text('${m['commissionPercent']}% commission on services, before GST', style: const TextStyle(fontSize: 12, color: Brand.faint)),
@@ -378,6 +398,7 @@ class _TeamTabState extends State<TeamTab> {
           ],
         ],
       ],
+      ),
     );
   }
 }

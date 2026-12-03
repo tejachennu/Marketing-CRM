@@ -21,6 +21,8 @@ import { getMessagePreview } from '@/lib/chat-message-format'
 import { runShoppingAssistant, shoppingAssistantEnabled } from '@/lib/commerce/shopping-assistant'
 import { handleSlotPick, loadChatSetup, parseSlotButton, runSalonAssistant, salonChatReady } from '@/lib/salon/chat'
 import { sessionFromToken } from '@/lib/salon/services-form'
+import { requestFromFlowToken } from '@/lib/pipeline/forms-rules'
+import { handleFormReply } from '@/lib/pipeline/forms-store'
 import { activeBookingSession, cancelBooking, handleBookingFlowButton, isCancelWord, resumeBooking, handleBookingStepButton, handleBookingText, handleServicesForm, isBookingRequest, parseBookingFlow, parseFlowButton, parseStepButton, startBookingFlow, waitingForAnswer } from '@/lib/salon/booking-flow'
 import { handleFeedbackReply, parseFeedbackButton } from '@/lib/salon/jobs'
 import { formatMoney } from '@/lib/commerce/commerce-utils'
@@ -417,7 +419,11 @@ async function processEvent(
           if (respStr) {
             flowSubmissionData = JSON.parse(respStr)
             // The booking flow's services form reads as a plain line in the chat
-            messageBody = sessionFromToken(flowSubmissionData?.flow_token || interactive.nfm_reply?.flow_token) ? '[Ticked services in the booking form]' : `[Completed Native Form]: ${JSON.stringify(flowSubmissionData)}`
+            const formToken = flowSubmissionData?.flow_token || interactive.nfm_reply?.flow_token
+            messageBody = sessionFromToken(formToken) ? '[Ticked services in the booking form]'
+              // A Sales Pipeline form: the answers go to the deal (its page and history), the chat gets one plain line
+              : requestFromFlowToken(formToken) ? '[Filled the form]'
+              : `[Completed Native Form]: ${JSON.stringify(flowSubmissionData)}`
           }
         } catch (jsonErr) {
           console.warn('[Facebook Webhook] Error parsing nfm_reply response_json:', jsonErr)
@@ -633,6 +639,21 @@ async function processEvent(
       await sendPush(supabase, { organizationId: orgId, userIds: [(conversation as any)?.assigned_to], chatForAll: !isOrder }, isOrder
         ? { kind: 'order', title: 'New order', body: `${who} sent an order on WhatsApp`, open: 'orders', tag: `order:${conversation.id}` }
         : { kind: 'message', title: who, body: messageBody || (finalMediaUrl ? 'Sent a file' : 'New message'), open: `chat:${conversation.id}`, tag: `chat:${conversation.id}` })
+    }
+
+    // ── Sales Pipeline: a form sent from a deal, filled on WhatsApp (its token "lf:<request id>" names the deal's form).
+    //    Before the commerce engine, so a form that asks for an address is never taken for a delivery address.
+    if (flowSubmissionData) {
+      const pipelineFormToken = String(flowSubmissionData.flow_token || message.interactive?.nfm_reply?.flow_token || '')
+      if (requestFromFlowToken(pipelineFormToken)) {
+        try {
+          await handleFormReply(supabase, orgId, pipelineFormToken, flowSubmissionData)
+        } catch (formErr: any) {
+          console.error('[Facebook Webhook] Pipeline form answers could not be saved:', formErr?.message || formErr)
+          return NextResponse.json({ error: 'The form answers could not be saved' }, { status: 500 })
+        }
+        return NextResponse.json({ success: true, messageId: savedMessage.id, handled_by: 'pipeline_form' })
+      }
     }
 
     // ── Commerce Wing: Process in-chat e-commerce events ───────────────

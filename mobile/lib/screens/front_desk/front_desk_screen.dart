@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 
 import '../../ui/setup_help.dart';
@@ -38,6 +40,8 @@ class _FrontDeskScreenState extends State<FrontDeskScreen> with SingleTickerProv
   void initState() {
     super.initState();
     _tabs = TabController(length: 2, vsync: this, initialIndex: widget.initialTab.clamp(0, 1))..addListener(() => setState(() {}));
+    _life = AppLifecycleListener(onResume: _checkNewDay);
+    _waitForMidnight();
   }
 
   /// The day picked with the calendar; null = today, so the screen moves on to the new day after midnight.
@@ -64,8 +68,38 @@ class _FrontDeskScreenState extends State<FrontDeskScreen> with SingleTickerProv
     if (picked != null) _showDay(DateFormat('yyyy-MM-dd').format(picked));
   }
 
+  /// The India date the screen last showed as today. At midnight (and when the app comes back after one), "Today"
+  /// moves on to the new day and its bookings are fetched; nothing else would rebuild the screen just because the
+  /// clock passed midnight.
+  String _shownToday = istToday();
+  Timer? _midnight;
+  AppLifecycleListener? _life;
+
+  void _waitForMidnight() {
+    _midnight?.cancel();
+    final now = istNow();
+    final next = DateTime.utc(now.year, now.month, now.day).add(const Duration(days: 1));
+    _midnight = Timer(next.difference(now) + const Duration(seconds: 1), () {
+      _checkNewDay();
+      _waitForMidnight();
+    });
+  }
+
+  void _checkNewDay() {
+    final today = istToday();
+    if (!mounted || today == _shownToday) return;
+    setState(() {
+      _shownToday = today;
+      // A day picked with the calendar stays shown; when that day is the new today, it simply becomes "Today"
+      if (_picked == today) _picked = null;
+    });
+    if (_picked == null) AppScope.read(context).load(AppState.dayKey(today), '/api/salon/appointments', query: {'date': today}, force: true);
+  }
+
   @override
   void dispose() {
+    _midnight?.cancel();
+    _life?.dispose();
     _tabs.dispose();
     super.dispose();
   }
@@ -584,10 +618,8 @@ class _DayHeader extends StatelessWidget {
               ),
             ),
           ),
-          if (diff != 0)
-            TextButton.icon(onPressed: onToday, icon: const Icon(Icons.today, size: 18), label: const Text('Today'))
-          else
-            TextButton.icon(onPressed: onPick, icon: const Icon(Icons.calendar_month_outlined, size: 18), label: const Text('Other day')),
+          // Another day is picked by tapping the day (or the calendar at the top): only the way back is a button
+          if (diff != 0) TextButton.icon(onPressed: onToday, icon: const Icon(Icons.today, size: 18), label: const Text('Today')),
         ],
       ),
     );
@@ -739,7 +771,7 @@ class _AppointmentRow extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                   ),
                   // Paid online when booking (website / booking page), taken off the bill
-                  if (a['payment_status'] == 'paid' && ((a['payment_paid'] as num?) ?? num.tryParse('${a['payment_paid']}') ?? 0) > 0)
+                  if (a['payment_status'] == 'paid' && (numOrNull(a['payment_paid']) ?? num.tryParse('${a['payment_paid']}') ?? 0) > 0)
                     Padding(
                       padding: const EdgeInsets.only(top: 2),
                       child: Text(
@@ -866,7 +898,7 @@ class _Bills extends StatelessWidget {
             Expanded(
               child: _Tile(
                 label: 'Collected',
-                value: shortRupees((summary['collected'] as num?) ?? paid.fold<num>(0, (s, i) => s + (num.tryParse('${i['total']}') ?? 0))),
+                value: shortRupees(numOrNull(summary['collected']) ?? paid.fold<num>(0, (s, i) => s + (num.tryParse('${i['total']}') ?? 0))),
                 note: '${summary['paidCount'] ?? paid.length} paid · ${range.label.toLowerCase()}',
               ),
             ),

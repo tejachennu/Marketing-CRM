@@ -282,6 +282,7 @@ class DemoBackend implements Backend {
       {
         'id': 'inv-1',
         'number': 'GLOW-0042',
+        'public_token': 'demo0042',
         'customer_name': 'Priya Sharma',
         'customer_phone': '+919876543210',
         'total': 1500,
@@ -293,6 +294,7 @@ class DemoBackend implements Backend {
       {
         'id': 'inv-2',
         'number': 'GLOW-0041',
+        'public_token': 'demo0041',
         'customer_name': 'Walk-in customer',
         'customer_phone': null,
         'total': 380,
@@ -304,6 +306,7 @@ class DemoBackend implements Backend {
       {
         'id': 'inv-3',
         'number': 'GLOW-0040',
+        'public_token': 'demo0040',
         'customer_name': 'Divya Menon',
         'customer_phone': '+919123456780',
         'total': 3200,
@@ -317,6 +320,7 @@ class DemoBackend implements Backend {
       {
         'id': 'inv-4',
         'number': 'GLOW-0039',
+        'public_token': 'demo0039',
         'customer_name': 'Farhan Ali',
         'customer_phone': '+919000011111',
         'total': 650,
@@ -359,6 +363,8 @@ class DemoBackend implements Backend {
         'contact': c,
         'unread_count': unread,
         'auto_reply_enabled': i != 3,
+        // Two chats are given to the signed-in person (u1), so the "Mine" filter has something to show
+        'assigned_to': i == 5 || i == 3 ? 'u1' : null,
         'last_message_at': now.subtract(Duration(minutes: minutesAgo)).toIso8601String(),
         'last_message': {'body': last, 'sender_type': fromCustomer ? 'contact' : 'user', 'created_at': now.subtract(Duration(minutes: minutesAgo)).toIso8601String()},
       };
@@ -447,7 +453,13 @@ class DemoBackend implements Backend {
           {
             'type': 'BUTTONS',
             'buttons': [
-              {'type': 'URL', 'text': 'View bill'},
+              // A link with a blank at the end, like a real bill template (the sender fills the bill's own ending)
+              {
+                'type': 'URL',
+                'text': 'View bill',
+                'url': 'https://wamacrm.magnetora.in/i/{{1}}',
+                'example': ['https://wamacrm.magnetora.in/i/7f3k9q'],
+              },
             ],
           },
         ],
@@ -792,15 +804,24 @@ class DemoBackend implements Backend {
           ],
         };
       case '/api/salon/invoices':
-        final paid = _invoices.where((i) => i['status'] == 'paid');
+        // Like the server: only the bills issued in the asked dates
+        final (from, to) = _rangeDays(query);
+        final listed = _invoices.where((i) {
+          final day = _istDay(i['issued_at']);
+          return day.compareTo(from) >= 0 && day.compareTo(to) <= 0;
+        }).toList();
+        final paid = listed.where((i) => i['status'] == 'paid');
+        final unpaid = listed.where((i) => i['status'] == 'unpaid');
         return {
           'success': true,
-          'invoices': _invoices,
+          'invoices': listed,
           'summary': {
             'collected': paid.fold<num>(0, (s, i) => s + (i['total'] as num)),
-            'billed': _invoices.where((i) => i['status'] != 'void').fold<num>(0, (s, i) => s + (i['total'] as num)),
-            'bills': _invoices.where((i) => i['status'] != 'void').length,
+            'billed': listed.where((i) => i['status'] != 'void').fold<num>(0, (s, i) => s + (i['total'] as num)),
+            'bills': listed.where((i) => i['status'] != 'void').length,
             'paidCount': paid.length,
+            'unpaidCount': unpaid.length,
+            'unpaidAmount': unpaid.fold<num>(0, (s, i) => s + (i['total'] as num)),
           },
         };
       case '/api/contacts':
@@ -979,7 +1000,16 @@ class DemoBackend implements Backend {
         return {'success': true, 'contact': contact};
       case '/api/messages/send':
         final list = _messages.putIfAbsent(body['conversationId'], () => []);
-        final message = {'id': _id(), 'body': body['message'], 'sender_type': 'user', 'created_at': DateTime.now().toIso8601String(), 'status': 'sent'};
+        // Like the server: a reply is saved as "[reply:<id>]words", so the quote shows above it
+        final replyTo = body['replyToMessageId'];
+        final message = {
+          'id': _id(),
+          'body': replyTo == null ? body['message'] : '[reply:$replyTo]${body['message'] ?? ''}',
+          'media_url': body['mediaUrl'],
+          'sender_type': 'user',
+          'created_at': DateTime.now().toIso8601String(),
+          'status': 'sent',
+        };
         list.add(message);
         return {'success': true, 'message': message};
       case '/api/campaigns':
@@ -1167,23 +1197,69 @@ class DemoBackend implements Backend {
     throw ApiException(404, 'Not in the demo: $path');
   }
 
+  /// The India date of a moment, like 2026-11-27.
+  static String _istDay(Object? iso) {
+    final at = DateTime.tryParse('${iso ?? ''}');
+    return at == null ? '' : toIst(at).toIso8601String().substring(0, 10);
+  }
+
+  /// The dates of a bills range (lib/salon/ranges.ts periodRange): today, yesterday, the last 7 days (the default
+  /// the app asks for), this month, last month, or the custom dates.
+  static (String, String) _rangeDays(Map<String, String>? query) {
+    String day(DateTime d) => d.toIso8601String().substring(0, 10);
+    final now = istNow();
+    final today = DateTime.utc(now.year, now.month, now.day);
+    return switch (query?['preset']) {
+      'today' => (day(today), day(today)),
+      'yesterday' => (day(today.subtract(const Duration(days: 1))), day(today.subtract(const Duration(days: 1)))),
+      'month' => (day(DateTime.utc(today.year, today.month)), day(today)),
+      'last_month' => (day(DateTime.utc(today.year, today.month - 1)), day(DateTime.utc(today.year, today.month).subtract(const Duration(days: 1)))),
+      'custom' when query?['from'] != null && query?['to'] != null => (query!['from']!, query['to']!),
+      _ => (day(today.subtract(const Duration(days: 6))), day(today)),
+    };
+  }
+
   Map<String, dynamic> _act(Map<String, dynamic> action) {
     final services = List<Map<String, dynamic>>.from(_setup['services']);
     List<Map<String, dynamic>> lines(List ids) => [for (final id in ids) Map<String, dynamic>.from(services.firstWhere((s) => s['id'] == id))];
     Map<String, dynamic> apptById(String id) => [..._appointments, ..._requests].firstWhere((a) => a['id'] == id, orElse: () => throw ApiException(404, 'That appointment is not there any more.'));
-    Map<String, dynamic> bill(String name, String? phone, List<Map<String, dynamic>> items, String? method) {
-      final subtotal = items.fold<num>(0, (s, i) => s + (i['price'] as num) * ((i['quantity'] as num?) ?? 1));
+    // As the server bills (computeInvoice): the membership card first (free sessions, its discount), then GST comes
+    // out of each price (prices include GST here), the discount off what is left, GST back on; the card's credit
+    // then pays what it can
+    Map<String, dynamic> bill(String name, String? phone, List<Map<String, dynamic>> lines, String? method) {
+      final cardId = action['membership_id'] as String?;
+      final items = _launch.applyCard(cardId, lines);
+      num round2(num v) => (v * 100).round() / 100;
+      num rate(Map i) => (i['tax_rate'] as num? ?? 0).clamp(0, 28);
+      final bases = [for (final i in items) (i['price'] as num) * ((i['quantity'] as num?) ?? 1) / (1 + rate(i) / 100)];
+      final base = bases.fold<num>(0, (s, b) => s + b);
       final d = action['discount'] as Map?;
-      final off = d == null ? 0 : (d['type'] == 'amount' ? (d['value'] as num).clamp(0, subtotal) : subtotal * (d['value'] as num) / 100);
-      final total = subtotal - off;
+      final num off = d == null ? 0 : (d['type'] == 'amount' ? (d['value'] as num).clamp(0, base) : base * (d['value'] as num).clamp(0, 100) / 100);
+      num taxable = 0, tax = 0;
+      for (var k = 0; k < items.length; k++) {
+        final lineTaxable = round2(bases[k] - (base > 0 ? off * bases[k] / base : 0));
+        taxable += lineTaxable;
+        tax += round2(lineTaxable * rate(items[k]) / 100);
+      }
+      final total = round2(taxable + tax);
+      final cgst = round2(tax / 2);
+      final fromCard = _launch.takeCredit(cardId, total);
+      final covered = fromCard > 0 && fromCard >= total;
       final invoice = {
         'id': _id(),
         'number': 'GLOW-${(_invoices.length + 39).toString().padLeft(4, '0')}',
+        'public_token': 'demo${_invoices.length + 39}',
         'customer_name': name,
         'customer_phone': phone,
+        'subtotal': round2(base),
+        'discount': round2(off),
+        'cgst': cgst,
+        'sgst': round2(round2(tax) - cgst),
         'total': total,
-        'status': method == null ? 'unpaid' : 'paid',
-        'payment_method': method,
+        'membership_id': cardId,
+        'membership_paid': fromCard,
+        'status': covered || method != null ? 'paid' : 'unpaid',
+        'payment_method': covered ? 'membership' : method,
         'issued_at': DateTime.now().toUtc().toIso8601String(),
         'items': items,
       };

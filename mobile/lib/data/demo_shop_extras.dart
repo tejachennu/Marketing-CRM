@@ -1,3 +1,4 @@
+import '../screens/store/store_logic.dart' show offerTitle;
 import 'demo_auto_messages.dart';
 
 /// Demo answers for the shop's newer screens (reports, reviews, offers and points, returns, GST invoices,
@@ -162,10 +163,7 @@ class DemoShopExtras {
         return _shopMessagesAnswer();
       case '/api/commerce/shipping':
         return {'shiprocket': {'connected': true}, 'delhivery': {'connected': false}};
-      case '/api/commerce/shipping/ship':
-        return {'ready': ['shiprocket'], 'blocker': null, 'shipments': [
-          {'id': 's1', 'provider': 'shiprocket', 'awb': '1234567890', 'courier_name': 'Delhivery Surface', 'status': 'in_transit', 'status_text': 'Reached Hyderabad hub', 'label_url': 'https://example.com/label.pdf'},
-        ]};
+      // GET /api/commerce/shipping/ship is answered per order in demo_commerce.dart
       case '/api/commerce/products/options':
         return {'options': [{'name': 'Size', 'values': ['S', 'M', 'L']}], 'variants': [
           for (final size in ['S', 'M', 'L']) {'id': 'v$size', 'options': {'Size': size}, 'name': size, 'price': null, 'stock': 5, 'active': true},
@@ -237,7 +235,8 @@ class DemoShopExtras {
       case '/api/commerce/discounts':
         final d = Map<String, dynamic>.from(body['discount'] as Map);
         final i = _offers.indexWhere((x) => x['id'] == d['id']);
-        final saved = {'uses': 0, 'title': d['title'] == '' ? 'New offer' : d['title'], ...d, 'id': d['id'] ?? 'd${_offers.length + 1}'};
+        // Like parseDiscount on the server: no name typed → one made from the offer ("10% off")
+        final saved = {'uses': 0, ...d, 'title': '${d['title'] ?? ''}'.trim().isEmpty ? offerTitle(d) : d['title'], 'id': d['id'] ?? 'd${_offers.length + 1}'};
         if (i >= 0) { _offers[i] = saved; } else { _offers.insert(0, saved); }
         return {'success': true, 'discount': saved};
       case '/api/commerce/products/options':
@@ -269,7 +268,16 @@ class DemoShopExtras {
       case '/api/instagram/photos':
         return {'success': true};
       case '/api/commerce/products/describe':
-        return {'success': true, 'title': 'Linen shirt', 'description': 'A soft, breathable linen shirt for warm days. Easy to wash and comfortable all day.', 'category': 'Shirts'};
+        // Written around the name and category the owner typed (the real AI looks at the photo too)
+        final name = '${body['title'] ?? ''}'.trim();
+        final kind = '${body['category'] ?? ''}'.trim();
+        final thing = name.isEmpty ? 'piece' : name.toLowerCase();
+        return {
+          'success': true,
+          'title': name.isEmpty ? 'New arrival' : name,
+          'description': 'A well-made $thing, picked for everyday use. Soft to the touch, easy to care for and good value. Ask us on WhatsApp for sizes and colours.',
+          'category': kind.isEmpty ? 'New arrivals' : kind,
+        };
     }
     if (path.startsWith('/api/commerce/discounts?') && method == 'DELETE') {
       _offers.removeWhere((x) => x['id'] == Uri.parse(path).queryParameters['id']);

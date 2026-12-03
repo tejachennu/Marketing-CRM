@@ -145,7 +145,7 @@ void main() {
     'deals_give_out': (() => const PipelineScreen(initialView: 3), const ['Share']),
     'deals_person': (() => const PipelineScreen(initialView: 3), const ['Teja (you)']),
     'deal': (() => const DealScreen(dealId: 'd1'), const []),
-    'deal_give': (() => const DealScreen(dealId: 'd1'), const ['Details', 'Give to']),
+    'deal_give': (() => const DealScreen(dealId: 'd1'), const ['Details', 'Move']),
     'deal_info': (() => const DealScreen(dealId: 'd1'), const ['Details']),
     'team_members': (() => const TeamMembersScreen(), const []),
     'team_person': (() => const TeamMembersScreen(), const ['Ravi']),
