@@ -1,5 +1,34 @@
 # WAMA CRM — Testing report
 
+## App UI test by hand (27 Nov 2026): every screen on the iPhone simulator
+
+Demo build (`--dart-define=DEMO=true`) on an iPhone 17 Pro simulator; 80 features tried by hand in 6 areas, 129
+screenshots (the full report with screenshots was shared with the owner privately, not kept in this public repo).
+
+| Check | Result |
+|---|---|
+| App tests (`flutter test`) | **506 / 506 passed** (new: `test/outbox_campaign_test.dart`) |
+| App code check (`dart analyze lib`) | **No errors or warnings** |
+| Web unit tests (`npm test`) | **862 / 862 passed** |
+| Web type check | **No errors** |
+
+**Blockers found and fixed (each tried again on the simulator):** Products red screen after adding a product (numbers
+sent as text; `numOrNull` in `lib/data/format.dart`, used in 22 screens); Instagram comment Reply and Message them red
+screens (text boxes disposed while the sheet closed; `disposeAfterClose` in `lib/ui/widgets.dart`); a new campaign stuck
+on "Waiting to sync" for ever (its `client_ref` was its own local id, so the outbox waited on itself; `_resolve` in
+`app_state.dart` now sends `client_ref` as it is: **this also affected the real server**).
+
+**Other real bugs fixed:** sent messages not showing in the open chat; reply quote missing while waiting; Front Desk
+header not moving to the new day at midnight; number pad hiding Book / Save (tap outside or scroll closes the keyboard);
+member price shown without saying so; old date in the booking-flow preview; tickets opening the wrong row after a filter
+change; contacts could not be opened (now a sheet: chat, call, copy); Reviews "Called back" count; Templates "Write it with
+AI" first tap; cut-off help text in shop settings. Ten more were wrong demo data only (fixed in `lib/data/demo_*.dart`).
+
+**Open:** GST bills can total in paise (₹1,179.99), same as the server: a round-off line needs the owner's decision.
+Unsynced phone bills show in every date range; contacts cannot be edited in the app; Instagram reply quotes are not sent;
+"Points back (%)" label cut on narrow phones. Not tried: real server, payments, pushes, pickers, product sizes / spreadsheet
+upload (code read only).
+
 ## App release check (24 Nov 2026): free trial, paying, with and without WhatsApp
 
 **Branch:** `ccr-7a545d5a-4kbhlw`. The owner asked for the app to be ready for release: it must work with WhatsApp

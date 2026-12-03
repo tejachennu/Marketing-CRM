@@ -8,6 +8,7 @@ import 'shop_more.dart';
 import 'store_logic.dart';
 import 'store_screen.dart';
 import 'website_screen.dart';
+import '../../data/format.dart';
 
 /// Store settings, as on the web: take orders on/off, the AI shopping assistant, the catalog (pick,
 /// connect, create, rename, stop using, delete), the WhatsApp cart, the address form, payment and
@@ -206,7 +207,7 @@ class _StoreSettingsTabState extends State<StoreSettingsTab> with AutomaticKeepA
       yes: 'Stop using',
       destructive: true,
     );
-    if (!ok || await _catalogCall('unlink') == null) return;
+    if (!ok || await _catalogCall('unlink') == null || !mounted) return;
     setState(() => _catalogId = '');
     widget.store.saved({'meta_catalog_id': ''});
     await _loadCatalogInfo();
@@ -225,11 +226,11 @@ class _StoreSettingsTabState extends State<StoreSettingsTab> with AutomaticKeepA
     );
     if (!ok) return;
     final data = await _catalogCall('delete', {'confirm': linked});
-    if (data == null) return;
+    if (data == null || !mounted) return;
     setState(() => _catalogId = '');
     widget.store.saved({'meta_catalog_id': ''});
     await _loadCatalogInfo();
-    final kept = (data['productsReset'] as num? ?? 0) > 0 ? ' ${data['productsReset']} products stay here, ready for another catalog.' : '';
+    final kept = (numOrNull(data['productsReset']) ?? 0) > 0 ? ' ${data['productsReset']} products stay here, ready for another catalog.' : '';
     if (mounted) toast(context, 'The catalog was deleted in Meta.$kept');
   }
 
@@ -247,6 +248,7 @@ class _StoreSettingsTabState extends State<StoreSettingsTab> with AutomaticKeepA
     setState(() => _cartBusy = true);
     try {
       await AppScope.read(context).ask('/api/commerce/meta-detect', {'action': on ? 'enable_cart' : 'disable_cart'});
+      if (!mounted) return;
       setState(
         () => _detected = {
           ...?_detected,
@@ -266,6 +268,7 @@ class _StoreSettingsTabState extends State<StoreSettingsTab> with AutomaticKeepA
     try {
       final data = await AppScope.read(context).ask('/api/commerce/meta-detect', {'action': 'deploy_address_flow'});
       if (data['flowId'] == null) throw Exception(data['error'] ?? 'The address form could not be published');
+      if (!mounted) return;
       setState(() => _flowId = '${data['flowId']}');
       widget.store.saved({'commerce_address_flow_id': data['flowId']});
       await _detect(quiet: true);
@@ -415,6 +418,8 @@ class _StoreSettingsTabState extends State<StoreSettingsTab> with AutomaticKeepA
         ),
         card('Catalog', 'The Meta catalog whose products customers can add to a WhatsApp cart.', [
           DropdownButtonFormField<String>(
+            // A value set in code (create, stop using, delete) rebuilds the box with it
+            key: ValueKey('catalog:$_catalogId:${catalogs.length}'),
             initialValue: _catalogId,
             isExpanded: true,
             decoration: const InputDecoration(labelText: 'Catalog'),
@@ -508,6 +513,7 @@ class _StoreSettingsTabState extends State<StoreSettingsTab> with AutomaticKeepA
         ]),
         card('Delivery address', 'Optional. When set, customers get an address form right after they send a cart, before they are asked to pay.', [
           DropdownButtonFormField<String>(
+            key: ValueKey('flow:$_flowId:${flows.length}'),
             initialValue: _flowId,
             isExpanded: true,
             decoration: const InputDecoration(labelText: 'Address form'),
@@ -547,6 +553,7 @@ class _StoreSettingsTabState extends State<StoreSettingsTab> with AutomaticKeepA
               : (_cod ? 'Customers confirm the order as Cash on Delivery with one tap.' : 'Choose at least one way for customers to pay.'),
           [
             DropdownButtonFormField<String>(
+              key: ValueKey('config:$_config:${setups.length}'),
               initialValue: _config,
               isExpanded: true,
               decoration: const InputDecoration(labelText: 'Online payment'),
@@ -612,20 +619,20 @@ class _StoreSettingsTabState extends State<StoreSettingsTab> with AutomaticKeepA
           TextField(
             controller: _shipping,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: const InputDecoration(labelText: 'Shipping fee', helperText: 'Added to every order.', helperMaxLines: 2),
+            decoration: const InputDecoration(labelText: 'Shipping fee', helperText: 'Added to every order.', helperMaxLines: 3),
           ),
           const SizedBox(height: 12),
           TextField(
             controller: _freeAbove,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: const InputDecoration(labelText: 'Free shipping on orders from', helperText: 'Use 0 to always charge the shipping fee.', helperMaxLines: 2),
+            decoration: const InputDecoration(labelText: 'Free shipping on orders from', helperText: 'Use 0 to always charge the shipping fee.', helperMaxLines: 3),
           ),
           const SizedBox(height: 12),
           if (_expressEditable)
             TextField(
               controller: _express,
               keyboardType: const TextInputType.numberWithOptions(decimal: true),
-              decoration: const InputDecoration(labelText: 'Express delivery charge', helperText: 'Added when the customer picks express in the address form.', helperMaxLines: 2),
+              decoration: const InputDecoration(labelText: 'Express delivery charge', helperText: 'Added when the customer picks express in the address form.', helperMaxLines: 3),
             )
           else
             hint('Customers who pick express delivery in the address form are charged a further ${formatMoney(defaultExpressFee, currency)}.'),

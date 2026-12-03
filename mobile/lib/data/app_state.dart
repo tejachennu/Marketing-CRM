@@ -134,6 +134,7 @@ class AppState extends ChangeNotifier {
     _refreshTimer?.cancel();
     _bookingTimer?.cancel();
     _jobsTimer?.cancel();
+    _bookingSoon?.cancel();
     backend.stopLive();
     _connectivity?.cancel();
     _auth?.cancel();
@@ -147,7 +148,7 @@ class AppState extends ChangeNotifier {
 
   Future<void> signIn(String email, String password) async {
     await backend.signIn(email, password);
-    await load('me', '/api/mobile/me', force: true, rethrowErrors: true);
+    await _loadMeOrSignOut();
     startLive();
     await syncNow();
     await checkBookings();
@@ -162,7 +163,14 @@ class AppState extends ChangeNotifier {
   Future<Map<String, dynamic>?> signInWithGoogle() async {
     await backend.signInWithGoogle();
     if (backend is! DemoBackend) {
-      final state = await backend.get('/api/auth/oauth-complete');
+      final Map<String, dynamic> state;
+      try {
+        state = await backend.get('/api/auth/oauth-complete');
+      } catch (_) {
+        // Not left half signed in (a Google session with no profile)
+        await backend.signOut().catchError((_) {});
+        rethrow;
+      }
       if (state['ready'] != true) return state;
     }
     await _afterSignIn();
@@ -228,8 +236,19 @@ class AppState extends ChangeNotifier {
     notifyListeners();
   }
 
+  /// The profile right after signing in. If it cannot be read, sign out again so the app is never half signed in
+  /// (a session with no profile), and say why.
+  Future<void> _loadMeOrSignOut() async {
+    try {
+      await load('me', '/api/mobile/me', force: true, rethrowErrors: true);
+    } catch (_) {
+      await backend.signOut().catchError((_) {});
+      rethrow;
+    }
+  }
+
   Future<void> _afterSignIn() async {
-    await load('me', '/api/mobile/me', force: true, rethrowErrors: true);
+    await _loadMeOrSignOut();
     startLive();
     await syncNow();
     await checkBookings();
@@ -664,6 +683,12 @@ class AppState extends ChangeNotifier {
       final out = <String, dynamic>{};
       for (final entry in value.entries) {
         if (entry.key.toString().startsWith('_')) continue; // shown on the phone only, never sent
+        // A client reference is a fixed label for "do this once", often the change's own local id: sent as it is, never
+        // waited on (waiting would hold the change until it had synced itself, so it never went)
+        if (entry.key == 'client_ref') {
+          out['client_ref'] = entry.value;
+          continue;
+        }
         final resolved = _resolve(entry.value);
         if (resolved == _Unresolved.instance) return _Unresolved.instance;
         out[entry.key.toString()] = resolved;
@@ -787,6 +812,13 @@ class AppState extends ChangeNotifier {
               if (_at(result, 'invoice') != null) bills = true;
             } else {
               await store.removeOutbox(item.id);
+              // A sent chat message shows at once, even when the live updates are slow or cut off (they were the only
+              // way it appeared: the bubble vanished until the chat was opened again), and the chat list moves it up
+              if (item.kind == 'message') {
+                _reloadChat(item);
+                unawaited(loadChats('whatsapp').catchError((_) {}));
+                if (instagramOn) unawaited(loadChats('instagram').catchError((_) {}));
+              }
             }
             sent++;
             _markOnline();
@@ -825,13 +857,13 @@ class AppState extends ChangeNotifier {
               // Paused workspace: keep it waiting (it is sent once a plan is chosen), and show the plan screen
               if (paused || !online) {
                 item.state = OutboxState.waiting;
-                item.error = e.message;
+                item.error = plainError(e);
                 await store.putOutbox(item);
                 stopped = true;
                 break;
               }
               // Only this is not in the plan: it stops with the server's words, and the rest carries on
-              await _fail(item, e.message);
+              await _fail(item, plainError(e));
               continue;
             }
             // WhatsApp or Instagram refused a chat message: the server keeps it in the chat as not sent (with why), so it
@@ -851,12 +883,12 @@ class AppState extends ChangeNotifier {
             // number is already a contact), so it never holds up the changes behind it
             if (e.retryable && (e.status != 409 || _doneOnce.contains(item.path)) && item.attempts < 6) {
               item.state = OutboxState.waiting;
-              item.error = e.message;
+              item.error = plainError(e);
               await store.putOutbox(item);
               stopped = true;
               break;
             }
-            await _fail(item, e.message);
+            await _fail(item, plainError(e));
           }
         }
       }
@@ -1003,7 +1035,10 @@ extension LiveUpdates on AppState {
       if (at >= 0) {
         list[at] = {...list[at], ...row};
       } else if (change == 'INSERT') {
-        list.add(row);
+        // In time order: a row that arrives late goes where it belongs, not at the bottom
+        final at = '${row['created_at'] ?? ''}';
+        final before = list.lastIndexWhere((m) => '${m['created_at'] ?? ''}'.compareTo(at) <= 0);
+        list.insert(before + 1, row);
       }
       unawaited(store.write(key, {...saved, 'messages': list}));
     }

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 
 import '../../ui/theme.dart';
 import 'template_model.dart';
+import '../../data/format.dart';
 
 IconData categoryIcon(String category) => switch (category) {
   'UTILITY' => Icons.build_outlined,
@@ -368,7 +369,7 @@ class _TemplatePreviewState extends State<TemplatePreview> {
             for (final b in (c['buttons'] as List? ?? const []).cast<Map>()) _button('${b['type']}', b['type'] == 'COPY_CODE' ? 'Copy offer code' : '${b['text'] ?? ''}'),
           ]),
       if (type == 'product_carousel')
-        for (var i = 0; i < ((d['productCards'] as num?)?.toInt() ?? 2); i++)
+        for (var i = 0; i < (numOrNull(d['productCards'])?.toInt() ?? 2); i++)
           _bubble(width: 180, [
             Padding(padding: const EdgeInsets.all(4), child: _media('IMAGE', height: 100)),
             const Padding(

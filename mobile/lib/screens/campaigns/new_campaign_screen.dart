@@ -112,7 +112,7 @@ class _NewCampaignScreenState extends State<NewCampaignScreen> {
     } on OfflineException {
       // The copy on the phone is used
     } catch (e) {
-      error = '$e'.replaceFirst('Exception: ', '');
+      error = plainError(e);
     }
     if (mounted) setState(() => _templatesError = error);
   }
@@ -287,7 +287,7 @@ class _NewCampaignScreenState extends State<NewCampaignScreen> {
     if (_fromSheet && _phoneColumn == null) return 'Say which column has the phone numbers.';
     if (list.recipients.isEmpty) return 'Nobody to send to: no one chosen has a usable WhatsApp number.';
     for (final b in _parts!.blanks) {
-      if ((_source[b] ?? '_fixed') == '_fixed' && (_fixed[b]?.text.trim() ?? '').isEmpty) return 'Write what goes in blank {{$b}}.';
+      if ((_source[b] ?? '_fixed') == '_fixed' && (_fixed[b]?.text.trim() ?? '').isEmpty) return 'Write what goes in blank $b.';
     }
     if (_when == 3 && (_pickedAt == null || _pickedAt!.isBefore(DateTime.now().toUtc().add(const Duration(minutes: 2))))) return 'Pick a time at least 2 minutes from now.';
     if (_when == 1 && istNow().hour >= 18) return 'It is past 6 pm. Pick another time.';
@@ -487,7 +487,7 @@ class _NewCampaignScreenState extends State<NewCampaignScreen> {
                   if (parts != null && parts.blanks.isNotEmpty) ...[
                     const _Step(3, 'Fill the blanks', 'Different for each person, or the same for all'),
                     for (final b in parts.blanks) ...[
-                      Text('Blank {{$b}}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                      Text('Blank $b', style: const TextStyle(fontWeight: FontWeight.w700)),
                       const SizedBox(height: 6),
                       if (_fromSheet && _sheet == null)
                         const Text('Upload the list to use its columns.', style: TextStyle(fontSize: 12.5, color: Brand.muted))
@@ -507,7 +507,7 @@ class _NewCampaignScreenState extends State<NewCampaignScreen> {
                           child: TextField(
                             controller: _fixed[b],
                             onChanged: (_) => setState(() {}),
-                            decoration: InputDecoration(hintText: 'Text for {{$b}}', errorText: _tried && (_fixed[b]?.text.trim() ?? '').isEmpty ? 'Write what goes here' : null),
+                            decoration: InputDecoration(hintText: 'Text for blank $b', errorText: _tried && (_fixed[b]?.text.trim() ?? '').isEmpty ? 'Write what goes here' : null),
                           ),
                         ),
                       const SizedBox(height: 12),
@@ -749,7 +749,7 @@ class _ChoosePeopleScreenState extends State<ChoosePeopleScreen> {
       });
     } catch (e) {
       if (!mounted) return;
-      toast(context, 'Could not check who got those campaigns. ${'$e'.replaceFirst('Exception: ', '')}');
+      toast(context, 'Could not check who got those campaigns. ${plainError(e)}');
       setState(() => _filter = _filter.copyWith(campaignIds: {}));
     } finally {
       if (mounted) setState(() => _loadingParticipants = false);

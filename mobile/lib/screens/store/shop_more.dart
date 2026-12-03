@@ -4,7 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
 import '../../data/app_state.dart';
-import '../../data/format.dart' show istNow, shortRupees, showPhone;
+import '../../data/format.dart' show istNow, numOrNull, shortRupees, showPhone;
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../templates/auto_messages_screen.dart';
@@ -72,8 +72,9 @@ class _OrderInvoiceBoxState extends State<OrderInvoiceBox> {
     setState(() => _busy = true);
     try {
       final d = await AppScope.read(context).ask('/api/commerce/invoices', {'orderId': widget.order['id']});
+      if (!mounted) return;
       setState(() => _invoice = d['invoice'] as Map?);
-      if (mounted && _invoice != null) await openLink(context, '${_invoice!['url']}');
+      if (_invoice != null) await openLink(context, '${_invoice!['url']}');
     } catch (e) {
       if (mounted) toast(context, plain(e));
     } finally {
@@ -182,7 +183,7 @@ class _OrderReturnsBoxState extends State<OrderReturnsBox> {
 
   Future<void> _refund() async {
     final s = _state!;
-    final left = (s['left'] as num?) ?? 0;
+    final left = numOrNull(s['left']) ?? 0;
     final amount = TextEditingController(text: '$left');
     final reason = TextEditingController(text: '${(s['return'] as Map?)?['reason'] ?? ''}');
     var restock = s['return'] != null;
@@ -240,10 +241,10 @@ class _OrderReturnsBoxState extends State<OrderReturnsBox> {
     if (s == null) return const SizedBox.shrink();
     final ask = s['return'] as Map?;
     final refunds = (s['refunds'] as List? ?? const []);
-    final paid = (s['paid'] as num?) ?? 0;
+    final paid = numOrNull(s['paid']) ?? 0;
     // Marked as refunded before refunds were recorded here: nothing is left to refund
     final markedRefunded = widget.order['payment_status'] == 'refunded' && refunds.isEmpty;
-    final left = markedRefunded ? 0 : (s['left'] as num?) ?? 0;
+    final left = markedRefunded ? 0 : numOrNull(s['left']) ?? 0;
     if (ask == null && paid <= 0 && refunds.isEmpty) return const SizedBox.shrink();
     // Returns and refunds follow the person's switch (Team → What they can do); the server refuses them too
     final canEdit = AppScope.of(context).allowed('shop_refunds');
@@ -383,7 +384,10 @@ class _ShopReportsScreenState extends State<ShopReportsScreen> {
     final when = n == 1 ? 'the day before' : 'the $n days before';
     if (now == 0 && before == 0) return null;
     if (before == 0) return ('New vs $when', false);
-    final pct = ((now - before) / before * 100).round();
+    var pct = ((now - before) / before * 100).round();
+    // A big drop to a little is still not nothing: never "▼100%" while there were sales; a tiny change is not "same"
+    if (pct <= -100 && now > 0) pct = -99;
+    if (pct == 0 && now != before) pct = now > before ? 1 : -1;
     if (pct == 0) return ('Same as $when', false);
     return ('${pct > 0 ? '▲' : '▼'} ${pct.abs()}% vs $when', pct < 0);
   }
@@ -910,9 +914,13 @@ class _ShopReviewsScreenState extends State<ShopReviewsScreen> {
   }
 
   Future<void> _toggle(Map r) async {
+    // Worked out before the call and set (not flipped) after it, so the button always ends on what was asked
+    final show = r['published'] == false;
     try {
-      await AppScope.read(context).ask('/api/commerce/reviews', {'id': r['id'], 'published': r['published'] == false}, method: 'PATCH');
-      setState(() => r['published'] = r['published'] == false);
+      await AppScope.read(context).ask('/api/commerce/reviews', {'id': r['id'], 'published': show}, method: 'PATCH');
+      if (!mounted) return;
+      setState(() => r['published'] = show);
+      toast(context, show ? 'Shown on your store again.' : 'Hidden from your store.');
     } catch (e) {
       if (mounted) toast(context, plain(e));
     }
@@ -936,7 +944,7 @@ class _ShopReviewsScreenState extends State<ShopReviewsScreen> {
                 separatorBuilder: (_, _) => const SizedBox(height: 8),
                 itemBuilder: (context, i) {
                   final r = list[i];
-                  final stars = ((r['rating'] as num?) ?? 0).toInt();
+                  final stars = (numOrNull(r['rating']) ?? 0).toInt();
                   return Panel(
                     child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                       Row(children: [
@@ -1014,7 +1022,7 @@ class _ShopOffersScreenState extends State<ShopOffersScreen> {
   }
 
   Future<void> _delete(Map offer) async {
-    final ok = await confirmAction(context, title: 'Remove "${offer['title']}"?', message: 'Orders that used it keep their discount.', yes: 'Remove', destructive: true);
+    final ok = await confirmAction(context, title: 'Remove "${offerTitle(offer)}"?', message: 'Orders that used it keep their discount.', yes: 'Remove', destructive: true);
     if (!ok || !mounted) return;
     final app = AppScope.read(context);
     try {
@@ -1028,8 +1036,9 @@ class _ShopOffersScreenState extends State<ShopOffersScreen> {
   Future<void> _saveLoyalty() async {
     try {
       final d = await AppScope.read(context).ask('/api/commerce/loyalty', {'settings': _loyalty}, method: 'PUT');
-      setState(() => _loyalty = d['settings'] as Map?);
-      if (mounted) toast(context, 'Loyalty points saved.');
+      if (!mounted) return;
+      setState(() => _loyalty = d['settings'] as Map? ?? _loyalty);
+      toast(context, 'Loyalty points saved.');
     } catch (e) {
       if (mounted) toast(context, plain(e));
     }
@@ -1082,11 +1091,11 @@ class _ShopOffersScreenState extends State<ShopOffersScreen> {
                     Card(
                       margin: const EdgeInsets.only(bottom: 8),
                       child: ListTile(
-                        title: Text('${o['title']}', style: const TextStyle(fontWeight: FontWeight.w700)),
+                        title: Text(offerTitle(o), style: const TextStyle(fontWeight: FontWeight.w700)),
                         subtitle: Text([
                           o['code'] == null ? 'Applies by itself' : 'Code ${o['code']}',
                           '${o['uses'] ?? 0} used',
-                          if ('${o['for_phone'] ?? ''}'.isNotEmpty) 'only for ${o['for_phone']}',
+                          if ('${o['for_phone'] ?? ''}'.isNotEmpty) 'only for ${showPhone(o['for_phone'])}',
                           if (o['active'] == false) 'Off',
                         ].join(' · ')),
                         onTap: () => _edit(o),
@@ -1115,7 +1124,7 @@ class _OfferFormState extends State<_OfferForm> {
   late final _value = TextEditingController(text: '${_o['value'] ?? 10}');
   late final _buy = TextEditingController(text: '${_o['buy_qty'] ?? 2}');
   late final _get = TextEditingController(text: '${_o['get_qty'] ?? 1}');
-  late final _min = TextEditingController(text: ((_o['min_order'] as num?) ?? 0) > 0 ? '${_o['min_order']}' : '');
+  late final _min = TextEditingController(text: asNum(_o['min_order']) > 0 ? '${_o['min_order']}' : '');
   late final _title = TextEditingController(text: '${_o['title'] ?? ''}');
   late final _phone = TextEditingController(text: '${_o['for_phone'] ?? ''}');
   late bool _once = _o['once_per_phone'] ?? true;
@@ -1123,6 +1132,14 @@ class _OfferFormState extends State<_OfferForm> {
   late bool _active = _o['active'] != false;
   bool _saving = false;
   String _error = '';
+
+  @override
+  void dispose() {
+    for (final c in [_code, _value, _buy, _get, _min, _title, _phone]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
 
   Future<void> _save() async {
     setState(() { _saving = true; _error = ''; });
@@ -1225,8 +1242,9 @@ class _SettingsScreenState extends State<_SettingsScreen> {
     setState(() => _saving = true);
     try {
       final d = await AppScope.read(context).ask(widget.path, {'settings': _values}, method: 'PUT');
+      if (!mounted) return;
       setState(() => _values = Map.from((d['settings'] as Map?) ?? _values!));
-      if (mounted) toast(context, 'Saved.');
+      toast(context, 'Saved.');
     } catch (e) {
       if (mounted) toast(context, plain(e));
     } finally {

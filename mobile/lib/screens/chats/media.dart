@@ -9,6 +9,7 @@ import 'package:share_plus/share_plus.dart';
 
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
+import '../../data/backend.dart';
 
 /// A file in a chat message: a photo, PDF, voice note, video or other file. Files customers send
 /// on WhatsApp are kept inside the message ("data:" links); files we send are web links.
@@ -174,7 +175,7 @@ Future<void> saveMedia(BuildContext context, ChatMedia media, DateTime? at) asyn
     final path = await FilePicker.saveFile(dialogTitle: 'Save ${media.label.toLowerCase()}', fileName: media.fileName(at), bytes: data);
     if (context.mounted && path != null) toast(context, 'Saved.');
   } catch (e) {
-    if (context.mounted) toast(context, '$e'.replaceFirst('Exception: ', ''));
+    if (context.mounted) toast(context, plainError(e));
   }
 }
 
@@ -190,7 +191,7 @@ Future<void> openMedia(BuildContext context, ChatMedia media, DateTime? at) asyn
       ),
     );
   } catch (e) {
-    if (context.mounted) toast(context, '$e'.replaceFirst('Exception: ', ''));
+    if (context.mounted) toast(context, plainError(e));
   }
 }
 

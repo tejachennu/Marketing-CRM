@@ -5,6 +5,7 @@ import '../../ui/skeleton.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import 'store_screen.dart' show confirmAction;
+import '../../data/backend.dart';
 
 /// The business's own online payment accounts, as on the web (Store → Website and Front Desk → Website and
 /// booking): Razorpay (UPI, cards, net banking) and Stripe (cards, Apple Pay, Google Pay), and which one customers
@@ -50,7 +51,7 @@ class _OnlinePaymentsScreenState extends State<OnlinePaymentsScreen> {
         _keyId.text = '${data['keyId'] ?? ''}';
       });
     } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() => _error = plainError(e));
     }
   }
 
@@ -71,7 +72,7 @@ class _OnlinePaymentsScreenState extends State<OnlinePaymentsScreen> {
       });
       toast(context, done);
     } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() => _error = plainError(e));
     } finally {
       if (mounted) setState(() => _busy = '');
     }
@@ -103,7 +104,20 @@ class _OnlinePaymentsScreenState extends State<OnlinePaymentsScreen> {
       backgroundColor: Brand.page,
       appBar: AppBar(title: const Text('Online payment')),
       body: s == null
-          ? (_error.isNotEmpty ? EmptyState(icon: Icons.cloud_off, title: 'Could not load', text: _error) : const SkeletonCards())
+          ? (_error.isNotEmpty
+                ? EmptyState(
+                    icon: Icons.cloud_off,
+                    title: 'Could not load',
+                    text: _error,
+                    action: FilledButton(
+                      onPressed: () {
+                        setState(() => _error = '');
+                        _load();
+                      },
+                      child: const Text('Try again'),
+                    ),
+                  )
+                : const SkeletonCards())
           : ListView(
               padding: const EdgeInsets.all(16),
               children: [

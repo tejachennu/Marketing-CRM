@@ -6,6 +6,8 @@ import '../../ui/widgets.dart';
 import 'template_editor.dart';
 import 'template_model.dart';
 import 'template_preview.dart';
+import '../../data/backend.dart';
+import '../../data/format.dart';
 
 /// Create a template, as on the web: write it with AI, or choose the category, the type, the name
 /// and the language, then fill it in. Also used to add a language to a template (same name and
@@ -23,6 +25,12 @@ class TemplateSetupScreen extends StatefulWidget {
 class _TemplateSetupScreenState extends State<TemplateSetupScreen> {
   late Draft d = widget.start == null ? emptyDraft('MARKETING', 'custom') : copyDraft(widget.start!);
   late final _name = TextEditingController(text: '${d['name'] ?? ''}');
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
   final _nameCard = GlobalKey();
   bool _fromAi = false;
   int _drafts = 0;
@@ -71,6 +79,9 @@ class _TemplateSetupScreenState extends State<TemplateSetupScreen> {
       appBar: AppBar(title: Text(_locked ? 'Add language to ${widget.lockedName}' : 'Create template')),
       body: ListView(
         padding: const EdgeInsets.fromLTRB(16, 8, 16, 100),
+        // Every card is built, also the name card at the end, so "Write it with AI" can scroll to it when the draft
+        // comes back (a list builds only what is near the screen: the first draft changed nothing you could see)
+        scrollCacheExtent: const ScrollCacheExtent.pixels(100000),
         children: [
           if (_locked)
             const Padding(
@@ -339,6 +350,12 @@ class _AiTemplateWriterState extends State<AiTemplateWriter> {
     ('Order ready', 'Tell the customer their order or job is ready to collect, with the order number and our timings.', 'UTILITY'),
   ];
   final _text = TextEditingController();
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
   String _language = 'en';
   String _category = 'MARKETING';
   bool _busy = false;
@@ -356,7 +373,7 @@ class _AiTemplateWriterState extends State<AiTemplateWriter> {
       if (!mounted) return;
       widget.onDraft(copyDraft(data['draft'] as Map));
     } catch (e) {
-      if (mounted) setState(() => _error = '$e'.replaceFirst('Exception: ', ''));
+      if (mounted) setState(() => _error = plainError(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -501,7 +518,7 @@ class _TemplateLibraryScreenState extends State<TemplateLibraryScreen> {
       if (mounted && ask == _ask) {
         setState(() {
           _list = [];
-          _error = '$e'.replaceFirst('Exception: ', '');
+          _error = plainError(e);
         });
       }
     }
@@ -602,6 +619,12 @@ class _LibraryTemplateScreen extends StatefulWidget {
 
 class _LibraryTemplateScreenState extends State<_LibraryTemplateScreen> {
   late final _name = TextEditingController(text: _freeName());
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
   final Map<int, String> _base = {}, _example = {}, _phone = {};
   bool _busy = false;
   String _error = '';
@@ -653,7 +676,7 @@ class _LibraryTemplateScreenState extends State<_LibraryTemplateScreen> {
       });
       if (mounted) Navigator.pop(context, '“${_name.text}” was created from the library and is ready to send.');
     } catch (e) {
-      if (mounted) setState(() => _error = '$e'.replaceFirst('Exception: ', ''));
+      if (mounted) setState(() => _error = plainError(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -778,7 +801,7 @@ class _TemplateInsightsScreenState extends State<TemplateInsightsScreen> {
       final data = await app.backend.get('/api/whatsapp-templates/insights', {'organizationId': app.orgId, 'templateId': '${widget.template['id']}', 'days': '$_days'});
       if (mounted) setState(() => _data = data);
     } catch (e) {
-      if (mounted) setState(() => _error = '$e'.replaceFirst('Exception: ', ''));
+      if (mounted) setState(() => _error = plainError(e));
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -791,7 +814,7 @@ class _TemplateInsightsScreenState extends State<TemplateInsightsScreen> {
     final t = widget.template;
     final data = _data;
     final totals = (data?['totals'] as Map?) ?? const {};
-    num n(Object? v) => (v as num?) ?? 0;
+    num n(Object? v) => numOrNull(v) ?? 0;
     final days = ((data?['days'] as List?) ?? const []).cast<Map>();
     final top = days.fold<num>(1, (m, d) => [m, n(d['sent']), n(d['delivered']), n(d['read'])].reduce((a, b) => a > b ? a : b));
     Widget stat(String label, num value, [String? note]) => Container(

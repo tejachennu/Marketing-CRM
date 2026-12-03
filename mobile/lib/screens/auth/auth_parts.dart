@@ -147,7 +147,9 @@ String friendlyAuthError(Object error) {
   if (text.isEmpty || text.startsWith('{') || text.contains('Instance of') || text.length > 220) {
     return 'Something went wrong. Please try again.';
   }
-  return text;
+  // Anything else goes through the app's one rule for errors: the server's words when written for people, never
+  // code words ("type 'Null' is not a subtype…") from a bug in the app
+  return plainError(error);
 }
 
 /// Opens a page of the website (forgot password, terms, privacy) in the phone's browser.

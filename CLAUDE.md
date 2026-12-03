@@ -127,6 +127,35 @@ Email: `HOSTINGER_SMTP_*`, `SENDGRID_*`. Other: `NEXT_PUBLIC_APP_URL`, `CRON_SEC
 
 ## What has been built (recent history, newest first)
 
+- **AI phone calling, Super Admin prototype** (owner, 26 Nov 2026: "bulk calling ... data teesukuntam ... super admin
+  level, we make the calls"). Built on **Sarvam Voice Agents** (docs.sarvam.ai/voice-agents: Sarvam places the call,
+  talks in English / Telugu / Hindi, posts the result to our webhook; Twilio is unsuitable for Indian numbers).
+  `lib/ai-calls/rules.ts` (pure: `indianMobile`, `readPeople` pasted lines or CSV with headings, ≤500, `cleanRun` ≤8
+  questions, `agentVariables` {name, greeting, questions}, `readSarvamWebhook`, `answersPrompt` / `readAnswers`,
+  `resultsCsv`, `runCounts`), `lib/ai-calls/store.ts` (lock **724519051**, migration `20261224_ai_calls.sql`:
+  `ai_call_runs`, `ai_calls`; `placeSarvamCall` POST apps.sarvam.ai/api/outbounds/v1/orgs/{org}/workspaces/{ws}/outbounds
+  with `X-API-Key`; dialer `advanceRun` ≤4 calls at once (Pay-as-you-go limit), claims queued → calling before calling,
+  pauses the run on a set-up refusal, gives up a call after 20 min with no result; `saveCallResult` once per attempt +
+  OpenAI answers/summary). Routes `GET/POST /api/superadmin/ai-calls` (create / start / pause / tick / retry / delete,
+  `?runId=&csv=1`), `POST /api/webhooks/ai-calls?token=AI_CALL_WEBHOOK_SECRET` (Sarvam's webhook is unsigned). Screen:
+  Super Admin → **AI calling** (`components/superadmin/ai-calling.tsx`: set-up steps + agent prompt to paste, new list,
+  lists, run page with Start / Pause / Call again / Download, answers, summary, transcript; ticks every 8 s while
+  calling). Env names in `.env.example`. **Needs the owner**: a Sarvam agent with variables name/greeting/questions,
+  a phone number (KYC) linked, the env set in Vercel, a deploy. Only call people who agreed (TRAI); not tried live yet.
+  Next free lock: **724519052** (merged into v4 on 2 Dec 2026; the lock moved from 724519039, which staff attendance took).
+- **App release pass on the iPhone simulator** (26 Nov 2026: owner "whatever I press shows bugs ... production"):
+  iOS return address `com.magnetora.wamacrm` registered (Google sign-in came back to "Safari cannot open the page"),
+  Flutter deep linking off on iOS and Android (Supabase reads the link; Flutter opened a second home screen), photo /
+  camera wording and UPI app list in Info.plist. `plainError(e)` in `mobile/lib/data/backend.dart` turns every failure
+  into plain words (server text with code words → a sentence by status; app bugs → "Something went wrong") and is used
+  on every screen and in the outbox. Start-up waits up to 2.5 s for fresh `/api/mobile/me` (no jump from a saved
+  connector), tabs map desk/bills ↔ store when the connector changes. ~65 fixes across Front Desk, Store, Chats /
+  Instagram / AI, More / templates / campaigns / sign-in (double taps sending twice, setState after await, undisposed
+  controllers, stale lists, template link blank pre-filled with Meta's example, Products buttons in one row, Shop
+  reports never "▼100%" while there were sales, chart labels ₹20k). Server: AI suggestions answer the customer's latest
+  message (they answered older questions when our side wrote last), "Same as last time" pairs each service with its
+  person, plain chatbot errors. Still open: campaign forms don't ask for link / title blanks (the server sends the
+  approved example), `is_ai` marker for AI-sent messages, realtime drop leaves no foreground chat notice.
 - **The release check's open problems fixed, crash reporting of our own, three simpler screens** (owner, 1 Dec 2026:
   "fix all issues").
   - **Customer files from WhatsApp are real files now**: the webhook saves the downloaded photo / voice note / PDF in
@@ -171,7 +200,7 @@ Email: `HOSTINGER_SMTP_*`, `SENDGRID_*`. Other: `NEXT_PUBLIC_APP_URL`, `CRON_SEC
     with a removable "Urgent · Last 7 days" chip.
   - Tests `mobile/test/fix_all_test.dart`, flows in `screens_test.dart` (Filter, Save bill asks, Make the bill asks).
     Merged with the other session's `v4` work (team switches, app security, demo videos) before the deploy.
-    **Next free lock: 724519051.**
+    **Next free lock: 724519052 (AI calling took 724519051).**
 
 - **App security hardening** (owner, 1 Dec 2026: "audit the whole mobile application ... security wise also improve").
   - The sign-in (Supabase session) is kept in the phone's locked store (Android Keystore / iOS Keychain,

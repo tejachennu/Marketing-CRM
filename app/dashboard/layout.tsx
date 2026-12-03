@@ -7,7 +7,7 @@ import { supabase, restoreSupabaseSession, ensureUserProfile } from '@/lib/supab
 import { authSessionManager, startSessionWatcher } from '@/lib/auth-context'
 import { can, canSeeAll, canSeeAllChats, canSeeAllLeads, canAccessPage, isSuperAdmin } from '@/lib/rbac'
 import Link from 'next/link'
-import { MessageCircle, Users, TrendingUp, Settings, LogOut, Megaphone, Phone, X, ChevronUp, Key, Sun, Moon, Shield, Sparkles, Ticket, Menu, User, Briefcase, ChevronLeft, ChevronRight, PanelLeftClose, PanelLeftOpen, Workflow, ShoppingBag, LayoutTemplate, CreditCard, AlertTriangle, UserCog, Blocks, ReceiptText, Star, IdCard, CalendarDays, KanbanSquare, List, AlarmClock, BarChart3, Package, Rocket, Lock, Camera, Wallet, LifeBuoy } from 'lucide-react'
+import { MessageCircle, PhoneCall, Users, TrendingUp, Settings, LogOut, Megaphone, Phone, X, ChevronUp, Key, Sun, Moon, Shield, Sparkles, Ticket, Menu, User, Briefcase, ChevronLeft, ChevronRight, PanelLeftClose, PanelLeftOpen, Workflow, ShoppingBag, LayoutTemplate, CreditCard, AlertTriangle, UserCog, Blocks, ReceiptText, Star, IdCard, CalendarDays, KanbanSquare, List, AlarmClock, BarChart3, Package, Rocket, Lock, Camera, Wallet, LifeBuoy } from 'lucide-react'
 import { FrontDeskIcon } from '@/components/salon/front-desk-icon'
 import { useCallback, useEffect, useRef, useState, Suspense } from 'react'
 import { AssistantDrawer } from '@/components/assistant-drawer'
@@ -889,6 +889,7 @@ export default function DashboardLayout({
     { href: '/dashboard/superadmin?tab=overview', label: 'Overview', icon: BarChart3 },
     { href: '/dashboard/superadmin?tab=workspaces', label: 'Workspaces', icon: Briefcase },
     { href: '/dashboard/superadmin?tab=people', label: 'People', icon: Users },
+    { href: '/dashboard/superadmin?tab=calls', label: 'AI calling', icon: PhoneCall },
     { href: '/dashboard/superadmin?tab=setup', label: 'Setup', icon: Settings },
     { href: '/dashboard/superadmin?tab=problems', label: 'App problems', icon: AlertTriangle },
     { href: '/dashboard/superadmin?tab=email', label: 'Platform email', icon: Key },

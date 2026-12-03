@@ -7,6 +7,7 @@ import '../../data/format.dart';
 import '../../ui/theme.dart';
 import 'booking_steps.dart';
 import 'logic.dart';
+import '../../data/backend.dart';
 
 /// Try the booking flow as a customer: the same steps, words, buttons and lists the customer gets
 /// on WhatsApp, with your services, team and opening hours. Nothing is sent or booked.
@@ -89,12 +90,20 @@ class _BookingTryScreenState extends State<BookingTryScreen> {
     _run(widget.welcome.replaceAll('{name}', 'Priya').replaceAll('{business}', _desk.businessName));
   }
 
-  void _say(String text) => setState(() => _chat.add(_Msg.says(text)));
+  @override
+  void dispose() {
+    _input.dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  // Through _add, so the newest message (an answer, the confirmation) scrolls into view
+  void _say(String text) => _add(_Msg.says(text));
 
   void _add(_Msg m) {
     setState(() => _chat.add(m));
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (_scroll.hasClients) _scroll.animateTo(_scroll.position.maxScrollExtent, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
+      if (mounted && _scroll.hasClients) _scroll.animateTo(_scroll.position.maxScrollExtent, duration: const Duration(milliseconds: 250), curve: Curves.easeOut);
     });
   }
 
@@ -194,7 +203,7 @@ class _BookingTryScreenState extends State<BookingTryScreen> {
           ..clear()
           ..addAll(chosen.take(5));
         final total = _picked.fold<num>(0, (t, x) => t + (num.tryParse('${x['price']}') ?? 0));
-        final minutes = _picked.fold<num>(0, (t, x) => t + ((x['duration_minutes'] as num?) ?? 30));
+        final minutes = _picked.fold<num>(0, (t, x) => t + (numOrNull(x['duration_minutes']) ?? 30));
         final more = chosen.length > 5 ? '\nOne booking takes up to 5 services, so we kept the first 5.' : '';
         _step++;
         _run('You picked: $_names · ${formatRupees(total)}, about $minutes min.$more');
@@ -211,7 +220,7 @@ class _BookingTryScreenState extends State<BookingTryScreen> {
       if (!widget.multiSelect || !more) return _next();
       final next = _step + 1 < widget.steps.length && widget.steps[_step + 1]['type'] == 'datetime' ? 'Choose a day' : 'Continue';
       final total = _picked.fold<num>(0, (t, x) => t + (num.tryParse('${x['price']}') ?? 0));
-      final minutes = _picked.fold<num>(0, (t, x) => t + ((x['duration_minutes'] as num?) ?? 30));
+      final minutes = _picked.fold<num>(0, (t, x) => t + (numOrNull(x['duration_minutes']) ?? 30));
       _add(
         _Msg.list('Added: ${sv['name']}.\nSo far: $_names · ${formatRupees(total)}, about $minutes min.\n\nWould you like another service?', '', ['Add another', next], (i) {
           _add(_Msg.mine(i == 0 ? 'Add another' : next));
@@ -301,7 +310,7 @@ class _BookingTryScreenState extends State<BookingTryScreen> {
     }
 
     final opens = minutes(_desk.settings['opens_at'] as String?, 600), closes = minutes(_desk.settings['closes_at'] as String?, 1260);
-    final length = _picked.fold<int>(0, (t, x) => t + ((x['duration_minutes'] as num?)?.toInt() ?? 30));
+    final length = _picked.fold<int>(0, (t, x) => t + (numOrNull(x['duration_minutes'])?.toInt() ?? 30));
     final now = istNow();
     final isToday = day.year == now.year && day.month == now.month && day.day == now.day;
     final times = <String>[];
@@ -373,7 +382,7 @@ class _BookingTryScreenState extends State<BookingTryScreen> {
         reply = '${faq['reply'] ?? ''}'.trim();
       }
     } catch (e) {
-      reply = '(${'$e'.replaceFirst('Exception: ', '')})';
+      reply = '(${plainError(e)})';
     }
     if (!mounted) return;
     setState(() {

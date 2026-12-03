@@ -5,6 +5,7 @@ import '../../data/app_state.dart';
 import '../../data/format.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
+import '../../data/backend.dart';
 
 /// The booking flow's steps, as on the web: the business's own questions (buttons or a typed
 /// answer), messages, photos, link buttons and its location around the booking steps (services,
@@ -146,6 +147,12 @@ class _StepsEditorState extends State<StepsEditor> {
   String? _note;
   bool _noteIsError = false;
 
+  @override
+  void dispose() {
+    _describe.dispose();
+    super.dispose();
+  }
+
   List<Map<String, dynamic>> get steps => widget.steps;
 
   void _move(int index, int by) {
@@ -171,7 +178,7 @@ class _StepsEditorState extends State<StepsEditor> {
         multiSelect: widget.multiSelect,
       ),
     );
-    if (saved == null) return;
+    if (saved == null || !mounted) return;
     final style = saved.remove('_style');
     if (style is String && style != widget.servicesStyle) widget.onServicesStyle?.call(style);
     widget.onChanged([...steps]..[index] = saved);
@@ -215,7 +222,7 @@ class _StepsEditorState extends State<StepsEditor> {
     } catch (e) {
       if (!mounted) return;
       setState(() {
-        _note = '$e'.replaceFirst('Exception: ', '');
+        _note = plainError(e);
         _noteIsError = true;
       });
     } finally {
@@ -395,6 +402,14 @@ class _StepSheetState extends State<_StepSheet> {
   String? _photoError;
   late String? _style = widget.servicesStyle;
 
+  @override
+  void dispose() {
+    for (final c in [_text, _label, _url, _button, _name, _address, _option]) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
   String get _type => '${s['type']}';
 
   Map<String, dynamic> get _result {
@@ -445,7 +460,7 @@ class _StepSheetState extends State<_StepSheet> {
       if (!url.startsWith('https://')) throw Exception('The photo could not be stored. Paste a link to it instead.');
       if (mounted) setState(() => _url.text = url);
     } catch (e) {
-      if (mounted) setState(() => _photoError = '$e'.replaceFirst('Exception: ', ''));
+      if (mounted) setState(() => _photoError = plainError(e));
     } finally {
       if (mounted) setState(() => _uploading = false);
     }
@@ -1087,7 +1102,7 @@ List<Widget> stepsPreview({
         if ('${s['text'] ?? ''}'.trim().isNotEmpty) out.add(ChatBubble(text: words(s)));
         out.add(MediaBubble.map(place: '${s['name'] ?? ''}', address: '${s['address'] ?? ''}', pin: mapsCoordinates('${s['url'] ?? ''}') != null || s['latitude'] is num));
       default:
-        out.add(ListBubble(text: '$intro${words(s)}', button: 'Choose a day', rows: const ['Today', 'Tomorrow', 'Wed, 11 Nov']));
+        out.add(ListBubble(text: '$intro${words(s)}', button: 'Choose a day', rows: ['Today', 'Tomorrow', formatDay(istNow().add(const Duration(days: 2)))]));
         out.add(const ChatBubble(text: 'Tomorrow', mine: true));
         out.add(ListBubble(text: '$picked on Tomorrow: tap "Choose a time" to pick one.', button: 'Choose a time', rows: const ['10:00 am', '10:30 am', '11:30 am']));
         out.add(const ChatBubble(text: '10:30 am', mine: true));

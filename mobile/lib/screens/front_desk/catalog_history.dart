@@ -5,6 +5,7 @@ import '../../data/format.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import 'setup_screen.dart';
+import '../../data/backend.dart';
 
 /// Front Desk: add services from the store's product catalog (tick boxes, many at once), and
 /// the change history of everything in Setup. Both need the internet.
@@ -74,7 +75,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
       });
     } catch (e) {
       if (!mounted) return;
-      final message = '$e'.replaceFirst('Exception: ', '');
+      final message = plainError(e);
       // Loading again over a list already shown: keep the list, say what went wrong
       if (_items != null) return toast(context, message);
       setState(() => _error = message);
@@ -439,8 +440,12 @@ class _HistoryScreenState extends State<HistoryScreen> {
     _load();
   }
 
+  /// The newest load: an answer for a filter tapped earlier is dropped when another was tapped since.
+  int _seq = 0;
+
   Future<void> _load({String? before}) async {
     final app = AppScope.read(context);
+    final seq = ++_seq;
     setState(() {
       _busy = true;
       _error = '';
@@ -455,19 +460,19 @@ class _HistoryScreenState extends State<HistoryScreen> {
         if (before != null) 'before': before,
       });
       final list = [for (final e in (data['entries'] as List? ?? const [])) Map<String, dynamic>.from(e)];
-      if (!mounted) return;
+      if (!mounted || seq != _seq) return;
       setState(() {
         _entries = before == null ? list : [...?_entries, ...list];
         _more = list.length == _page;
       });
     } catch (e) {
-      if (!mounted) return;
+      if (!mounted || seq != _seq) return;
       setState(() {
-        _error = '$e'.replaceFirst('Exception: ', '');
+        _error = plainError(e);
         _entries ??= [];
       });
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted && seq == _seq) setState(() => _busy = false);
     }
   }
 

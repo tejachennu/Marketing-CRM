@@ -53,6 +53,7 @@ class _FlowTabState extends State<FlowTab> with AutomaticKeepAliveClientMixin {
     setState(() => _enabling = true);
     try {
       await AppScope.read(context).ask('/api/commerce/meta-detect', {'action': 'enable_cart'});
+      if (!mounted) return;
       setState(
         () => _meta = {
           ...?_meta,

@@ -1,6 +1,8 @@
 import 'dart:async';
 
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:url_launcher/url_launcher.dart';
 
 import '../../data/app_state.dart';
 import '../../data/format.dart';
@@ -8,6 +10,7 @@ import '../../ui/skeleton.dart';
 import '../../ui/theme.dart';
 import '../../ui/validate.dart';
 import '../../ui/widgets.dart';
+import '../chats/chat_screen.dart';
 
 List<Map<String, dynamic>> contactsOf(AppState app) {
   final waiting = [
@@ -148,9 +151,11 @@ class _ContactsScreenState extends State<ContactsScreen> {
                       itemBuilder: (context, index) {
                         final c = shown[index];
                         final tags = (c['tags'] as List? ?? const []);
-                        return Container(
+                        // (Material, not a coloured box: a tappable row shows its tap ripple on it)
+                        return Material(
                           color: Colors.white,
                           child: ListTile(
+                            onTap: () => _showContact(context, app, c),
                             contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
                             leading: Avatar(contactName(c), size: 42),
                             title: Text(contactName(c), style: const TextStyle(fontWeight: FontWeight.w700)),
@@ -172,6 +177,97 @@ class _ContactsScreenState extends State<ContactsScreen> {
   }
 }
 
+/// A contact's details, with Call, their WhatsApp chat (when there is one) and Copy number.
+void _showContact(BuildContext context, AppState app, Map<String, dynamic> c) {
+  final phone = '${c['phone_number'] ?? ''}';
+  final email = '${c['email'] ?? ''}'.trim();
+  final tags = [for (final t in (c['tags'] as List? ?? const [])) '$t'];
+  final key = _phoneKey(phone);
+  // Their WhatsApp chat on the phone: by the contact, else by the number (last 10 digits)
+  final chat = c['_waiting'] == true
+      ? null
+      : app.chatsOf('whatsapp').cast<Map<String, dynamic>?>().firstWhere((ch) {
+          final contact = (ch!['contact'] as Map?) ?? const {};
+          return (contact['id'] != null && contact['id'] == c['id']) || (key.length >= 10 && _phoneKey(contact['phone_number']) == key);
+        }, orElse: () => null);
+  showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    isScrollControlled: true,
+    builder: (sheet) => SafeArea(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Avatar(contactName(c), size: 48),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(contactName(c), style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+                      Text(phone.isEmpty ? 'No number' : showPhone(phone), style: const TextStyle(color: Brand.muted)),
+                      if (email.isNotEmpty) Text(email, style: const TextStyle(color: Brand.muted)),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+            if (tags.isNotEmpty) ...[
+              const SizedBox(height: 10),
+              Wrap(spacing: 6, runSpacing: 6, children: [for (final t in tags) Pill(t, tone: t == 'VIP' ? PillTone.blue : PillTone.grey)]),
+            ],
+            if (c['_waiting'] == true) ...[
+              const SizedBox(height: 10),
+              const Text('Saved on the phone. It syncs when you are online.', style: TextStyle(color: Brand.muted)),
+            ],
+            const SizedBox(height: 16),
+            if (chat != null) ...[
+              FilledButton.icon(
+                onPressed: () {
+                  Navigator.pop(sheet);
+                  Navigator.push(context, MaterialPageRoute(builder: (_) => ChatScreen(conversation: chat)));
+                },
+                icon: const Icon(Icons.chat_outlined),
+                label: const Text('Open their chat'),
+              ),
+              const SizedBox(height: 8),
+            ],
+            if (phone.isNotEmpty && !phone.startsWith('ig:')) ...[
+              OutlinedButton.icon(
+                onPressed: () async {
+                  final called = await launchUrl(Uri.parse('tel:${phone.replaceAll(RegExp(r'[^0-9+]'), '')}')).catchError((_) => false);
+                  if (!called && sheet.mounted) toast(sheet, 'This phone cannot make calls.');
+                },
+                icon: const Icon(Icons.call_outlined),
+                label: const Text('Call'),
+              ),
+              const SizedBox(height: 8),
+              OutlinedButton.icon(
+                onPressed: () {
+                  Clipboard.setData(ClipboardData(text: phone));
+                  Navigator.pop(sheet);
+                  toast(context, 'Number copied.');
+                },
+                icon: const Icon(Icons.copy),
+                label: const Text('Copy number'),
+              ),
+            ],
+            if (chat == null && c['_waiting'] != true) ...[
+              const SizedBox(height: 10),
+              const Text('No WhatsApp chat with them yet. A chat starts when they write to you or get a campaign.', style: TextStyle(fontSize: 12.5, color: Brand.muted)),
+            ],
+          ],
+        ),
+      ),
+    ),
+  );
+}
+
 class NewContactScreen extends StatefulWidget {
   const NewContactScreen({super.key});
   @override
@@ -187,6 +283,14 @@ class _NewContactScreenState extends State<NewContactScreen> {
   bool _tried = false;
   // A second tap while the first save is queued would add the contact twice
   bool _saving = false;
+
+  @override
+  void dispose() {
+    _first.dispose();
+    _last.dispose();
+    _email.dispose();
+    super.dispose();
+  }
 
   String? get _firstError => _tried ? textError(_first.text, what: 'a first name', max: 40) : null;
   String? get _phoneErr => _tried ? phoneError(_phone, required: true) : null;

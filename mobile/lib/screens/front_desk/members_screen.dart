@@ -10,6 +10,7 @@ import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import 'logic.dart';
 import 'pickers.dart';
+import '../../data/backend.dart';
 
 /// Front Desk → Members, like the web's Members tab: membership cards (search, filter, details with what is left
 /// and how it was used, send on WhatsApp), the plans (managers add and switch them), and selling a card at the
@@ -32,11 +33,11 @@ const _stateWords = {'active': 'Active', 'expiring': 'Ending soon', 'expired': '
 /// "₹640 left", "1 of 4 Haircut left", "15% off"
 String memberCardLeft(Map card) {
   final parts = <String>[];
-  final credit = (card['credit_balance'] as num?) ?? num.tryParse('${card['credit_balance']}') ?? 0;
+  final credit = numOrNull(card['credit_balance']) ?? num.tryParse('${card['credit_balance']}') ?? 0;
   if (credit > 0) parts.add('${formatRupees(credit)} left');
   for (final s in (card['sessions'] as List? ?? const [])) {
     final total = ((s as Map)['total'] as num?) ?? 0;
-    final used = (s['used'] as num?) ?? 0;
+    final used = numOrNull(s['used']) ?? 0;
     parts.add('${total - used} of $total ${s['name']} left');
   }
   final off = (card['plan'] as Map?)?['discount_percent'];
@@ -46,9 +47,9 @@ String memberCardLeft(Map card) {
 
 String _planLine(Map p) {
   final gets = <String>[
-    if (((p['credit'] as num?) ?? 0) > 0) '${formatRupees(p['credit'])} to spend',
+    if ((numOrNull(p['credit']) ?? 0) > 0) '${formatRupees(p['credit'])} to spend',
     for (final s in (p['sessions'] as List? ?? const [])) '${(s as Map)['count']} × ${s['name']}',
-    if (((p['discount_percent'] as num?) ?? 0) > 0) '${(p['discount_percent'] as num).toInt()}% off services',
+    if ((numOrNull(p['discount_percent']) ?? 0) > 0) '${(p['discount_percent'] as num).toInt()}% off services',
     if (p['validity_days'] != null) 'valid ${p['validity_days']} days',
   ];
   return gets.join(' · ');
@@ -119,7 +120,10 @@ class _MembersScreenState extends State<MembersScreen> {
         _error = '';
       });
     } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      if (!mounted) return;
+      // Loading again over a list already shown (pull down, back from a card): keep it and say what went wrong
+      if (_cards != null) return toast(context, plainError(e));
+      setState(() => _error = plainError(e));
     }
   }
 
@@ -244,7 +248,7 @@ class _MembersScreenState extends State<MembersScreen> {
                                         await app.ask('/api/salon/memberships', {'action': {'type': 'plan_active', 'plan_id': p['id'], 'active': on}});
                                         _load();
                                       } catch (e) {
-                                        if (context.mounted) toast(context, '$e');
+                                        if (context.mounted) toast(context, plainError(e));
                                       }
                                     },
                                   ),
@@ -305,7 +309,7 @@ class _MemberCardScreenState extends State<MemberCardScreen> {
       final data = await app.backend.get('/api/salon/memberships', {'organizationId': app.orgId, 'view': 'card', 'id': widget.cardId});
       if (mounted) setState(() => _data = data);
     } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() => _error = plainError(e));
     }
   }
 
@@ -320,7 +324,20 @@ class _MemberCardScreenState extends State<MemberCardScreen> {
       backgroundColor: Brand.page,
       appBar: AppBar(title: Text('${card['card_number'] ?? 'Membership'}')),
       body: _data == null
-          ? (_error.isNotEmpty ? EmptyState(icon: Icons.cloud_off, title: 'Could not load', text: _error) : const SkeletonCards())
+          ? (_error.isNotEmpty
+                ? EmptyState(
+                    icon: Icons.cloud_off,
+                    title: 'Could not load',
+                    text: _error,
+                    action: TextButton(
+                      onPressed: () {
+                        setState(() => _error = '');
+                        _load();
+                      },
+                      child: const Text('Try again'),
+                    ),
+                  )
+                : const SkeletonCards())
           : ListView(
               padding: const EdgeInsets.all(16),
               children: [
@@ -368,7 +385,7 @@ class _MemberCardScreenState extends State<MemberCardScreen> {
                                     );
                                   }
                                 } catch (e) {
-                                  if (context.mounted) toast(context, '$e');
+                                  if (context.mounted) toast(context, plainError(e));
                                 } finally {
                                   if (mounted) setState(() => _sending = false);
                                 }
@@ -406,8 +423,8 @@ class _MemberCardScreenState extends State<MemberCardScreen> {
                             ],
                           ),
                         ),
-                        if (((u['amount'] as num?) ?? 0) > 0) Text(formatRupees(u['amount']), style: const TextStyle(fontWeight: FontWeight.w600)),
-                        if (((u['sessions'] as num?) ?? 0) > 0) Text('${u['sessions']} session${u['sessions'] == 1 ? '' : 's'}'),
+                        if ((numOrNull(u['amount']) ?? 0) > 0) Text(formatRupees(u['amount']), style: const TextStyle(fontWeight: FontWeight.w600)),
+                        if ((numOrNull(u['sessions']) ?? 0) > 0) Text('${u['sessions']} session${u['sessions'] == 1 ? '' : 's'}'),
                       ],
                     ),
                   ),
@@ -505,7 +522,7 @@ class _SellMembershipScreenState extends State<SellMembershipScreen> {
                       toast(context, '${r['message'] ?? 'Membership sold.'}');
                       Navigator.of(context).pop(true);
                     } catch (e) {
-                      if (context.mounted) toast(context, '$e');
+                      if (context.mounted) toast(context, plainError(e));
                     } finally {
                       if (mounted) setState(() => _busy = false);
                     }
@@ -532,7 +549,7 @@ class _PlanScreenState extends State<PlanScreen> {
   late final _days = TextEditingController(text: '${widget.plan?['validity_days'] ?? 365}');
   late final _discount = TextEditingController(text: widget.plan?['discount_percent'] == null || widget.plan!['discount_percent'] == 0 ? '' : '${widget.plan!['discount_percent']}');
   late final _credit = TextEditingController(text: widget.plan?['credit'] == null || widget.plan!['credit'] == 0 ? '' : '${widget.plan!['credit']}');
-  late final Map<String, int> _sessions = {for (final s in (widget.plan?['sessions'] as List? ?? const [])) '${(s as Map)['service_id']}': ((s['count'] as num?) ?? 1).toInt()};
+  late final Map<String, int> _sessions = {for (final s in (widget.plan?['sessions'] as List? ?? const [])) '${(s as Map)['service_id']}': (numOrNull(s['count']) ?? 1).toInt()};
 
   /// GST on the card's price (the server's rates; 18% when not set).
   late int _tax = (num.tryParse('${widget.plan?['tax_rate'] ?? ''}') ?? 18).toInt();
@@ -656,7 +673,7 @@ class _PlanScreenState extends State<PlanScreen> {
       });
       if (mounted) Navigator.of(context).pop(true);
     } catch (e) {
-      if (mounted) setState(() => _error = '$e');
+      if (mounted) setState(() => _error = plainError(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }

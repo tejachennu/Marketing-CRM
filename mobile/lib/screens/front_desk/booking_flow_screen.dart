@@ -9,6 +9,7 @@ import 'booking_steps.dart';
 import 'booking_try_screen.dart';
 import 'logic.dart';
 import 'setup_screen.dart';
+import '../../data/format.dart';
 
 const _defaultTriggers = ['book', 'booking', 'appointment', 'బుక్', 'बुक'];
 const _welcome = {
@@ -48,7 +49,7 @@ class _BookingFlowScreenState extends State<BookingFlowScreen> {
       'ask_staff': saved['ask_staff'] == true,
       'multi_select': saved['multi_select'] != false,
       'services_style': saved['services_style'] == 'list' ? 'list' : 'form',
-      'days_ahead': (saved['days_ahead'] as num?)?.toInt() ?? 7,
+      'days_ahead': numOrNull(saved['days_ahead'])?.toInt() ?? 7,
       'language': '${saved['language'] ?? 'en'}',
       'steps': (saved['steps'] as List?)?.isNotEmpty == true ? [for (final x in saved['steps'] as List) Map<String, dynamic>.from(x as Map)] : defaultSteps(saved['ask_staff'] == true),
     };
@@ -114,7 +115,7 @@ class _BookingFlowScreenState extends State<BookingFlowScreen> {
       toast(context, 'Saved on the phone. It syncs when you are online.');
       Navigator.pop(context);
     } catch (e) {
-      if (mounted) toast(context, '$e'.replaceFirst('Exception: ', ''));
+      if (mounted) toast(context, plainError(e));
     } finally {
       if (mounted) setState(() => _saving = false);
     }
@@ -281,7 +282,7 @@ class _BookingFlowScreenState extends State<BookingFlowScreen> {
                           multiSelect: _flow['multi_select'] == true,
                           tickBoxes: _flow['services_style'] == 'form',
                           autoApprove: _autoApprove,
-                          daysAhead: (_flow['days_ahead'] as num?)?.toInt() ?? 7,
+                          daysAhead: numOrNull(_flow['days_ahead'])?.toInt() ?? 7,
                         ),
                       ),
                     ),

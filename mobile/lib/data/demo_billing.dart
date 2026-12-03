@@ -1,4 +1,4 @@
-/// The demo's billing: a free trial with 9 days left, AI credit at 72%, and payments that go
+/// The demo's billing: a free trial with 10 days left (as /api/mobile/me says in the demo), AI credit at 72%, and payments that go
 /// through without Razorpay (the screen skips the payment window in the demo).
 class DemoBilling {
   final DateTime _now = DateTime.now().toUtc();
@@ -11,9 +11,9 @@ class DemoBilling {
     'autoPayPending': false,
     'onTrial': true,
     'trialDays': 14,
-    'trialDaysLeft': 9,
-    'trialEndsAt': _now.add(const Duration(days: 9)).toIso8601String(),
-    'accessUntil': _now.add(const Duration(days: 9)).toIso8601String(),
+    'trialDaysLeft': 10,
+    'trialEndsAt': _now.add(const Duration(days: 10)).toIso8601String(),
+    'accessUntil': _now.add(const Duration(days: 10)).toIso8601String(),
     'cancelAtPeriodEnd': false,
     'aiPercentLeft': 72,
     'aiPaused': false,

@@ -34,6 +34,7 @@ import 'currency_screen.dart';
 import 'delete_account_screen.dart';
 import 'expenses_screen.dart';
 import 'team_members_screen.dart';
+import '../../data/backend.dart';
 
 /// Account, workspace, templates and the sync status.
 class MoreScreen extends StatelessWidget {
@@ -239,7 +240,7 @@ class MoreScreen extends StatelessWidget {
                       final data = await app.ask('/api/mobile/push-test', const {});
                       if (context.mounted) toast(context, '${data['message'] ?? 'Sent.'}');
                     } catch (e) {
-                      if (context.mounted) toast(context, '$e');
+                      if (context.mounted) toast(context, plainError(e));
                     }
                   },
                 ),

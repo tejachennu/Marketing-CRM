@@ -273,7 +273,7 @@ class FrontDesk {
     var amount = unpaid.fold<num>(0, (sum, i) => sum + dueOf(i));
     var count = unpaid.length;
     final saved = app.cached(invoicesKey) ?? const {};
-    final hidden = (saved['more'] as num?)?.toInt() ?? 0;
+    final hidden = numOrNull(saved['more'])?.toInt() ?? 0;
     final summary = billsSummary;
     if (hidden > 0 && summary['unpaidAmount'] is num) {
       final listed = [
@@ -281,7 +281,7 @@ class FrontDesk {
           if ((i as Map)['status'] == 'unpaid') i,
       ];
       amount += (summary['unpaidAmount'] as num) - listed.fold<num>(0, (sum, i) => sum + (num.tryParse('${i['total']}') ?? 0));
-      count += ((summary['unpaidCount'] as num?)?.toInt() ?? listed.length) - listed.length;
+      count += (numOrNull(summary['unpaidCount'])?.toInt() ?? listed.length) - listed.length;
     }
     return (amount: amount < 0 ? 0 : amount, count: count < 0 ? 0 : count, hidden: hidden);
   }

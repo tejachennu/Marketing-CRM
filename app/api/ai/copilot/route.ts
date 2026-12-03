@@ -169,20 +169,25 @@ export async function POST(request: NextRequest) {
       throw msgErr
     }
 
-    const chatHistory = (messages || []).reverse()
+    // Only messages with words (photos and files with no caption say nothing to the AI)
+    const chatHistory = (messages || []).reverse().filter((m: any) => typeof m.body === 'string' && m.body.trim())
     if (chatHistory.length === 0) {
       return NextResponse.json({ suggestions: [] })
     }
 
-    // 3. Semantic search — generate embedding for the customer's last message
-    const lastMsg = chatHistory[chatHistory.length - 1]
+    // 3. Search for the customer's LATEST message, even when our side (a person or the AI) has written after it:
+    // before, a chat whose last message was ours searched nothing and the AI answered an older question.
+    let lastIndex = -1
+    for (let i = chatHistory.length - 1; i >= 0; i--) if (chatHistory[i].sender_type === 'contact') { lastIndex = i; break }
+    const lastMsg = lastIndex >= 0 ? chatHistory[lastIndex] : null
+    const answeredAlready = lastIndex >= 0 && lastIndex < chatHistory.length - 1
     let kbArticles: { title: string; content: string; similarity: number }[] = []
     let queryText = ''
     const synonyms: SynonymGroup[] = orgData?.service_synonyms || []
 
-    if (lastMsg && lastMsg.sender_type === 'contact' && lastMsg.body) {
-      // Rephrase follow-up query using history to preserve context
-      queryText = await rephraseQuery(chatHistory, supabase, ai)
+    if (lastMsg && lastMsg.body) {
+      // Rephrase follow-up query using history up to that message to preserve context
+      queryText = await rephraseQuery(chatHistory.slice(0, lastIndex + 1), supabase, ai)
 
       // Expand query with synonym dictionary for better matching
       const { vectorQuery, keywordQuery } = expandQueryWithSynonyms(queryText, synonyms)
@@ -264,7 +269,12 @@ RESPONSE FORMAT (strict JSON):
   ]
 }`
 
-    const userPrompt = `Here is the conversation history:\n${formattedHistory}\n\nGenerate 3 structured suggestion objects in the JSON format specified.`
+    // Say exactly which message to answer, so older questions earlier in the chat are not picked up
+    const focus = lastMsg
+      ? `\n\nThe client's latest message (write replies to THIS, not to older messages): "${String(lastMsg.body).slice(0, 800)}"` +
+        (answeredAlready ? `\nOur side has already replied after it, so suggest a useful next message for the client about that same topic (a follow-up or a check that they are sorted), not a repeat of our last reply.` : '')
+      : `\n\nThe client has not written yet: suggest a short, friendly opening message.`
+    const userPrompt = `Here is the conversation history:\n${formattedHistory}${focus}\n\nGenerate 3 structured suggestion objects in the JSON format specified.`
 
     // 5. Call OpenAI API
     const response = await aiFetch(supabase, ai, 'copilot', 'https://api.openai.com/v1/chat/completions', {

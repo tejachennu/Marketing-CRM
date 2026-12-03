@@ -10,6 +10,7 @@ import '../../data/format.dart';
 import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import 'logic.dart';
+import '../../data/backend.dart';
 
 /// One bill: what was done, the total, and Mark paid / Send on WhatsApp.
 class BillScreen extends StatefulWidget {
@@ -100,7 +101,7 @@ class _BillScreenState extends State<BillScreen> {
               : (error.isEmpty ? 'The bill could not be sent on WhatsApp. Copy the link and send it yourself.' : 'Not sent on WhatsApp: $error'),
         );
       } catch (e) {
-        if (context.mounted) toast(context, '$e');
+        if (context.mounted) toast(context, plainError(e));
       } finally {
         if (mounted) setState(() => _sending = false);
       }

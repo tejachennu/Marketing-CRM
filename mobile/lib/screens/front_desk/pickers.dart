@@ -179,7 +179,7 @@ class _CustomerPickerState extends State<CustomerPicker> {
                     leading: Avatar('${c['name']}', size: 34),
                     title: Text('${c['name']}', style: const TextStyle(fontWeight: FontWeight.w700)),
                     subtitle: Text('${'${c['phone'] ?? ''}'.isEmpty ? 'No number' : showPhone(c['phone'])}${c['last_visit'] != null ? ' · last ${formatDay(DateTime.parse('${c['last_visit']['date']}'))}' : ''}'),
-                    trailing: (c['visits'] as num?) != null && (c['visits'] as num) > 0
+                    trailing: numOrNull(c['visits']) != null && (c['visits'] as num) > 0
                         ? Pill('${c['visits']} visit${c['visits'] == 1 ? '' : 's'}', tone: PillTone.blue)
                         : const Text(
                             'Pick',

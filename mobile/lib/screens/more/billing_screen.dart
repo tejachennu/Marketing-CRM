@@ -102,8 +102,8 @@ bool _awaitingApproval(Map b) => b['pendingPlan'] is Map && b['status'] == 'acti
   }
   switch (b['status']) {
     case 'trialing':
-      final left = (b['trialDaysLeft'] as num?)?.toInt() ?? 0;
-      final total = (b['trialDays'] as num?)?.toInt() ?? 14;
+      final left = numOrNull(b['trialDaysLeft'])?.toInt() ?? 0;
+      final total = numOrNull(b['trialDays'])?.toInt() ?? 14;
       return (
         tone: 'brand',
         icon: Icons.schedule,
@@ -249,7 +249,7 @@ class _BillingScreenState extends State<BillingScreen> {
         if (_group.isEmpty && groups.isNotEmpty) _group = '${groups.first['id']}';
       });
     } catch (e) {
-      if (mounted) setState(() => _error = '$e'.replaceFirst('Exception: ', ''));
+      if (mounted) setState(() => _error = plainError(e));
     }
   }
 
@@ -339,7 +339,7 @@ class _BillingScreenState extends State<BillingScreen> {
       }
       await _reload(app);
     } catch (e) {
-      if (mounted) setState(() => _error = '$e'.replaceFirst('Exception: ', ''));
+      if (mounted) setState(() => _error = plainError(e));
     } finally {
       if (mounted) setState(() => _busy = null);
     }
@@ -384,7 +384,7 @@ class _BillingScreenState extends State<BillingScreen> {
       );
       await _reload(app);
     } catch (e) {
-      if (mounted) setState(() => _error = '$e'.replaceFirst('Exception: ', ''));
+      if (mounted) setState(() => _error = plainError(e));
     } finally {
       if (mounted) setState(() => _busy = null);
     }
@@ -398,7 +398,7 @@ class _BillingScreenState extends State<BillingScreen> {
     final b = _b!;
     final current = (b['plan'] as Map?) ?? const {};
     final approve = _awaitingApproval(b) && (b['pendingPlan'] as Map)['id'] == plan['id'];
-    final up = approve ? plan['id'] == current['id'] : ((plan['price'] as num?) ?? 0) > ((current['price'] as num?) ?? 0);
+    final up = approve ? plan['id'] == current['id'] : (numOrNull(plan['price']) ?? 0) > (numOrNull(current['price']) ?? 0);
     final paying = b['hasSubscription'] == true && b['autoPayPending'] != true;
     if (!approve) {
       final ok = await showDialog<bool>(
@@ -467,7 +467,7 @@ class _BillingScreenState extends State<BillingScreen> {
       }
       await _reload(app);
     } catch (e) {
-      if (mounted) setState(() => _error = '$e'.replaceFirst('Exception: ', ''));
+      if (mounted) setState(() => _error = plainError(e));
     } finally {
       if (mounted) setState(() => _busy = null);
     }
@@ -667,7 +667,7 @@ class _BillingScreenState extends State<BillingScreen> {
                   current: p['id'] == plan['id'],
                   pending: p['id'] == pendingPlan?['id'],
                   approve: approveId != null && p['id'] == approveId,
-                  currentPrice: (plan['price'] as num?) ?? 0,
+                  currentPrice: numOrNull(plan['price']) ?? 0,
                   busy: _busy == '${p['id']}',
                   onChoose: AppConfig.store || !canPay || !paymentsOn || _busy != null ? null : () => _changePlan(p),
                 ),

@@ -243,6 +243,21 @@ class DemoCommerce {
     switch (path) {
       case '/api/organization':
         return {'organization': org};
+      case '/api/commerce/shipping/ship':
+        // Each order's own parcels (only the shipped demo order has one), and the server's reason when a
+        // courier cannot take it (shipBlocker in lib/commerce/shipping-rules.ts), so a walk-in order shows none
+        final o = _orders.where((x) => x['id'] == query?['orderId']).firstOrNull ?? const {};
+        final a = (o['shipping_address'] as Map?) ?? const {};
+        final blocker = !['paid', 'cod_confirmed', 'shipped'].contains(o['status'])
+            ? 'Only paid or Cash on Delivery orders can be sent with a courier.'
+            : (a['handover'] == 'pickup' || a['handover'] == 'now')
+            ? 'This order is picked up from the shop, so there is nothing to send.'
+            : '${a['address_line_1'] ?? ''}'.trim().isEmpty
+            ? 'This order has no delivery address yet.'
+            : null;
+        return {'ready': ['shiprocket'], 'blocker': blocker, 'shipments': [
+          if (o['id'] == 'o5') {'id': 's1', 'provider': 'shiprocket', 'awb': '1234567890', 'courier_name': 'Delhivery Surface', 'status': 'in_transit', 'status_text': 'Reached Hyderabad hub', 'label_url': 'https://example.com/label.pdf'},
+        ]};
       case '/api/commerce/storefront/domain':
         return {
           'available': true,

@@ -64,6 +64,8 @@ class _LoginScreenState extends State<LoginScreen> {
   });
 
   Future<void> _signIn() async {
+    // The keyboard's Done can fire while a request is still on its way
+    if (_busy || _googleBusy) return;
     FocusScope.of(context).unfocus();
     setState(() => _tried = true);
     if (_emailErr != null || _passwordErr != null) return;
@@ -102,6 +104,8 @@ class _LoginScreenState extends State<LoginScreen> {
   }
 
   Future<void> _finishBusiness() async {
+    // The keyboard's Done can fire while a request is still on its way
+    if (_busy || _googleBusy) return;
     FocusScope.of(context).unfocus();
     setState(() => _triedBusiness = true);
     if (_businessErr != null || _phoneErr != null) return;
@@ -325,7 +329,7 @@ class _LoginScreenState extends State<LoginScreen> {
         child: TextButton(onPressed: () => openWebsitePage(context, '/forgot-password'), child: const Text('Forgot password?')),
       ),
       if (_error != null) ...[const SizedBox(height: 4), AuthError(_error!), const SizedBox(height: 12)] else const SizedBox(height: 8),
-      BigButton(label: 'Sign in', busy: _busy, onPressed: _signIn),
+      BigButton(label: 'Sign in', busy: _busy, onPressed: _googleBusy ? null : _signIn),
       const SizedBox(height: 18),
       const Row(
         children: [

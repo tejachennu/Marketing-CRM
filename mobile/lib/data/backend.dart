@@ -36,6 +36,42 @@ class SlowServerException extends OfflineException {
   SlowServerException([super.message = 'It is taking longer than usual. Check in a minute before trying again.']);
 }
 
+/// Words that mean a message was written for programmers, not for the person using the app.
+final RegExp _technical = RegExp(
+  r"\bnull\b|subtype|NoSuchMethod|RangeError|Bad state|FormatException|Unexpected character|SocketException|HandshakeException|ClientException|Postgrest|PGRST|\brelation\b|\bcolumn\b|violates|constraint|syntax error|\bundefined\b|TypeError|\.dart\b|Instance of|<!DOCTYPE|<html|JSON|\bRPC\b|ECONN|fetch failed|stack",
+  caseSensitive: false,
+);
+
+/// What to say for a server refusal whose own words are not fit to show.
+String _forStatus(int status) => switch (status) {
+  401 => 'Please sign in again.',
+  402 => 'This needs a paid plan. Open More → Billing.',
+  403 => 'You do not have access to this. Ask the owner of the business.',
+  404 => 'This was not found. It may have been removed.',
+  409 => 'This was changed by someone else. Pull down to refresh and try again.',
+  413 => 'This file is too big. Please pick a smaller one.',
+  429 => 'Too many tries in a short time. Please wait a minute.',
+  _ when status >= 500 => 'Our server had a problem. Please try again in a minute.',
+  _ => 'That did not work. Please check and try again.',
+};
+
+/// Any failure in plain words for a toast or an error line: the server's own message when it is written
+/// for people, never code words, stack traces or "Exception:".
+String plainError(Object error) {
+  if (error is OfflineException) return error.message;
+  if (error is TimeoutException) return SlowServerException().message;
+  if (error is ApiException) {
+    final text = error.message.trim();
+    return text.isEmpty || text.length > 300 || _technical.hasMatch(text) ? _forStatus(error.status) : text;
+  }
+  // Our own `throw Exception('words')` keeps its words; anything else (a bug in the app) gets a plain line
+  if (error is Exception && error is! FormatException) {
+    final text = '$error'.replaceFirst(RegExp(r'^\w*Exception:\s*'), '').trim();
+    if (text.isNotEmpty && text.length <= 300 && !_technical.hasMatch(text)) return text;
+  }
+  return 'Something went wrong. Please try again.';
+}
+
 /// How the app talks to the WAMA CRM server. The real one goes over HTTP; the demo one answers
 /// from sample data, so every screen can be seen without an account.
 abstract class Backend {

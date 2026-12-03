@@ -175,7 +175,10 @@ class _WebsiteScreenState extends State<WebsiteScreen> {
     try {
       final data = await AppScope.read(context).ask('/api/commerce/storefront', {'settings': s}, method: 'PUT');
       if (!mounted) return;
-      setState(() => _link = data['link'] as String? ?? _link);
+      setState(() {
+        _link = data['link'] as String? ?? _link;
+        _prefilled = false;
+      });
       toast(context, data['settings']?['enabled'] == true ? 'Saved. Your online store is live.' : 'Saved. Your online store is switched off.');
     } catch (e) {
       if (mounted) toast(context, plain(e));
@@ -240,7 +243,20 @@ class _WebsiteScreenState extends State<WebsiteScreen> {
       return Scaffold(
         appBar: AppBar(title: const Text('Online store website')),
         body: Center(
-          child: _error.isEmpty ? const CircularProgressIndicator() : EmptyState(icon: Icons.language, title: 'Could not be loaded', text: _error),
+          child: _error.isEmpty
+              ? const CircularProgressIndicator()
+              : EmptyState(
+                  icon: Icons.language,
+                  title: 'Could not be loaded',
+                  text: _error,
+                  action: FilledButton(
+                    onPressed: () {
+                      setState(() => _error = '');
+                      _load();
+                    },
+                    child: const Text('Try again'),
+                  ),
+                ),
         ),
       );
     }

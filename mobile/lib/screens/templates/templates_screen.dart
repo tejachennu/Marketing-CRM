@@ -82,7 +82,7 @@ class _TemplatesScreenState extends State<TemplatesScreen> {
     } on OfflineException {
       // Offline: the copy on the phone stays, and the bar at the top says so
     } catch (e) {
-      error = '$e'.replaceFirst('Exception: ', '');
+      error = plainError(e);
     }
     if (!mounted) return;
     _error = error;
@@ -614,11 +614,12 @@ class TemplateActions extends StatelessWidget {
     try {
       final query = Uri(queryParameters: {'organizationId': app.orgId, 'name': '${template['name']}', if (choice == 'one') 'templateId': '${template['id']}'}).query;
       await app.ask('/api/whatsapp-templates?$query', {}, method: 'DELETE');
-      if (context.mounted) toast(context, '“${template['name']}” was deleted.');
+      // From a template's own page, that page closes and the list says it (one message, not two)
+      if (done == null && context.mounted) toast(context, '“${template['name']}” was deleted.');
       await onChanged();
       done?.call();
     } catch (e) {
-      if (context.mounted) toast(context, '$e'.replaceFirst('Exception: ', ''));
+      if (context.mounted) toast(context, plainError(e));
     }
   }
 
@@ -789,7 +790,7 @@ class TemplateScreen extends StatelessWidget {
                 if (editable) action(Icons.edit_outlined, 'Edit', () => open(TemplateEditorScreen(draft: draft, editing: template, flows: flows))),
                 action(Icons.translate, 'Add language', () => actions.addLanguage(open)),
                 action(Icons.copy_all_outlined, 'Duplicate', () => actions.duplicate(open)),
-                action(Icons.delete_outline, 'Delete', () => actions.delete(context, done: () => Navigator.pop(context, 'Deleted.')), color: Brand.red),
+                action(Icons.delete_outline, 'Delete', () => actions.delete(context, done: () => Navigator.pop(context, '“${template['name']}” was deleted.')), color: Brand.red),
               ],
             ),
           ],

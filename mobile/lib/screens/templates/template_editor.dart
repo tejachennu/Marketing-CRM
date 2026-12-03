@@ -9,6 +9,8 @@ import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import 'template_model.dart';
 import 'template_preview.dart';
+import '../../data/backend.dart';
+import '../../data/format.dart';
 
 /// Create or edit a WhatsApp template, section by section as on the web (and WhatsApp Manager):
 /// variable type, offer banner, header, body, samples, cards, footer, buttons, validity period.
@@ -83,6 +85,7 @@ class _TemplateEditorScreenState extends State<TemplateEditorScreen> {
   @override
   void dispose() {
     _checkTimer?.cancel();
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -146,7 +149,7 @@ class _TemplateEditorScreenState extends State<TemplateEditorScreen> {
       if (!mounted) return;
       Navigator.pop(context, _editing ? '“${d['name']}” was updated and sent for review.' : '“${d['name']}” was submitted. Meta usually reviews it within minutes.');
     } catch (e) {
-      if (mounted) setState(() => _submitError = '$e'.replaceFirst('Exception: ', ''));
+      if (mounted) setState(() => _submitError = plainError(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -230,7 +233,7 @@ class _TemplateEditorScreenState extends State<TemplateEditorScreen> {
       if (_submitError.isNotEmpty)
         Padding(
           padding: const EdgeInsets.only(top: 10),
-          child: Text('Meta: $_submitError', style: const TextStyle(color: Brand.red)),
+          child: Text(_submitError, style: const TextStyle(color: Brand.red, fontWeight: FontWeight.w600)),
         ),
     ],
   );
@@ -300,7 +303,7 @@ class _TemplateEditorScreenState extends State<TemplateEditorScreen> {
                       if (_submitError.isNotEmpty)
                         Padding(
                           padding: const EdgeInsets.only(top: 8),
-                          child: Text('Meta: $_submitError', style: const TextStyle(color: Brand.red)),
+                          child: Text(_submitError, style: const TextStyle(color: Brand.red, fontWeight: FontWeight.w600)),
                         ),
                       if (!canManage)
                         const Padding(
@@ -627,7 +630,7 @@ class _TemplateEditorScreenState extends State<TemplateEditorScreen> {
               runSpacing: 6,
               children: [
                 for (var n = Limits.minCards; n <= Limits.cards; n++)
-                  ChoiceChip(label: Text('$n cards'), selected: (d['productCards'] as num?)?.toInt() == n, onSelected: (_) => _set(() => d['productCards'] = n)),
+                  ChoiceChip(label: Text('$n cards'), selected: numOrNull(d['productCards'])?.toInt() == n, onSelected: (_) => _set(() => d['productCards'] = n)),
               ],
             ),
           ],
@@ -689,7 +692,7 @@ class _TemplateEditorScreenState extends State<TemplateEditorScreen> {
           optional: _type == 'custom',
           description: 'Create buttons that let customers respond to your message or take action.',
           errors: _errors('buttons'),
-          children: [_ButtonsEditor(buttons: (d['buttons'] as List).cast<Map<String, dynamic>>(), allowed: allowedButtons, flows: widget.flows, onChanged: () => setState(() => _dirty = true))],
+          children: [_ButtonsEditor(buttons: (d['buttons'] as List).cast<Map<String, dynamic>>(), allowed: allowedButtons, flows: widget.flows, onChanged: () => _set(() {}))],
         ),
       _validity(),
       if (!_editing && d['category'] != 'AUTHENTICATION')
@@ -790,7 +793,7 @@ class _TemplateEditorScreenState extends State<TemplateEditorScreen> {
             buttons: (card['buttons'] as List).cast<Map<String, dynamic>>(),
             allowed: const ['QUICK_REPLY', 'URL', 'PHONE_NUMBER'],
             flows: widget.flows,
-            onChanged: () => setState(() => _dirty = true),
+            onChanged: () => _set(() {}),
           ),
         ],
       ),
@@ -800,7 +803,7 @@ class _TemplateEditorScreenState extends State<TemplateEditorScreen> {
   Widget _validity() {
     final limits = ttlLimits[d['category']] ?? ttlLimits['MARKETING']!;
     final choices = ttlChoices.where((s) => s >= limits.min && s <= limits.max).toList();
-    final ttl = (d['ttlSeconds'] as num?)?.toInt();
+    final ttl = numOrNull(d['ttlSeconds'])?.toInt();
     return _Section(
       title: 'Message validity period',
       optional: true,
@@ -976,6 +979,12 @@ class _Input extends StatefulWidget {
 
 class _InputState extends State<_Input> {
   late final _c = TextEditingController(text: widget.value);
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
   @override
   void didUpdateWidget(covariant _Input old) {
     super.didUpdateWidget(old);
@@ -1047,6 +1056,12 @@ class _RichField extends StatefulWidget {
 
 class _RichFieldState extends State<_RichField> {
   late final _c = TextEditingController(text: widget.value);
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
 
   @override
   void didUpdateWidget(covariant _RichField old) {
@@ -1173,9 +1188,10 @@ class _MediaUploadState extends State<_MediaUpload> {
       final bytes = await file.readAsBytes();
       if (bytes.length > 4 * 1024 * 1024) throw Exception("This sample is too large. Use a file under 4 MB; it is only an example for Meta's review.");
       final data = await app.uploadFile(bytes, file.name, path: '/api/whatsapp-templates/upload', fields: {'organizationId': app.orgId});
+      if (!mounted) return;
       widget.onUploaded('${data['handle']}', widget.format == 'IMAGE' ? bytes : null);
     } catch (e) {
-      if (mounted) setState(() => _error = '$e'.replaceFirst('Exception: ', ''));
+      if (mounted) setState(() => _error = plainError(e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
