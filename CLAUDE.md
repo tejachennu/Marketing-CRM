@@ -127,6 +127,39 @@ Email: `HOSTINGER_SMTP_*`, `SENDGRID_*`. Other: `NEXT_PUBLIC_APP_URL`, `CRON_SEC
 
 ## What has been built (recent history, newest first)
 
+- **Deal categories and sub-categories, and a description on every deal** (owner, 3 Dec 2026: "every deal ki category and sub
+  categories vundali evi settings nunchi setup cheskovali so manchi analytics ki chala easy ga vuntadi ... and every deal ki
+  description").
+  - Rules `lib/pipeline/categories.ts` (browser-safe): a category `{id, name, subs: [{id, name}]}`; `cleanCategories` (names
+    1–40 letters, no repeats ignoring case, ≤30 categories × ≤30 subs, good ids kept, new / repeated ones made `c_xxxxxx` /
+    `s_xxxxxx`), `checkDealCategory` (a sub needs its category and must be under it), `categoryLabel` ("Bridal · Makeup",
+    "Removed category"), `categoryReport` (per category and sub: new in range, open now + value, won + value, lost, win
+    rate; No category / Removed category last). The list lives in `organizations.pipeline_settings.categories`
+    (`readPipelineSettings`; `PUT /api/pipeline/settings` now changes only what is sent: `newChatDeal` and / or `categories`,
+    people with `leads_setup`).
+  - Deals: `leads.category_id`, `leads.subcategory_id` (TEXT; lock **724519053** (724519051 = AI calls, 724519052 = pipeline
+    forms), migration `20261226_deal_categories.sql`, `lib/pipeline/categories-store.ts` `withCategorySchema`,
+    `loadDealCategories`). `parseLeadInput` takes both ids; `createLead` writes them only when a category is picked (a
+    workspace that never uses categories never needs the columns); `updateLead` checks against the list, a new category
+    drops a sub that is not under it, history line "Category: Bridal · Makeup" / "Category removed" (type `category`). The
+    description already existed (`leads.description`, ≤2,000). List filter `category` = id, `cat:sub` or `none`. Reports
+    (`/api/pipeline/report`) return `report.byCategory` (reads the two columns, falls back without them).
+  - Web: Stages tab → **Deal categories** card (`components/pipeline/deal-categories.tsx` `DealCategoriesCard`: add, rename,
+    remove categories and their sub-categories, Save; new ones sent without ids), `CategoryPicker` + `useDealCategories`
+    used by New deal (category, sub-category, Description), the deal window (a category chip and the description at the
+    top; both in Details) and the List (Category filter incl. "No category"; CSV gets Category and Description). Reports →
+    **By category** table (tap a category for its sub-categories).
+  - App: Deal details → About the deal: **Category** (Choose / Change → category list, then its sub-categories, "Just
+    <category>", No category, Set up categories for managers) and **Description** (Add / Edit dialog); New deal: Category,
+    Sub-category and Description; Deals top bar → tag icon (managers) → **Deal categories** screen
+    (`screens/pipeline/deal_categories_screen.dart`: tap a name to rename, add / remove, Save; asks before leaving unsaved).
+    Rules `readCategories` / `categoryLabel` in `data/pipeline_logic.dart`; demo has Bridal (Makeup, Hair), Party and
+    events (Group booking), Corporate, and deal d1 in Bridal · Makeup with a description. The Details page builds every
+    card at once (`scrollCacheExtent`) and its cards are Material surfaces.
+  - Tests `tests/pipeline-categories.test.cjs`, `mobile/test/release_deal_details_test.dart` (category, sub-category,
+    description, AI summary, give the chat; set up categories), screen checks `deal_categories`. **Not tried against the
+    real database yet. Next free lock: 724519054.**
+
 - **App: a deal looks like a WhatsApp chat** (owner, 3 Dec 2026, screenshots of the deal page: "WhatsApp chatting laga
   vundali simple ga motham user info ani details okkade vundali flow of events"). `mobile/lib/screens/pipeline/deal_screen.dart`:
   top bar = the customer's picture, name and "deal · value · stage" (tap → **Deal details**; owner the same day: "details screen design

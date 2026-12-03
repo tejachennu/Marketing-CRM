@@ -6,7 +6,7 @@ import { cleanPastDeal } from '@/lib/pipeline/history'
 
 export const runtime = 'nodejs'
 
-// GET ?organizationId&status&stage&priority&owner&source&q&follow&sort&dir&limit&offset: deals,
+// GET ?organizationId&status&stage&priority&owner&source&category&q&follow&sort&dir&limit&offset: deals,
 // a page at a time (a salesperson who only sees their own work gets only their deals)
 export async function GET(request: NextRequest) {
   const params = new URL(request.url).searchParams
@@ -17,7 +17,7 @@ export async function GET(request: NextRequest) {
   try {
     const rows = await listLeads(access.ctx.actor, {
       status: params.get('status'), stage: params.get('stage'), priority: params.get('priority'), owner: params.get('owner'),
-      source: params.get('source'), q: params.get('q'), follow: params.get('follow'), sort: params.get('sort'), dir: params.get('dir'),
+      source: params.get('source'), category: params.get('category'), q: params.get('q'), follow: params.get('follow'), sort: params.get('sort'), dir: params.get('dir'),
     }, { limit, offset })
     return NextResponse.json({ success: true, leads: rows.slice(0, limit), hasMore: rows.length > limit })
   } catch (error) {

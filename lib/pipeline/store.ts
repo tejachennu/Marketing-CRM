@@ -4,6 +4,8 @@
  * their own work sees and changes only deals they own.
  */
 
+import { categoryLabel, checkDealCategory } from './categories'
+import { loadDealCategories, withCategorySchema } from './categories-store'
 import { notifyDealAssigned } from '../push-events'
 import { contactByPhone } from '../public-api/contacts'
 import { normalizePhone } from '../public-api/keys'
@@ -67,6 +69,8 @@ export interface LeadFilters {
   priority?: string | null
   owner?: string | null
   source?: string | null
+  /** A category id, "cat:sub" for one sub-category, or "none" for deals with no category */
+  category?: string | null
   q?: string | null
   follow?: string | null
   sort?: string | null
@@ -87,6 +91,13 @@ export async function listLeads(actor: PipelineActor, filters: LeadFilters, page
   if (filters.stage && isUuid(filters.stage)) query = query.eq('pipeline_stage_id', filters.stage)
   if (filters.priority && ['high', 'medium', 'low'].includes(filters.priority)) query = query.eq('priority', filters.priority)
   if (filters.source) query = query.eq('source', sanitizeSearchTerm(filters.source).toLowerCase().trim().replace(/\s+/g, '_'))
+  const categoryFilter = String(filters.category || '').trim()
+  if (categoryFilter === 'none') query = query.is('category_id', null)
+  else if (/^[a-z0-9_-]{2,40}(:[a-z0-9_-]{2,40})?$/i.test(categoryFilter)) {
+    const [cat, sub] = categoryFilter.split(':')
+    query = query.eq('category_id', cat)
+    if (sub) query = query.eq('subcategory_id', sub)
+  }
   if (filters.owner === 'none') query = query.is('assigned_to', null)
   else if (filters.owner === 'me' && actor.userId) query = query.eq('assigned_to', actor.userId)
   else if (filters.owner && isUuid(filters.owner)) query = query.eq('assigned_to', filters.owner)
@@ -116,7 +127,7 @@ export async function listLeads(actor: PipelineActor, filters: LeadFilters, page
   const sort = SORTS.includes(String(filters.sort)) ? String(filters.sort) : (filters.follow ? 'next_follow_up_at' : 'created_at')
   const ascending = filters.dir ? filters.dir === 'asc' : sort === 'next_follow_up_at' || sort === 'expected_close_date'
   // id breaks ties, so pages never skip or repeat deals with the same value / date
-  const rows = await checked(withPipelineSchema(() => query.order(sort, { ascending, nullsFirst: false }).order('id', { ascending: true }).range(page.offset, page.offset + page.limit)))
+  const rows = await checked(withCategorySchema(() => withPipelineSchema(() => query.order(sort, { ascending, nullsFirst: false }).order('id', { ascending: true }).range(page.offset, page.offset + page.limit))))
   return withContacts(db, organizationId, rows || [])
 }
 
@@ -202,8 +213,16 @@ export async function createLead(actor: PipelineActor, input: LeadInput & { cont
   if (input.assigned_to === undefined && !actor.userId) owner = await personForNewLead(db, organizationId, input.contactId)
   const createProblem = owner ? await ownerProblem(actor, owner) : null
   if (createProblem) return { error: createProblem, field: 'assigned_to' }
+  // Its category (only sent when picked, so a workspace that never uses categories needs no new columns)
+  let category: { category_id: string | null; subcategory_id: string | null } | null = null
+  if (input.category_id || input.subcategory_id) {
+    const checked = checkDealCategory(await loadDealCategories(db, organizationId), input.category_id, input.subcategory_id)
+    if ('error' in checked) return checked
+    category = { category_id: checked.categoryId, subcategory_id: checked.subcategoryId }
+  }
   const now = new Date().toISOString()
   const row = {
+    ...category,
     organization_id: organizationId, contact_id: input.contactId, title: input.title, description: input.description ?? null, value: input.value ?? null,
     pipeline_stage_id: stageId, priority: input.priority || 'medium', status: 'active', source: input.source || source || 'other', assigned_to: owner || null,
     expected_close_date: input.expected_close_date ?? null, next_follow_up_at: input.next_follow_up_at ?? null, product_service: input.product_service ?? null, notes: input.notes ?? null,
@@ -215,7 +234,7 @@ export async function createLead(actor: PipelineActor, input: LeadInput & { cont
     const at = closed.closedAt || now
     Object.assign(row, { status: closed.status, next_follow_up_at: null, last_activity_at: at, won_lost_reason: closed.reason, ...(closed.status === 'won' ? { won_at: at } : { lost_at: at }) })
   }
-  const { data, error } = await withPipelineSchema(() => db.from('leads').insert(row).select('*').single())
+  const { data, error } = await withCategorySchema(() => withPipelineSchema(() => db.from('leads').insert(row).select('*').single()))
   if (error) throw new Error(error.message)
   await logActivity(actor, data.id, 'creation', past?.createdAt ? `Deal added (came in on ${niceDay(istDate(past.createdAt))})` : 'Deal created', false, past?.createdAt || null)
   if (closed) await logActivity(actor, data.id, 'status_change', closed.status === 'won' ? `Won${closed.reason ? `: ${closed.reason}` : ''}` : `Lost: ${closed.reason}`, false, closed.closedAt || now)
@@ -251,6 +270,19 @@ export async function updateLead(actor: PipelineActor, current: any, change: Lea
   const notes: [string, string][] = []
   for (const key of ['title', 'description', 'value', 'priority', 'source', 'expected_close_date', 'product_service', 'notes'] as const) {
     if (change[key] !== undefined) patch[key] = change[key]
+  }
+  // A new category: the sub-category goes with it unless one is sent; checked against the business's list
+  if (change.category_id !== undefined || change.subcategory_id !== undefined) {
+    const nextCategory = change.category_id !== undefined ? change.category_id : current.category_id ?? null
+    const nextSub = change.subcategory_id !== undefined ? change.subcategory_id : nextCategory === (current.category_id ?? null) ? current.subcategory_id ?? null : null
+    if (nextCategory !== (current.category_id ?? null) || nextSub !== (current.subcategory_id ?? null)) {
+      const categories = await loadDealCategories(db, organizationId)
+      const checked = checkDealCategory(categories, nextCategory, nextSub)
+      if ('error' in checked) return checked
+      patch.category_id = checked.categoryId
+      patch.subcategory_id = checked.subcategoryId
+      notes.push(['category', checked.categoryId ? `Category: ${categoryLabel(categories, checked.categoryId, checked.subcategoryId)}` : 'Category removed'])
+    }
   }
   if (change.pipeline_stage_id !== undefined && change.pipeline_stage_id !== current.pipeline_stage_id) {
     if (!(await checkStage(actor, change.pipeline_stage_id))) return { error: 'That stage is not in this workspace.', field: 'pipeline_stage_id' }
@@ -306,7 +338,7 @@ export async function updateLead(actor: PipelineActor, current: any, change: Lea
   if (!Object.keys(patch).length) return { lead: (await withContacts(db, organizationId, [current]))[0] }
   patch.updated_at = new Date().toISOString()
   patch.last_activity_at = patch.updated_at
-  const { data, error } = await withPipelineSchema(() => db.from('leads').update(patch).eq('id', current.id).eq('organization_id', organizationId).select('*').single())
+  const { data, error } = await withCategorySchema(() => withPipelineSchema(() => db.from('leads').update(patch).eq('id', current.id).eq('organization_id', organizationId).select('*').single()))
   if (error) throw new Error(error.message)
   for (const [type, content] of notes) await logActivity(actor, current.id, type, content)
   if (patch.assigned_to) await notifyDealAssigned(db, { organizationId, dealId: current.id, title: data.title, ownerId: String(patch.assigned_to), byUserId: actor.userId })

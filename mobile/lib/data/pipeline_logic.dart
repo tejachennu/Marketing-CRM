@@ -158,3 +158,28 @@ List<Map<String, dynamic>> mergeDeals(List? newest, List? due) {
   }
   return out;
 }
+
+// ── Deal categories (owner, 3 Dec 2026; the website's lib/pipeline/categories.ts) ──
+
+/// The business's categories, each `{id, name, subs: [{id, name}]}`, from `/api/pipeline/settings`.
+List<Map<String, dynamic>> readCategories(Object? raw) => [
+  for (final c in (raw is List ? raw : const []))
+    if (c is Map && '${c['id'] ?? ''}'.isNotEmpty && '${c['name'] ?? ''}'.trim().isNotEmpty)
+      {
+        'id': '${c['id']}',
+        'name': '${c['name']}'.trim(),
+        'subs': [
+          for (final s in (c['subs'] is List ? c['subs'] as List : const []))
+            if (s is Map && '${s['id'] ?? ''}'.isNotEmpty && '${s['name'] ?? ''}'.trim().isNotEmpty) {'id': '${s['id']}', 'name': '${s['name']}'.trim()},
+        ],
+      },
+];
+
+/// "Bridal · Makeup", "Bridal", "" (no category), or "Removed category".
+String categoryLabel(List<Map<String, dynamic>> categories, Object? categoryId, [Object? subId]) {
+  if (categoryId == null || '$categoryId'.isEmpty) return '';
+  final cat = categories.where((c) => c['id'] == '$categoryId').firstOrNull;
+  if (cat == null) return 'Removed category';
+  final sub = subId == null ? null : (cat['subs'] as List).cast<Map>().where((s) => s['id'] == '$subId').firstOrNull;
+  return sub == null ? '${cat['name']}' : '${cat['name']} · ${sub['name']}';
+}

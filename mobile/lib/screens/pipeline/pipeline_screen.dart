@@ -9,6 +9,7 @@ import '../more/team_members_screen.dart';
 import 'deal_screen.dart';
 import 'new_deal_screen.dart';
 import 'pipeline_parts.dart';
+import 'deal_categories_screen.dart';
 
 /// The Sales Pipeline in the app. Simple on purpose (owner, 30 Nov 2026: "its heavy need simple and unique design";
 /// before that: "team members chat assigning"): the open value in one line, the team as a row of faces (tap one to
@@ -386,6 +387,12 @@ class _PipelineScreenState extends State<PipelineScreen> {
           ],
           if (!picking && boot.canAssign && _view == 1)
             IconButton(tooltip: 'Pick several', onPressed: () => setState(() => _picked = <String>{}), icon: const Icon(Icons.checklist)),
+          if (!picking && boot.canManage)
+            IconButton(
+              tooltip: 'Deal categories',
+              icon: const Icon(Icons.sell_outlined),
+              onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const DealCategoriesScreen())),
+            ),
           if (!picking) IconButton(onPressed: _refresh, icon: const Icon(Icons.refresh), tooltip: 'Bring up to date'),
         ],
       ),

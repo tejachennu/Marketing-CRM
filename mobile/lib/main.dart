@@ -38,6 +38,7 @@ import 'screens/instagram/instagram_screen.dart';
 import 'screens/more/connectors_screen.dart';
 import 'screens/pipeline/deal_screen.dart';
 import 'screens/pipeline/new_deal_screen.dart';
+import 'screens/pipeline/deal_categories_screen.dart';
 import 'screens/pipeline/pipeline_screen.dart';
 import 'screens/more/team_members_screen.dart';
 import 'data/crash_report.dart';
@@ -270,6 +271,7 @@ class WamaApp extends StatelessWidget {
       'deal' => const DealScreen(dealId: 'd1'),
       'deal_closed' => const DealScreen(dealId: 'd11'),
       'new_deal' => const NewDealScreen(),
+      'deal_categories' => const DealCategoriesScreen(),
       'deals_tab' => const HomeShell(start: 'deals'),
       'team_members' => const TeamMembersScreen(),
       'whatsapp_locked' => const WhatsAppLockedScreen(feature: 'Chats'),

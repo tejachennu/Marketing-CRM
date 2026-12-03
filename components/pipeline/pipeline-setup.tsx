@@ -1,11 +1,12 @@
 'use client'
 
-/** The stages a deal moves through: rename, reorder, add and remove them (managers and admins). */
+/** The stages a deal moves through: rename, reorder, add and remove them (managers and admins); the deal categories. */
 
 import { useEffect, useState } from 'react'
 import { ArrowDown, ArrowUp, Loader2, MessageCircle, Plus, Trash2 } from 'lucide-react'
 import { api, card, input, primaryButton, secondaryButton, Toggle } from '../salon/ui'
 import { selectInput, type Stage } from './shared'
+import { DealCategoriesCard } from './deal-categories'
 
 export function PipelineSetup({ orgId, onStagesChange, flash }: { orgId: string; onStagesChange: (stages: Stage[]) => void; flash: (tone: 'success' | 'error', text: string) => void }) {
   const [stages, setStages] = useState<Stage[] | null>(null)
@@ -98,6 +99,7 @@ export function PipelineSetup({ orgId, onStagesChange, flash }: { orgId: string;
 
   return (
     <div className="grid grid-cols-1 @4xl:grid-cols-[minmax(0,1fr)_320px] gap-4 items-start">
+      <div className="space-y-4 min-w-0">
       <section className={`${card} p-4 @xl:p-5`}>
         <h2 className="text-[18px] font-extrabold text-[#0E1B3D] dark:text-white">Stages</h2>
         <p className="text-[14px] text-[#4a5672] dark:text-slate-400 mb-4">The steps a deal goes through, in order. Won and lost are not stages: close a deal from its card.</p>
@@ -137,6 +139,9 @@ export function PipelineSetup({ orgId, onStagesChange, flash }: { orgId: string;
           </div>
         )}
       </section>
+      {/* Deal categories and sub-categories (owner, 3 Dec 2026), for sorting deals and the reports */}
+      <DealCategoriesCard orgId={orgId} canEdit flash={flash} />
+      </div>
       <div className="space-y-4">
       <section className={`${card} p-4 @xl:p-5`}>
         <div className="flex items-start gap-3">

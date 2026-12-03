@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/rendering.dart' show ScrollCacheExtent;
 
 import '../../data/app_state.dart';
 import '../../data/format.dart';
@@ -7,6 +8,7 @@ import '../../ui/theme.dart';
 import '../../ui/widgets.dart';
 import '../../data/team_logic.dart' show firstName;
 import 'pipeline_parts.dart';
+import 'deal_categories_screen.dart';
 import '../chats/chat_parts.dart' show chatDayLabel;
 
 /// One deal, like a WhatsApp chat (owner, 3 Dec 2026: "WhatsApp chatting laga vundali simple ga, motham user info and
@@ -30,6 +32,8 @@ class _DealScreenState extends State<DealScreen> {
   Map<String, dynamic>? _products;
   // The AI's last summary of this deal (as the website: /api/ai/summarize)
   Map<String, dynamic>? _ai;
+  // The business's deal categories (from the pipeline settings)
+  List<Map<String, dynamic>> _categories = const [];
   String? _conversationId;
   String? _chatOwner;
   bool _hasChatOwner = false;
@@ -61,6 +65,7 @@ class _DealScreenState extends State<DealScreen> {
         app.backend.get('/api/pipeline/tasks', {...q, 'leadId': widget.dealId}).catchError((_) => <String, dynamic>{}),
         app.backend.get('/api/pipeline/leads/${widget.dealId}/products', q).catchError((_) => <String, dynamic>{}),
         app.backend.get('/api/ai/summarize', {'leadId': widget.dealId}).catchError((_) => <String, dynamic>{}),
+        app.backend.get('/api/pipeline/settings', q).catchError((_) => <String, dynamic>{}),
       ]);
       if (!mounted) return;
       final data = results[0];
@@ -74,6 +79,7 @@ class _DealScreenState extends State<DealScreen> {
         _products = results[2].isEmpty ? null : results[2];
         final analyses = results[3]['analyses'] as List? ?? const [];
         if (analyses.isNotEmpty && analyses.first is Map) _ai = Map<String, dynamic>.from(analyses.first as Map);
+        if (results[4].isNotEmpty) _categories = readCategories((results[4]['settings'] as Map?)?['categories']);
         _loaded = true;
         _error = '';
       });
@@ -183,6 +189,88 @@ class _DealScreenState extends State<DealScreen> {
       'reason': full,
       if (day != null) 'closed_on': '${day!.year}-${two(day!.month)}-${two(day!.day)}',
     }, how == 'won' ? 'Marked as won. Well done!' : 'Marked as lost.', key: 'status');
+  }
+
+  /// Put the deal in a category, then (when it has them) a sub-category.
+  Future<void> _pickCategory(PipelineBoot boot) async {
+    final deal = _deal;
+    if (deal == null) return;
+    if (_categories.isEmpty) {
+      if (boot.canManage) await _openCategorySetup();
+      return;
+    }
+    Widget sheetTitle(String text) => Padding(padding: const EdgeInsets.fromLTRB(20, 0, 20, 8), child: Text(text, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)));
+    final cat = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      isScrollControlled: true,
+      builder: (sheet) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          children: [
+            sheetTitle('Which category?'),
+            for (final c in _categories)
+              ListTile(
+                leading: const Icon(Icons.sell_outlined),
+                title: Text('${c['name']}'),
+                subtitle: (c['subs'] as List).isEmpty ? null : Text((c['subs'] as List).map((s) => '${(s as Map)['name']}').join(', '), maxLines: 1, overflow: TextOverflow.ellipsis),
+                trailing: deal['category_id'] == c['id'] ? const Icon(Icons.check, color: Brand.blue) : ((c['subs'] as List).isEmpty ? null : const Icon(Icons.chevron_right)),
+                onTap: () => Navigator.pop(sheet, '${c['id']}'),
+              ),
+            ListTile(leading: const Icon(Icons.block), title: const Text('No category'), onTap: () => Navigator.pop(sheet, '')),
+            if (boot.canManage) ListTile(leading: const Icon(Icons.tune), title: const Text('Set up categories'), onTap: () => Navigator.pop(sheet, '__setup')),
+          ],
+        ),
+      ),
+    );
+    if (cat == null || !mounted) return;
+    if (cat == '__setup') return _openCategorySetup();
+    if (cat.isEmpty) {
+      if (deal['category_id'] != null) await _change({'category_id': null, 'subcategory_id': null}, 'Category removed.', key: 'category');
+      return;
+    }
+    final picked = _categories.firstWhere((c) => c['id'] == cat);
+    final subs = (picked['subs'] as List).cast<Map>();
+    String? sub;
+    if (subs.isNotEmpty) {
+      final chosen = await showModalBottomSheet<String>(
+        context: context,
+        showDragHandle: true,
+        isScrollControlled: true,
+        builder: (sheet) => SafeArea(
+          child: ListView(
+            shrinkWrap: true,
+            children: [
+              sheetTitle('${picked['name']}: which one?'),
+              for (final s in subs)
+                ListTile(
+                  title: Text('${s['name']}'),
+                  trailing: deal['subcategory_id'] == s['id'] ? const Icon(Icons.check, color: Brand.blue) : null,
+                  onTap: () => Navigator.pop(sheet, '${s['id']}'),
+                ),
+              ListTile(title: Text('Just ${picked['name']}', style: const TextStyle(color: Brand.textSoft)), onTap: () => Navigator.pop(sheet, '')),
+            ],
+          ),
+        ),
+      );
+      if (chosen == null || !mounted) return;
+      sub = chosen.isEmpty ? null : chosen;
+    }
+    if (cat == deal['category_id'] && sub == deal['subcategory_id']) return;
+    await _change({'category_id': cat, 'subcategory_id': sub}, 'Category saved.', key: 'category');
+  }
+
+  Future<void> _openCategorySetup() async {
+    await Navigator.push(context, MaterialPageRoute(builder: (_) => const DealCategoriesScreen()));
+    if (mounted) await _load();
+  }
+
+  /// What the deal is about, in a few lines.
+  Future<void> _editDescription() async {
+    final text = await showDialog<String>(context: context, builder: (_) => _DescriptionDialog(initial: '${_deal?['description'] ?? ''}'));
+    if (text == null || !mounted) return;
+    if (text == '${_deal?['description'] ?? ''}'.trim()) return;
+    await _change({'description': text.isEmpty ? null : text}, text.isEmpty ? 'Description removed.' : 'Description saved.', key: 'description');
   }
 
   /// Ask the AI to read the chat and the notes and say where the deal stands and what to do next.
@@ -359,7 +447,11 @@ class _DealScreenState extends State<DealScreen> {
             return Scaffold(
               backgroundColor: Brand.page,
               appBar: AppBar(title: const Text('Deal details')),
-              body: RefreshIndicator(onRefresh: _load, child: ListView(padding: const EdgeInsets.only(bottom: 24), children: _details(ctx, boot, deal))),
+              // Every card is built (not only those on screen), so a row further down can always be scrolled to
+              body: RefreshIndicator(
+                onRefresh: _load,
+                child: ListView(padding: const EdgeInsets.only(bottom: 24), scrollCacheExtent: const ScrollCacheExtent.pixels(4000), children: _details(ctx, boot, deal)),
+              ),
             );
           },
         ),
@@ -794,6 +886,22 @@ class _DealScreenState extends State<DealScreen> {
         children: [
           _InfoRow(icon: Icons.work_outline, label: 'Deal', value: '${deal['title'] ?? 'Untitled deal'}'),
           _InfoRow(
+            icon: Icons.sell_outlined,
+            label: 'Category',
+            value: deal['category_id'] == null ? (_categories.isEmpty ? 'No categories set up yet' : 'Not set') : categoryLabel(_categories, deal['category_id'], deal['subcategory_id']),
+            valueStyle: deal['category_id'] == null ? const TextStyle(fontSize: 16, color: Brand.faint) : null,
+            action: !write ? null : (_categories.isEmpty ? (boot.canManage ? 'Set up' : null) : (deal['category_id'] == null ? 'Choose' : 'Change')),
+            onTap: write && (_categories.isNotEmpty || boot.canManage) ? () => _pickCategory(boot) : null,
+          ),
+          _InfoRow(
+            icon: Icons.notes,
+            label: 'Description',
+            value: '${deal['description'] ?? ''}'.trim().isEmpty ? 'No description yet' : '${deal['description']}',
+            valueStyle: '${deal['description'] ?? ''}'.trim().isEmpty ? const TextStyle(fontSize: 16, color: Brand.faint) : const TextStyle(fontSize: 15.5, height: 1.35),
+            action: write ? ('${deal['description'] ?? ''}'.trim().isEmpty ? 'Add' : 'Edit') : null,
+            onTap: write ? _editDescription : null,
+          ),
+          _InfoRow(
             icon: Icons.currency_rupee,
             label: 'Value',
             value: deal['value'] == null ? 'Not set yet' : dealMoney(deal['value']),
@@ -926,8 +1034,9 @@ class _InfoCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Container(
     margin: const EdgeInsets.only(bottom: 10),
-    color: Colors.white,
-    child: Column(
+    child: Material(
+      color: Colors.white,
+      child: Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (title != null)
@@ -942,6 +1051,7 @@ class _InfoCard extends StatelessWidget {
           ),
         ...children,
       ],
+    ),
     ),
   );
 }
@@ -1156,5 +1266,40 @@ class _TaskCard extends StatelessWidget {
         const SizedBox(width: 8),
       ],
     ),
+  );
+}
+
+/// Write what the deal is about (its own text box, freed with the dialog).
+class _DescriptionDialog extends StatefulWidget {
+  const _DescriptionDialog({required this.initial});
+  final String initial;
+  @override
+  State<_DescriptionDialog> createState() => _DescriptionDialogState();
+}
+
+class _DescriptionDialogState extends State<_DescriptionDialog> {
+  late final _text = TextEditingController(text: widget.initial);
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => AlertDialog(
+    title: const Text('Description'),
+    content: TextField(
+      controller: _text,
+      autofocus: true,
+      minLines: 3,
+      maxLines: 8,
+      maxLength: 2000,
+      textCapitalization: TextCapitalization.sentences,
+      decoration: const InputDecoration(hintText: 'What the customer wants, like: 3 sittings before the wedding on 18 Dec'),
+    ),
+    actions: [
+      TextButton(onPressed: () => Navigator.pop(context), child: const Text('Back')),
+      FilledButton(onPressed: () => Navigator.pop(context, _text.text.trim()), child: const Text('Save')),
+    ],
   );
 }

@@ -10,9 +10,12 @@
 import { createAutoSetup, isMissingSchemaError, runMigrationSql } from '../schema-setup'
 import { personForNewLead } from '../team-access'
 import { isConnectorOn } from '../connectors'
+import { cleanCategories, type DealCategory } from './categories'
 
 export interface PipelineSettings {
   newChatDeal: { on: boolean; stageId: string | null }
+  /** Deal categories and sub-categories the business set up (categories.ts) */
+  categories: DealCategory[]
 }
 
 const isUuid = (value: unknown): value is string => typeof value === 'string' && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value)
@@ -20,7 +23,10 @@ const isUuid = (value: unknown): value is string => typeof value === 'string' &&
 /** The saved settings, cleaned (off unless switched on). */
 export function readPipelineSettings(raw: unknown): PipelineSettings {
   const value = raw && typeof raw === 'object' ? (raw as any) : {}
-  return { newChatDeal: { on: value.newChatDeal?.on === true, stageId: isUuid(value.newChatDeal?.stageId) ? value.newChatDeal.stageId : null } }
+  return {
+    newChatDeal: { on: value.newChatDeal?.on === true, stageId: isUuid(value.newChatDeal?.stageId) ? value.newChatDeal.stageId : null },
+    categories: cleanCategories(value.categories),
+  }
 }
 
 /** "WhatsApp chat with Asha" (or the number when there is no name). */

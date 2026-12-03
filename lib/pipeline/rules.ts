@@ -88,6 +88,9 @@ export interface LeadInput {
   next_follow_up_at?: string | null
   product_service?: string | null
   notes?: string | null
+  /** The deal's category and sub-category (ids from the business's list; checked in store.ts) */
+  category_id?: string | null
+  subcategory_id?: string | null
 }
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/
@@ -127,6 +130,12 @@ export function parseLeadInput(body: any, partial = false): { value: LeadInput }
   if (has('description')) value.description = String(body.description ?? '').trim().slice(0, 2000) || null
   if (has('notes')) value.notes = String(body.notes ?? '').trim().slice(0, 4000) || null
   if (has('product_service')) value.product_service = text(body.product_service, 120) || null
+  for (const key of ['category_id', 'subcategory_id'] as const) {
+    if (!has(key)) continue
+    const id = body[key] === null || body[key] === '' ? null : String(body[key]).trim()
+    if (id !== null && !/^[a-z0-9_-]{2,40}$/i.test(id)) return { error: key === 'category_id' ? 'Choose a category from the list.' : 'Choose a sub-category from the list.', field: key }
+    value[key] = id
+  }
   if (has('value')) {
     if (body.value === null || body.value === '') value.value = null
     else {

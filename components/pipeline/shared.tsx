@@ -23,6 +23,9 @@ export interface Deal {
   description: string | null
   notes: string | null
   product_service: string | null
+  /** Its category and sub-category (lib/pipeline/categories.ts); missing on workspaces that never used them */
+  category_id?: string | null
+  subcategory_id?: string | null
   expected_close_date: string | null
   next_follow_up_at: string | null
   last_activity_at: string | null

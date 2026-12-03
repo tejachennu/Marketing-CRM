@@ -6,13 +6,15 @@
  */
 
 import { useCallback, useEffect, useState } from 'react'
-import { Check, ChevronDown, CircleSlash, FileText, Loader2, PauseCircle, RotateCcw, Sparkles, Trash2, Trophy } from 'lucide-react'
+import { Check, ChevronDown, CircleSlash, FileText, Loader2, PauseCircle, RotateCcw, Sparkles, Tags, Trash2, Trophy } from 'lucide-react'
 import { ACTIVITY_LABEL, ACTIVITY_TYPES, followUpPreset, LOST_REASONS, PRIORITIES, PRIORITY_LABEL, SOURCES, STATUS_LABEL, type ActivityType } from '@/lib/pipeline/rules'
 import { api, Chip, dangerButton, Field, input, Modal, primaryButton, secondaryButton } from '../salon/ui'
 import { ContactActions, FollowUpBadge, customerLine, money, personName, pickedChip, plainChip, selectInput, shortDate, timeAgo, type Deal, type HistoryItem, type PipelineData } from './shared'
 import { SendTemplate } from './send-template'
 import { DealProducts } from './deal-products'
 import { DealTasks } from './deal-tasks'
+import { CategoryPicker, useDealCategories } from './deal-categories'
+import { categoryLabel } from '@/lib/pipeline/categories'
 import { DealForms } from './deal-forms'
 import { currencySymbol } from '@/lib/money'
 import { istDate } from '@/lib/salon/spoken'
@@ -67,12 +69,14 @@ export function DealSheet({ data, dealId, startClosing = null, onClose, onChange
   const [showDetails, setShowDetails] = useState(false)
   const [form, setForm] = useState<Record<string, string>>({})
   const [analysis, setAnalysis] = useState<Analysis | null>(null)
+  const [categories] = useDealCategories(orgId)
   const [confirmDelete, setConfirmDelete] = useState(false)
 
   const fillForm = (lead: Deal) => setForm({
     title: lead.title || '', value: lead.value == null ? '' : String(lead.value), priority: lead.priority || 'medium', source: lead.source || 'other',
     assigned_to: lead.assigned_to || '', expected_close_date: lead.expected_close_date || '', product_service: lead.product_service || '', description: lead.description || '',
     came_in_on: lead.created_at ? istDate(lead.created_at) : '',
+    category_id: lead.category_id || '', subcategory_id: lead.subcategory_id || '',
   })
 
   const load = useCallback(async () => {
@@ -168,6 +172,11 @@ export function DealSheet({ data, dealId, startClosing = null, onClose, onChange
       expected_close_date: form.expected_close_date || null, product_service: form.product_service, description: form.description,
     }
     if (me.canAssign) body.assigned_to = form.assigned_to || null
+    // Sent only when it changed (a workspace without categories never writes the columns)
+    if (deal && ((form.category_id || null) !== (deal.category_id || null) || (form.subcategory_id || null) !== (deal.subcategory_id || null))) {
+      body.category_id = form.category_id || null
+      body.subcategory_id = form.subcategory_id || null
+    }
     if (deal && form.came_in_on && form.came_in_on !== istDate(deal.created_at)) body.came_in_on = form.came_in_on
     if (await change(body, 'Details saved.')) setShowDetails(false)
   }
@@ -208,6 +217,15 @@ export function DealSheet({ data, dealId, startClosing = null, onClose, onChange
                 {personName(team, deal.assigned_to)} · since {shortDate(deal.created_at)}{contact?.phone ? ` · +${String(contact.phone).replace(/\D/g, '')}` : ''}
               </p>
             </div>
+            {/* Its category and what the deal is about (owner, 3 Dec 2026) */}
+            {(deal.category_id || deal.description) && (
+              <div className="space-y-1.5">
+                {deal.category_id && (
+                  <span className="inline-flex items-center gap-1.5 h-7 px-2.5 rounded-full bg-[#e7f5f0] dark:bg-emerald-950/40 text-[13px] font-semibold text-[#006d5b] dark:text-emerald-300"><Tags size={13} />{categoryLabel(categories, deal.category_id, deal.subcategory_id) || 'Category'}</span>
+                )}
+                {deal.description && <p className="text-[14.5px] text-[#0E1B3D] dark:text-slate-200 whitespace-pre-line [overflow-wrap:anywhere]">{deal.description}</p>}
+              </div>
+            )}
             <div className="grid grid-cols-3 sm:flex sm:flex-wrap gap-2 [&>a]:px-2 sm:[&>a]:px-3.5">
               <ContactActions contact={contact} conversationId={conversationId} />
               {canWrite && contact && (contact.phone || contact.whatsapp) && (
@@ -338,7 +356,7 @@ export function DealSheet({ data, dealId, startClosing = null, onClose, onChange
             <button type="button" onClick={() => setShowDetails((v) => !v)} aria-expanded={showDetails} className="w-full flex items-center justify-between gap-3 px-3.5 py-3 text-left cursor-pointer">
               <span className="min-w-0">
                 <span className="block text-[15px] font-bold text-[#0E1B3D] dark:text-white">Details</span>
-                <span className="block text-[13px] text-[#6B7894] truncate">{[PRIORITY_LABEL[deal.priority || 'medium'], SOURCES.find((s) => s.value === deal.source)?.label, deal.product_service, deal.expected_close_date && `close by ${shortDate(deal.expected_close_date)}`].filter(Boolean).join(' · ')}</span>
+                <span className="block text-[13px] text-[#6B7894] truncate">{[categoryLabel(categories, deal.category_id, deal.subcategory_id), PRIORITY_LABEL[deal.priority || 'medium'], SOURCES.find((s) => s.value === deal.source)?.label, deal.product_service, deal.expected_close_date && `close by ${shortDate(deal.expected_close_date)}`].filter(Boolean).join(' · ')}</span>
               </span>
               <ChevronDown size={18} className={`shrink-0 text-[#6B7894] transition-transform ${showDetails ? 'rotate-180' : ''}`} />
             </button>
@@ -358,10 +376,14 @@ export function DealSheet({ data, dealId, startClosing = null, onClose, onChange
                   <Field label="Expected close"><input type="date" value={form.expected_close_date} onChange={(e) => setForm({ ...form, expected_close_date: e.target.value })} disabled={!canWrite} className={`${input} dark:[color-scheme:dark]`} /></Field>
                   <Field label="Product or service"><input value={form.product_service} onChange={(e) => setForm({ ...form, product_service: e.target.value })} maxLength={120} disabled={!canWrite} className={input} /></Field>
                 </div>
+                {(categories.length > 0 || form.category_id) && (
+                  <CategoryPicker categories={categories} categoryId={form.category_id || null} subcategoryId={form.subcategory_id || null} disabled={!canWrite}
+                    onChange={(categoryId, subcategoryId) => setForm({ ...form, category_id: categoryId || '', subcategory_id: subcategoryId || '' })} />
+                )}
                 <Field label="Priority" group>
                   <div className="flex gap-1.5">{PRIORITIES.map((p) => <Chip key={p} selected={form.priority === p} disabled={!canWrite} onClick={() => setForm({ ...form, priority: p })}>{PRIORITY_LABEL[p]}</Chip>)}</div>
                 </Field>
-                <Field label="Description"><textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} rows={3} maxLength={2000} disabled={!canWrite} className={`${input} h-auto py-2.5 resize-y`} /></Field>
+                <Field label="Description" hint="What the customer wants, in a few lines"><textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} rows={3} maxLength={2000} disabled={!canWrite} placeholder="Like: 3 sittings before the wedding on 18 Dec, wants trial first" className={`${input} h-auto py-2.5 resize-y`} /></Field>
                 {canWrite && <div className="flex justify-end"><button type="button" onClick={saveDetails} disabled={busy === 'save'} className={primaryButton}>{busy === 'save' && <Loader2 size={16} className="animate-spin" />}Save details</button></div>}
               </div>
             )}

@@ -41,6 +41,7 @@ class DemoPipeline {
         'won_lost_reason': null, 'won_at': null, 'lost_at': null, 'product_service': null, 'description': null, 'expected_close_date': null,
       });
     }
+    _deals.first.addAll({'category_id': 'c_bridal', 'subcategory_id': 's_makeup', 'description': 'Three sittings before the wedding on 18 Dec. Wants a trial first.'});
     _deals.addAll([
       {'id': 'd11', 'title': 'Annual spa membership', 'value': 30000, 'status': 'won', 'priority': 'medium', 'source': 'referral', 'pipeline_stage_id': 's4', 'assigned_to': 'u2', 'contact_id': 'pc11', 'contact': {'id': 'pc11', 'name': 'Farah Khan', 'phone': '919876500011', 'company': null}, 'next_follow_up_at': null, 'won_at': ago(const Duration(days: 3)), 'lost_at': null, 'won_lost_reason': 'Paid in full', 'created_at': ago(const Duration(days: 20)), 'last_activity_at': ago(const Duration(days: 3))},
       {'id': 'd12', 'title': 'Hair straightening', 'value': 7000, 'status': 'lost', 'priority': 'low', 'source': 'whatsapp', 'pipeline_stage_id': 's2', 'assigned_to': 'u3', 'contact_id': 'pc12', 'contact': {'id': 'pc12', 'name': 'Nisha', 'phone': '919876500012', 'company': null}, 'next_follow_up_at': null, 'won_at': null, 'lost_at': ago(const Duration(days: 5)), 'won_lost_reason': 'Price too high', 'created_at': ago(const Duration(days: 15)), 'last_activity_at': ago(const Duration(days: 5))},
@@ -81,6 +82,12 @@ class DemoPipeline {
   final List<Map<String, dynamic>> _deals = [];
   final List<Map<String, dynamic>> _tasks = [];
   final Map<String, Map<String, dynamic>> _aiSummaries = {};
+  // Deal categories, as set up in the pipeline settings
+  List<Map<String, dynamic>> _categories = [
+    {'id': 'c_bridal', 'name': 'Bridal', 'subs': [{'id': 's_makeup', 'name': 'Makeup'}, {'id': 's_hair', 'name': 'Hair'}]},
+    {'id': 'c_party', 'name': 'Party and events', 'subs': [{'id': 's_group', 'name': 'Group booking'}]},
+    {'id': 'c_corp', 'name': 'Corporate', 'subs': []},
+  ];
   final Map<String, List<Map<String, dynamic>>> _history = {};
   // customer → their chat, chat → who has it
   final Map<String, String> _chatOf = {};
@@ -169,6 +176,7 @@ class DemoPipeline {
       final people = [for (final t in team) row('${t['id']}', '${t['full_name']}', '${t['role']}')];
       return {'success': true, 'people': _seeAll ? people : people.where((p) => p['id'] == _me).toList(), 'none': _seeAll ? row(null, 'No owner', null) : null, 'me': _me, 'canAssign': _seeAll};
     }
+    if (path == '/api/pipeline/settings') return {'success': true, 'settings': {'newChatDeal': {'on': false, 'stageId': null}, 'categories': _categories}};
     // The deal's AI summary (as /api/ai/summarize: the last ones written)
     if (path == '/api/ai/summarize') {
       final saved = _aiSummaries[q['leadId']];
@@ -225,6 +233,7 @@ class DemoPipeline {
         'id': id, 'title': body['title'], 'value': num.tryParse('${body['value'] ?? ''}'), 'status': 'active', 'priority': body['priority'] ?? 'medium', 'source': body['source'] ?? 'other',
         'pipeline_stage_id': body['pipeline_stage_id'] ?? 's1', 'assigned_to': staff() ? _me : (body.containsKey('assigned_to') ? body['assigned_to'] : _me), 'contact_id': contact['id'], 'contact': contact,
         'next_follow_up_at': body['next_follow_up_at'], 'created_at': now, 'last_activity_at': now, 'won_at': null, 'lost_at': null, 'won_lost_reason': null,
+        'description': body['description'], 'category_id': body['category_id'], 'subcategory_id': body['subcategory_id'],
       };
       _deals.insert(0, deal);
       _log(id, 'creation', 'Deal created');
@@ -271,8 +280,18 @@ class DemoPipeline {
         deal['next_follow_up_at'] = body['next_follow_up_at'];
         _log('${deal['id']}', 'follow_up', body['next_follow_up_at'] == null ? 'Follow-up cleared' : 'Follow-up set');
       }
-      for (final key in ['title', 'value', 'priority']) {
+      for (final key in ['title', 'value', 'priority', 'description']) {
         if (body.containsKey(key)) deal[key] = key == 'value' ? num.tryParse('${body[key] ?? ''}') : body[key];
+      }
+      if (body.containsKey('category_id') || body.containsKey('subcategory_id')) {
+        final cat = body.containsKey('category_id') ? body['category_id'] as String? : deal['category_id'] as String?;
+        final sub = body.containsKey('subcategory_id') ? body['subcategory_id'] as String? : (cat == deal['category_id'] ? deal['subcategory_id'] as String? : null);
+        if (sub != null && cat == null) throw ApiException(400, 'Choose the category first, then the sub-category.');
+        if (cat != deal['category_id'] || sub != deal['subcategory_id']) {
+          deal['category_id'] = cat;
+          deal['subcategory_id'] = sub;
+          _log('${deal['id']}', 'category', cat == null ? 'Category removed' : 'Category: ${categoryLabel(_categories, cat, sub)}');
+        }
       }
       final status = body['status'];
       if (status is String && status != deal['status']) {
@@ -286,6 +305,23 @@ class DemoPipeline {
         _log('${deal['id']}', 'status_change', status == 'won' ? 'Won' : status == 'lost' ? 'Lost: ${body['reason']}' : status == 'on_hold' ? 'Put on hold' : 'Reopened');
       }
       return {'success': true, 'lead': deal, 'chatsMoved': chatsMoved};
+    }
+    if (path == '/api/pipeline/settings' && method == 'PUT') {
+      if (staff()) throw ApiException(403, 'Only people allowed to set up the pipeline can change this.');
+      if (body['categories'] is List) {
+        var n = 0;
+        String fresh(String p) => '${p}_demo${DateTime.now().microsecondsSinceEpoch % 100000}${n++}';
+        _categories = [
+          for (final c in body['categories'] as List)
+            if ('${(c as Map)['name'] ?? ''}'.trim().isNotEmpty)
+              {
+                'id': c['id'] ?? fresh('c'),
+                'name': '${c['name']}'.trim(),
+                'subs': [for (final s in (c['subs'] as List? ?? const [])) if ('${(s as Map)['name'] ?? ''}'.trim().isNotEmpty) {'id': s['id'] ?? fresh('s'), 'name': '${s['name']}'.trim()}],
+              },
+        ];
+      }
+      return {'success': true, 'settings': {'newChatDeal': {'on': false, 'stageId': null}, 'categories': _categories}};
     }
     if (path == '/api/ai/summarize' && method == 'POST') {
       final deal = _deals.firstWhere((d) => d['id'] == body['leadId'], orElse: () => throw ApiException(404, 'Lead not found'));

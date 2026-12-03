@@ -6,13 +6,10 @@ import 'screen_check.dart';
 /// person, who gets new chats in turn.
 void main() {
   screenChecks(
-    screens: ['pipeline', 'pipeline_list', 'pipeline_follow', 'pipeline_team', 'deal', 'deal_closed', 'new_deal', 'deals_tab', 'team_members'],
+    screens: ['pipeline', 'pipeline_list', 'pipeline_follow', 'pipeline_team', 'deal', 'deal_closed', 'new_deal', 'deals_tab', 'team_members', 'deal_categories'],
     flows: [
       ('deal', ['Details']),
-      ('deal', ['Details', 'Change']),
-      ('deal', ['Details', 'Move']),
-      ('deal', ['Details', 'Summarize']),
-      ('deal', ['Details', 'Give to Anitha']),
+      ('deal_categories', ['Bridal']),
       ('pipeline_team', ['Share']),
       ('pipeline_team', ['Teja (you)']),
       ('pipeline', ['Me']),

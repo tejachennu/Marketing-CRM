@@ -106,8 +106,8 @@ test('Counts are exact (not stopped at 1,000 rows) and match the follow-up state
 test('New chats become deals: settings, the title, one open deal per customer, the chat\'s owner gets it', async () => {
   assert.equal(A.PIPELINE_SETTINGS_LOCK, 724519045)
   assert.equal(fs.readFileSync(path.join(__dirname, '../supabase/migrations/20261218_pipeline_settings.sql'), 'utf8'), A.PIPELINE_SETTINGS_SQL)
-  assert.deepEqual(A.readPipelineSettings(null), { newChatDeal: { on: false, stageId: null } })
-  assert.deepEqual(A.readPipelineSettings({ newChatDeal: { on: true, stageId: 'bad' } }), { newChatDeal: { on: true, stageId: null } })
+  assert.deepEqual(A.readPipelineSettings(null), { newChatDeal: { on: false, stageId: null }, categories: [] })
+  assert.deepEqual(A.readPipelineSettings({ newChatDeal: { on: true, stageId: 'bad' } }), { newChatDeal: { on: true, stageId: null }, categories: [] })
   assert.equal(A.newChatDealTitle('Asha Rao'), 'WhatsApp chat with Asha Rao')
   assert.equal(A.newChatDealTitle('', 'instagram'), 'Instagram chat with a new customer')
 

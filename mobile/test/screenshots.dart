@@ -15,6 +15,7 @@ import 'package:wama_mobile/data/app_state.dart';
 import 'package:wama_mobile/data/demo_backend.dart';
 import 'package:wama_mobile/data/local_store.dart';
 import 'package:wama_mobile/screens/chats/tickets_screen.dart';
+import 'package:wama_mobile/screens/pipeline/deal_categories_screen.dart';
 import 'package:wama_mobile/screens/auth/login_screen.dart';
 import 'package:wama_mobile/screens/auth/signup_screen.dart';
 import 'package:wama_mobile/screens/more/delete_account_screen.dart';
@@ -147,6 +148,8 @@ void main() {
     'deal': (() => const DealScreen(dealId: 'd1'), const []),
     'deal_give': (() => const DealScreen(dealId: 'd1'), const ['Details', 'Move']),
     'deal_info': (() => const DealScreen(dealId: 'd1'), const ['Details']),
+    'deal_cat': (() => const DealScreen(dealId: 'd1'), const ['Details', 'Bridal']),
+    'deal_categories': (() => const DealCategoriesScreen(), const []),
     'deal_ai': (() => const DealScreen(dealId: 'd1'), const ['Details', 'Summarize']),
     'team_members': (() => const TeamMembersScreen(), const []),
     'team_person': (() => const TeamMembersScreen(), const ['Ravi']),

@@ -1,10 +1,11 @@
 'use client'
 
-/** How sales are going in a date range: open pipeline, won and lost, by stage, by source and by person. */
+/** How sales are going in a date range: open pipeline, won and lost, by stage, by category, by source and by person. */
 
-import { useEffect, useState } from 'react'
-import { AlarmClock, CalendarClock, IndianRupee, Loader2, Percent, Trophy, Wallet } from 'lucide-react'
+import { Fragment, useEffect, useState } from 'react'
+import { AlarmClock, CalendarClock, ChevronDown, ChevronRight, IndianRupee, Loader2, Percent, Trophy, Wallet } from 'lucide-react'
 import type { PipelineReport } from '@/lib/pipeline/rules'
+import type { CategoryCount, CategoryReportRow } from '@/lib/pipeline/categories'
 import type { DateRange } from '@/lib/salon/ranges'
 import { DateRangeFilter } from '../salon/date-range'
 import { MonthHistory } from './month-history'
@@ -37,7 +38,9 @@ const td = 'px-3 py-2.5 text-[14px] text-[#0E1B3D] dark:text-slate-200 whitespac
 export function PipelineReports({ data, range, onRangeChange }: { data: PipelineData; range: DateRange; onRangeChange: (range: DateRange) => void }) {
   const { orgId, team, currency, me } = data
   const [owner, setOwner] = useState('')
-  const [report, setReport] = useState<PipelineReport | null>(null)
+  const [report, setReport] = useState<(PipelineReport & { byCategory?: CategoryReportRow[] }) | null>(null)
+  // A category's sub-categories are shown under it when opened
+  const [openCategory, setOpenCategory] = useState<string | null>(null)
   const [history, setHistory] = useState<MonthRow[]>([])
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState('')
@@ -110,6 +113,53 @@ export function PipelineReports({ data, range, onRangeChange }: { data: Pipeline
               ) : <p className="text-[14px] text-[#6B7894]">No deals lost in these dates.</p>}
             </section>
           </div>
+
+          {/* By category and sub-category (set up in Stages → Deal categories) */}
+          {report.byCategory && report.byCategory.length > 0 && (
+            <section className={`${card} overflow-hidden`}>
+              <div className="px-4 @xl:px-5 pt-4 @xl:pt-5 pb-2">
+                <h3 className="text-[16px] font-extrabold text-[#0E1B3D] dark:text-white">By category</h3>
+                <p className="text-[13px] text-[#6B7894]">New, won and lost in these dates; open deals now. Tap a category to see its sub-categories.</p>
+              </div>
+              <div className="overflow-x-auto">
+                <table className="w-full text-left min-w-[620px]">
+                  <thead><tr className="border-b border-[#eef1f6] dark:border-slate-800"><th className={`${th} pl-4 @xl:pl-5`}>Category</th><th className={`${th} text-right`}>New</th><th className={`${th} text-right`}>Open</th><th className={`${th} text-right`}>Open value</th><th className={`${th} text-right`}>Won</th><th className={`${th} text-right`}>Won value</th><th className={`${th} text-right pr-4 @xl:pr-5`}>Win rate</th></tr></thead>
+                  <tbody>
+                    {report.byCategory.map((c) => {
+                      const key = c.id || c.name
+                      const opened = openCategory === key && c.subs.length > 0
+                      const row = (r: CategoryCount, sub: boolean) => (
+                        <>
+                          <td className={`${td} text-right`}>{r.created}</td><td className={`${td} text-right`}>{r.open}</td><td className={`${td} text-right`}>{money(r.openValue, currency, true)}</td>
+                          <td className={`${td} text-right`}>{r.won}</td><td className={`${td} text-right ${sub ? '' : 'font-bold'}`}>{money(r.wonValue, currency, true)}</td><td className={`${td} text-right pr-4 @xl:pr-5`}>{r.winRate == null ? '—' : `${r.winRate}%`}</td>
+                        </>
+                      )
+                      return (
+                        <Fragment key={key}>
+                          <tr className="border-b border-[#eef1f6] dark:border-slate-800">
+                            <td className={`${td} pl-4 @xl:pl-5 font-semibold max-w-[220px]`}>
+                              {c.subs.length > 0 ? (
+                                <button type="button" onClick={() => setOpenCategory(opened ? null : key)} aria-expanded={opened} className="inline-flex items-center gap-1 font-semibold text-[#0E1B3D] dark:text-white hover:text-[#008069] cursor-pointer truncate max-w-full">
+                                  {opened ? <ChevronDown size={15} className="shrink-0" /> : <ChevronRight size={15} className="shrink-0" />}<span className="truncate">{c.name}</span>
+                                </button>
+                              ) : <span className={`pl-5 truncate block ${c.id ? '' : 'text-[#6B7894]'}`}>{c.name}</span>}
+                            </td>
+                            {row(c, false)}
+                          </tr>
+                          {opened && c.subs.map((sub) => (
+                            <tr key={`${key}-${sub.id || 'none'}`} className="border-b border-[#eef1f6] dark:border-slate-800 bg-[#f4f6fa]/60 dark:bg-slate-800/30">
+                              <td className={`${td} pl-11 @xl:pl-12 max-w-[220px] truncate ${sub.id ? '' : 'text-[#6B7894]'}`}>{sub.name}</td>
+                              {row(sub, true)}
+                            </tr>
+                          ))}
+                        </Fragment>
+                      )
+                    })}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
 
           <section className={`${card} overflow-hidden`}>
             <div className="px-4 @xl:px-5 pt-4 @xl:pt-5 pb-2">

@@ -23,6 +23,11 @@ class _NewDealScreenState extends State<NewDealScreen> {
   final _value = TextEditingController();
   final _name = TextEditingController();
   final _company = TextEditingController();
+  final _description = TextEditingController();
+  // The business's deal categories, and the picked one
+  List<Map<String, dynamic>> _categories = const [];
+  String? _category;
+  String? _sub;
   String _phone = '';
   List<Map<String, dynamic>> _matches = const [];
   Map<String, dynamic>? _picked;
@@ -39,10 +44,22 @@ class _NewDealScreenState extends State<NewDealScreen> {
   @override
   void dispose() {
     _debounce?.cancel();
-    for (final c in [_lookup, _title, _value, _name, _company]) {
+    for (final c in [_lookup, _title, _value, _name, _company, _description]) {
       c.dispose();
     }
     super.dispose();
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) async {
+      final app = AppScope.read(context);
+      try {
+        final data = await app.backend.get('/api/pipeline/settings', {'organizationId': app.orgId});
+        if (mounted) setState(() => _categories = readCategories((data['settings'] as Map?)?['categories']));
+      } catch (_) {}
+    });
   }
 
   void _search(String text) {
@@ -84,6 +101,8 @@ class _NewDealScreenState extends State<NewDealScreen> {
         'source': 'other',
         if (boot.canAssign) 'assigned_to': _ownerSet ? _owner : boot.me,
         'next_follow_up_at': _follow == 'none' ? null : followUpPreset(_follow, DateTime.now()).toIso8601String(),
+        if (_description.text.trim().isNotEmpty) 'description': _description.text.trim(),
+        if (_category != null) ...{'category_id': _category, 'subcategory_id': _sub},
       });
       if (!mounted) return;
       toast(context, 'Deal added.');
@@ -194,6 +213,47 @@ class _NewDealScreenState extends State<NewDealScreen> {
               }),
             ),
           ],
+          // Its category (set up in Deals → Deal categories)
+          if (_categories.isNotEmpty) ...[
+            const SizedBox(height: 12),
+            DropdownButtonFormField<String>(
+              initialValue: _category ?? '',
+              isExpanded: true,
+              decoration: const InputDecoration(labelText: 'Category'),
+              items: [
+                const DropdownMenuItem(value: '', child: Text('No category')),
+                for (final c in _categories) DropdownMenuItem(value: '${c['id']}', child: Text('${c['name']}', overflow: TextOverflow.ellipsis)),
+              ],
+              onChanged: (v) => setState(() {
+                _category = v == null || v.isEmpty ? null : v;
+                _sub = null;
+              }),
+            ),
+            if (_category != null && ((_categories.firstWhere((c) => c['id'] == _category, orElse: () => const {'subs': []})['subs'] as List).isNotEmpty)) ...[
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                key: ValueKey('sub-$_category'),
+                initialValue: _sub ?? '',
+                isExpanded: true,
+                decoration: const InputDecoration(labelText: 'Sub-category'),
+                items: [
+                  const DropdownMenuItem(value: '', child: Text('None')),
+                  for (final sub in (_categories.firstWhere((c) => c['id'] == _category)['subs'] as List).cast<Map>())
+                    DropdownMenuItem(value: '${sub['id']}', child: Text('${sub['name']}', overflow: TextOverflow.ellipsis)),
+                ],
+                onChanged: (v) => setState(() => _sub = v == null || v.isEmpty ? null : v),
+              ),
+            ],
+          ],
+          const SizedBox(height: 12),
+          TextField(
+            controller: _description,
+            minLines: 2,
+            maxLines: 5,
+            maxLength: 2000,
+            textCapitalization: TextCapitalization.sentences,
+            decoration: const InputDecoration(labelText: 'Description (not a must)', hintText: 'What the customer wants, like: 3 sittings before the wedding'),
+          ),
           const SizedBox(height: 16),
           const Text('Priority', style: TextStyle(fontWeight: FontWeight.w700)),
           const SizedBox(height: 6),

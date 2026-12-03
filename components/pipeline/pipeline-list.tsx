@@ -2,12 +2,14 @@
 
 /** Every deal, open or closed: search, filter, sort, and download as a spreadsheet (CSV). */
 
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { Fragment, useCallback, useEffect, useRef, useState } from 'react'
 import { Download, Loader2, ListFilter, Search, Upload } from 'lucide-react'
 import { csvCell, PRIORITIES, PRIORITY_LABEL, SOURCES, STATUS_LABEL, sourceLabel } from '@/lib/pipeline/rules'
 import { api, card, input, secondaryButton } from '../salon/ui'
 import { currencySymbol } from '@/lib/money'
 import { EmptyState, FollowUpBadge, money, personName, PriorityTag, selectInput, shortDate, timeAgo, type Deal, type PipelineData } from './shared'
+import { useDealCategories } from './deal-categories'
+import { categoryLabel } from '@/lib/pipeline/categories'
 
 const PAGE = 50
 const SORTS = [
@@ -21,7 +23,8 @@ const SORTS = [
 
 export function PipelineList({ data, onOpen, refreshKey, onImport }: { data: PipelineData; onOpen: (id: string) => void; refreshKey: number; onImport?: () => void }) {
   const { orgId, stages, team, currency, me } = data
-  const [filters, setFilters] = useState({ q: '', status: 'active', stage: '', owner: '', priority: '', source: '', sort: 'created_at' })
+  const [filters, setFilters] = useState({ q: '', status: 'active', stage: '', owner: '', priority: '', source: '', category: '', sort: 'created_at' })
+  const [categories] = useDealCategories(orgId)
   const [rows, setRows] = useState<Deal[]>([])
   const [hasMore, setHasMore] = useState(false)
   const [loading, setLoading] = useState(true)
@@ -31,7 +34,7 @@ export function PipelineList({ data, onOpen, refreshKey, onImport }: { data: Pip
 
   const query = useCallback((offset: number) => {
     const params = new URLSearchParams({ organizationId: orgId, limit: String(PAGE), offset: String(offset), status: filters.status, sort: filters.sort })
-    for (const key of ['q', 'stage', 'owner', 'priority', 'source'] as const) if (filters[key]) params.set(key, filters[key])
+    for (const key of ['q', 'stage', 'owner', 'priority', 'source', 'category'] as const) if (filters[key]) params.set(key, filters[key])
     return api(`/api/pipeline/leads?${params}`)
   }, [orgId, filters])
 
@@ -75,7 +78,7 @@ export function PipelineList({ data, onOpen, refreshKey, onImport }: { data: Pip
     try {
       for (let offset = 0; offset < 5000; offset += 500) {
         const params = new URLSearchParams({ organizationId: orgId, limit: '500', offset: String(offset), status: filters.status, sort: filters.sort })
-        for (const key of ['q', 'stage', 'owner', 'priority', 'source'] as const) if (filters[key]) params.set(key, filters[key])
+        for (const key of ['q', 'stage', 'owner', 'priority', 'source', 'category'] as const) if (filters[key]) params.set(key, filters[key])
         const result = await api(`/api/pipeline/leads?${params}`)
         rows = rows.concat(result.leads || [])
         if (!result.hasMore) break
@@ -86,9 +89,9 @@ export function PipelineList({ data, onOpen, refreshKey, onImport }: { data: Pip
       return
     }
     setDownloading(false)
-    const header = ['Deal', 'Customer', 'Phone', 'Company', 'Stage', 'Status', `Value (${currencySymbol(currency)})`, 'Priority', 'Source', 'Owner', 'Next follow-up', 'Expected close', 'Created', 'Won or lost reason']
+    const header = ['Deal', 'Customer', 'Phone', 'Company', 'Stage', 'Status', `Value (${currencySymbol(currency)})`, 'Category', 'Description', 'Priority', 'Source', 'Owner', 'Next follow-up', 'Expected close', 'Created', 'Won or lost reason']
     const lines = rows.map((d) => [
-      d.title, d.contact?.name, d.contact?.phone, d.contact?.company, stageName(d.pipeline_stage_id), STATUS_LABEL[d.status], d.value ?? '', d.priority ? PRIORITY_LABEL[d.priority] : '',
+      d.title, d.contact?.name, d.contact?.phone, d.contact?.company, stageName(d.pipeline_stage_id), STATUS_LABEL[d.status], d.value ?? '', categoryLabel(categories, d.category_id, d.subcategory_id), d.description || '', d.priority ? PRIORITY_LABEL[d.priority] : '',
       sourceLabel(d.source), personName(team, d.assigned_to), d.next_follow_up_at ? new Date(d.next_follow_up_at).toLocaleString('en-IN', { timeZone: 'Asia/Kolkata' }) : '', d.expected_close_date || '',
       new Date(d.created_at).toLocaleDateString('en-IN', { timeZone: 'Asia/Kolkata' }), d.won_lost_reason || '',
     ].map(csvCell).join(','))
@@ -101,7 +104,7 @@ export function PipelineList({ data, onOpen, refreshKey, onImport }: { data: Pip
   }
 
   const set = (key: keyof typeof filters, value: string) => setFilters((current) => ({ ...current, [key]: value }))
-  const activeFilters = ['stage', 'owner', 'priority', 'source'].filter((k) => filters[k as keyof typeof filters]).length
+  const activeFilters = ['stage', 'owner', 'priority', 'source', 'category'].filter((k) => filters[k as keyof typeof filters]).length
 
   return (
     <div className="space-y-3">
@@ -145,6 +148,18 @@ export function PipelineList({ data, onOpen, refreshKey, onImport }: { data: Pip
               <option value="">Any source</option>
               {SOURCES.map((s) => <option key={s.value} value={s.value}>{s.label}</option>)}
             </select>
+            {categories.length > 0 && (
+              <select value={filters.category} onChange={(e) => set('category', e.target.value)} aria-label="Category" className={selectInput}>
+                <option value="">Any category</option>
+                {categories.map((c) => (
+                  <Fragment key={c.id}>
+                    <option value={c.id}>{c.name}</option>
+                    {c.subs.map((sub) => <option key={sub.id} value={`${c.id}:${sub.id}`}>&nbsp;&nbsp;{c.name} · {sub.name}</option>)}
+                  </Fragment>
+                ))}
+                <option value="none">No category</option>
+              </select>
+            )}
           </div>
         )}
       </div>

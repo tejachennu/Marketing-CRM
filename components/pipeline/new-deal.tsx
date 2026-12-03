@@ -11,6 +11,7 @@ import { PhoneField } from '../phone-field'
 import { currencySymbol } from '@/lib/money'
 import { FOLLOW_PRESETS } from './deal-sheet'
 import { selectInput, type Deal, type PipelineData } from './shared'
+import { CategoryPicker, useDealCategories } from './deal-categories'
 
 interface Match { id: string; name: string; phone: string | null; company: string | null; exact: boolean }
 
@@ -29,7 +30,8 @@ export function NewDeal({ data, stageId, onClose, onCreated, flash }: {
   const [picked, setPicked] = useState<Match | null>(null)
   const [newContact, setNewContact] = useState({ name: '', phone: '', company: '' })
   const [edited, setEdited] = useState({ name: false, phone: false })
-  const [form, setForm] = useState({ title: '', value: '', stage: stageId || ordered[0]?.id || '', priority: 'medium', source: 'whatsapp', owner: me.id || '', follow: 'tomorrow' as string, product: '' })
+  const [form, setForm] = useState({ title: '', value: '', stage: stageId || ordered[0]?.id || '', priority: 'medium', source: 'whatsapp', owner: me.id || '', follow: 'tomorrow' as string, product: '', description: '', category: '', sub: '' })
+  const [categories] = useDealCategories(orgId)
   // An old deal (from before): the day it came in, and where it is now (still open, won or lost on a day)
   const [past, setPast] = useState({ open: false, cameIn: '', outcome: 'active' as 'active' | 'won' | 'lost', closedOn: '', reason: '' })
   const today = istDate()
@@ -75,6 +77,8 @@ export function NewDeal({ data, stageId, onClose, onCreated, flash }: {
           ...(picked ? { contact_id: picked.id } : { contact }),
           title: form.title, value: form.value === '' ? null : form.value, pipeline_stage_id: form.stage || null, priority: form.priority, source: form.source,
           product_service: form.product || null,
+          description: form.description.trim() || null,
+          ...(form.category ? { category_id: form.category, subcategory_id: form.sub || null } : {}),
           ...(me.canAssign ? { assigned_to: form.owner || null } : {}),
           next_follow_up_at: form.follow === 'none' || closedNow ? null : followUpPreset(form.follow as any),
           ...(past.open && (past.cameIn || closedNow) ? { past: { came_in_on: past.cameIn || null, outcome: past.outcome, closed_on: closedNow ? past.closedOn || null : null, reason: past.outcome === 'lost' ? past.reason : null } } : {}),
@@ -164,6 +168,14 @@ export function NewDeal({ data, stageId, onClose, onCreated, flash }: {
           )}
           <Field label="Product or service"><input value={form.product} onChange={(e) => setForm({ ...form, product: e.target.value })} maxLength={120} placeholder="Optional" className={input} /></Field>
         </div>
+        {/* Its category (set up in Stages → Deal categories) and what it is about */}
+        {categories.length > 0 && (
+          <CategoryPicker categories={categories} categoryId={form.category || null} subcategoryId={form.sub || null}
+            onChange={(category, sub) => setForm({ ...form, category: category || '', sub: sub || '' })} />
+        )}
+        <Field label="Description" hint="Not a must">
+          <textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} rows={2} maxLength={2000} placeholder="What the customer wants, like: 3 sittings before the wedding on 18 Dec" className={`${input} h-auto py-2.5 resize-y`} />
+        </Field>
         <Field label="Priority" group>
           <div className="flex flex-wrap gap-1.5">{PRIORITIES.map((p) => <Chip key={p} selected={form.priority === p} onClick={() => setForm({ ...form, priority: p })}>{PRIORITY_LABEL[p]}</Chip>)}</div>
         </Field>
