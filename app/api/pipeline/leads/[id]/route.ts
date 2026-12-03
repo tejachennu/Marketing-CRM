@@ -23,12 +23,14 @@ export async function GET(request: NextRequest, { params }: Params) {
       withContacts(db, organizationId, [lead]),
       leadHistory(actor, lead.id),
       lead.contact_id
-        ? db.from('conversations').select('id, assigned_to').eq('organization_id', organizationId).eq('contact_id', lead.contact_id).order('last_message_at', { ascending: false, nullsFirst: false }).limit(1)
+        ? db.from('conversations').select('*').eq('organization_id', organizationId).eq('contact_id', lead.contact_id).order('last_message_at', { ascending: false, nullsFirst: false }).limit(1)
         : Promise.resolve({ data: [] }),
     ])
-    // chatOwner: who has the customer's chat (the deal and its chat usually go to the same person)
+    // chatOwner: who has the customer's chat (the deal and its chat usually go to the same person); chatChannel: whatsapp
+    // or instagram (a lead from Instagram)
     const latest = chat?.data?.[0] || null
-    return NextResponse.json({ success: true, lead: withContact, history, conversationId: latest?.id || null, chatOwner: latest ? latest.assigned_to || null : undefined })
+    const chatChannel = latest ? (latest.channel === 'instagram' || String(withContact?.contact?.phone || '').startsWith('ig:') ? 'instagram' : 'whatsapp') : undefined
+    return NextResponse.json({ success: true, lead: withContact, history, conversationId: latest?.id || null, chatOwner: latest ? latest.assigned_to || null : undefined, chatChannel })
   } catch (error) {
     return serverError('deal', error)
   }
@@ -58,8 +60,11 @@ export async function PATCH(request: NextRequest, { params }: Params) {
       new Map(stages.map((s: any) => [s.id, s.name])), new Map(team.map((u: any) => [u.id, u.full_name || u.email || 'Teammate'])))
     if (result.error) return NextResponse.json({ error: result.error, field: result.field }, { status: 400 })
     // with_chat: the customer's chat goes to the deal's new owner too (managers)
+    // Instagram chats always go with a deal given to someone (unless with_chat is false), so they can answer the lead there
     let chatsMoved = 0
-    if (body?.with_chat === true && actor.canAssign && body?.assigned_to) chatsMoved = await chatsFollowDeal(db, organizationId, current.contact_id, String(body.assigned_to))
+    const newOwner = body?.assigned_to && body.assigned_to !== current.assigned_to ? String(body.assigned_to) : null
+    if (actor.canAssign && body?.with_chat === true && body?.assigned_to) chatsMoved = await chatsFollowDeal(db, organizationId, current.contact_id, String(body.assigned_to))
+    else if (actor.canAssign && newOwner && body?.with_chat !== false) chatsMoved = await chatsFollowDeal(db, organizationId, current.contact_id, newOwner, { channel: 'instagram' })
     return NextResponse.json({ success: true, lead: result.lead, chatsMoved })
   } catch (error) {
     return serverError('update', error)

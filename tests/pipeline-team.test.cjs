@@ -115,3 +115,26 @@ test('Deals never go to someone who can only look (Viewer, or an agent set to "o
   assert.equal(await S.ownerProblem(manager(db), null), null, 'no owner is always fine')
   assert.match(await S.ownerProblem(manager(db), 'ffffffff-0000-4000-8000-000000000009'), /not in this workspace/)
 })
+
+// A lead from Instagram brings its Instagram chat to whoever gets the deal (owner, 3 Dec 2026), even when the WhatsApp
+// chat is left where it is.
+test('Instagram chats go with a deal given out without its WhatsApp chat', async () => {
+  const db = seed()
+  db.tables.conversations.push({ id: 'ig1', organization_id: ORG, contact_id: C1, assigned_to: ME, channel: 'instagram' })
+  db.tables.conversations.find((c) => c.id === 'conv1').channel = 'whatsapp'
+  const moved = await T.chatsFollowDeal(db, ORG, C1, RAVI, { channel: 'instagram' })
+  assert.equal(moved, 1)
+  assert.equal(db.tables.conversations.find((c) => c.id === 'ig1').assigned_to, RAVI)
+  assert.equal(db.tables.conversations.find((c) => c.id === 'conv1').assigned_to, ME, 'the WhatsApp chat stays')
+  assert.equal(await T.chatsFollowDeal(db, ORG, C1, VIEWER, { channel: 'instagram' }), 0, 'never to someone who only looks')
+})
+
+test('Giving deals in bulk without their chats still moves the Instagram ones', async () => {
+  const db = seed()
+  db.tables.conversations.push({ id: 'ig2', organization_id: ORG, contact_id: C2, assigned_to: null, channel: 'instagram' })
+  db.tables.conversations.find((c) => c.id === 'conv1').channel = 'whatsapp'
+  const given = await T.giveDeals(manager(db), [D(1), D(2), D(3)], ME)
+  assert.equal(given.chats, 1)
+  assert.equal(db.tables.conversations.find((c) => c.id === 'ig2').assigned_to, ME)
+  assert.equal(db.tables.conversations.find((c) => c.id === 'conv2').assigned_to, null, 'a WhatsApp chat (no channel = WhatsApp) stays')
+})

@@ -2,7 +2,7 @@
 
 /** Shared pieces for the Sales Pipeline screens: the data they pass around and small UI bits. */
 
-import { AlarmClock, Flame, MessageCircle, Phone, Snowflake, Sun } from 'lucide-react'
+import { Camera, AlarmClock, Flame, MessageCircle, Phone, Snowflake, Sun } from 'lucide-react'
 import { FOLLOW_UP_LABEL, followUpState, formatMoney, PRIORITY_LABEL, type FollowUpState, type Priority } from '@/lib/pipeline/rules'
 
 export interface Stage { id: string; name: string; position: number; open?: number }
@@ -111,11 +111,20 @@ export const waNumber = (contact: DealContact | null) => String(contact?.whatsap
 
 /** WhatsApp and call buttons for a deal's contact. The chat opens in the inbox when there is one. */
 export function ContactActions({ contact, conversationId, size = 'md' }: { contact: DealContact | null; conversationId?: string | null; size?: 'sm' | 'md' }) {
-  const number = waNumber(contact)
-  if (!number) return null
   const box = size === 'sm' ? 'h-9 w-9' : 'h-10 px-3.5 gap-2'
   const label = size !== 'sm'
   const base = `inline-flex items-center justify-center ${box} rounded-xl border border-[#d5ddeb] dark:border-slate-700 text-[#0E1B3D] dark:text-slate-100 text-[14px] font-semibold hover:bg-[#f4f6fa] dark:hover:bg-slate-800 transition-colors`
+  // A lead from Instagram ("ig:<id>"): no phone to call or WhatsApp; its chat is in the Instagram inbox
+  if (String(contact?.phone || '').startsWith('ig:')) {
+    if (!conversationId) return null
+    return (
+      <a href={`/dashboard/instagram?conversationId=${conversationId}`} onClick={(event) => event.stopPropagation()} className={base} aria-label={`Instagram chat with ${contact?.name || ''}`.trim()}>
+        <Camera size={16} />{label && 'Instagram'}
+      </a>
+    )
+  }
+  const number = waNumber(contact)
+  if (!number) return null
   return (
     <>
       <a href={conversationId ? `/dashboard?conversationId=${conversationId}` : `https://wa.me/${number}`} target={conversationId ? undefined : '_blank'} rel="noreferrer"

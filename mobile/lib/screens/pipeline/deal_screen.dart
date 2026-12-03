@@ -37,6 +37,8 @@ class _DealScreenState extends State<DealScreen> {
   String? _conversationId;
   String? _chatOwner;
   bool _hasChatOwner = false;
+  // 'instagram' for a lead from Instagram (its chat is an Instagram chat)
+  String _chatChannel = 'whatsapp';
   bool _loaded = false;
   String _error = '';
   String _busy = '';
@@ -75,6 +77,7 @@ class _DealScreenState extends State<DealScreen> {
         _conversationId = data['conversationId'] as String?;
         _hasChatOwner = data.containsKey('chatOwner') && _conversationId != null;
         _chatOwner = data['chatOwner'] as String?;
+        _chatChannel = data['chatChannel'] == 'instagram' || dealFromInstagram(_deal!) ? 'instagram' : 'whatsapp';
         _tasks = [for (final t in (results[1]['tasks'] as List? ?? const [])) Map<String, dynamic>.from(t as Map)];
         _products = results[2].isEmpty ? null : results[2];
         final analyses = results[3]['analyses'] as List? ?? const [];
@@ -108,7 +111,7 @@ class _DealScreenState extends State<DealScreen> {
   }
 
   Future<void> _give(PipelineBoot boot) async {
-    final choice = await pickPerson(context, boot: boot, current: _deal?['assigned_to'], chatSwitch: _conversationId != null);
+    final choice = await pickPerson(context, boot: boot, current: _deal?['assigned_to'], chatSwitch: _conversationId != null, chatName: _chatChannel == 'instagram' ? 'Instagram' : 'WhatsApp');
     if (choice == null || choice.to == _deal?['assigned_to']) return;
     await _change({'assigned_to': choice.to, 'with_chat': choice.withChat}, choice.to == null ? 'Nobody has this deal now.' : 'Given to ${boot.who(choice.to)}.', key: 'owner');
   }
@@ -555,7 +558,7 @@ class _DealScreenState extends State<DealScreen> {
           ),
         ),
         actions: [
-          IconButton(tooltip: 'Chat', onPressed: () => openCustomerChat(context, app, deal, _conversationId), icon: const Icon(Icons.chat_outlined)),
+          IconButton(tooltip: 'Chat', onPressed: () => openCustomerChat(context, app, deal, _conversationId, channel: _chatChannel), icon: const Icon(Icons.chat_outlined)),
           IconButton(tooltip: 'Call', onPressed: () => callCustomer(context, dealPhone(deal)), icon: const Icon(Icons.call_outlined)),
           PopupMenuButton<String>(
             tooltip: 'More',
@@ -825,7 +828,7 @@ class _DealScreenState extends State<DealScreen> {
                 const SizedBox(height: 10),
                 Row(
                   children: [
-                    round(Icons.chat_outlined, 'Chat', () => openCustomerChat(context, app, deal, _conversationId)),
+                    round(Icons.chat_outlined, 'Chat', () => openCustomerChat(context, app, deal, _conversationId, channel: _chatChannel)),
                     round(Icons.call_outlined, 'Call', phone.isEmpty ? null : () => callCustomer(context, phone)),
                     if (boot.canAssign) round(Icons.person_add_alt, 'Give', busy ? null : () => _give(boot)),
                   ],
@@ -947,8 +950,8 @@ class _DealScreenState extends State<DealScreen> {
           ),
           if (_hasChatOwner)
             _InfoRow(
-              icon: Icons.forum_outlined,
-              label: 'WhatsApp chat is with',
+              icon: _chatChannel == 'instagram' ? Icons.camera_alt_outlined : Icons.forum_outlined,
+              label: _chatChannel == 'instagram' ? 'Instagram chat is with' : 'WhatsApp chat is with',
               value: _chatOwner == null ? 'No one' : boot.who(_chatOwner),
               note: chatElsewhere ? 'Not the same person as the deal' : null,
               noteColor: Brand.red,

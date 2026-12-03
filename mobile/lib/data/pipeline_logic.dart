@@ -76,7 +76,10 @@ String dealCustomer(Map deal) {
 String? dealPhone(Map deal) {
   final contact = deal['contact'];
   if (contact is! Map) return null;
-  final digits = '${contact['whatsapp'] ?? contact['phone'] ?? ''}'.replaceAll(RegExp(r'\D'), '');
+  final raw = '${contact['whatsapp'] ?? contact['phone'] ?? ''}';
+  // An Instagram customer ("ig:<id>") has no phone number to call or WhatsApp
+  if (raw.startsWith('ig:')) return null;
+  final digits = raw.replaceAll(RegExp(r'\D'), '');
   return digits.length >= 10 ? digits : null;
 }
 
@@ -182,4 +185,10 @@ String categoryLabel(List<Map<String, dynamic>> categories, Object? categoryId, 
   if (cat == null) return 'Removed category';
   final sub = subId == null ? null : (cat['subs'] as List).cast<Map>().where((s) => s['id'] == '$subId').firstOrNull;
   return sub == null ? '${cat['name']}' : '${cat['name']} · ${sub['name']}';
+}
+
+/// The customer came from Instagram (their contact is an Instagram account, `ig:<id>`).
+bool dealFromInstagram(Map deal) {
+  final contact = deal['contact'];
+  return contact is Map && '${contact['phone'] ?? ''}'.startsWith('ig:');
 }

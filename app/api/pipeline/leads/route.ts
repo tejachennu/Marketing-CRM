@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from 'next/server'
 import { parseLeadInput } from '@/lib/pipeline/rules'
 import { pipelineAccess, serverError } from '@/lib/pipeline/server'
 import { createLead, listLeads, resolveContact } from '@/lib/pipeline/store'
+import { chatsFollowDeal } from '@/lib/pipeline/team-moves'
 import { cleanPastDeal } from '@/lib/pipeline/history'
 
 export const runtime = 'nodejs'
@@ -42,6 +43,10 @@ export async function POST(request: NextRequest) {
     if ('error' in contact) return NextResponse.json({ error: contact.error, field: contact.field }, { status: 400 })
     const result = await createLead(access.ctx.actor, { ...parsed.value, contactId: contact.id }, undefined, past?.value)
     if (result.error) return NextResponse.json({ error: result.error, field: result.field }, { status: 400 })
+    // A lead from Instagram: its Instagram chat goes to the person the manager gave the deal to
+    if (access.ctx.actor.canAssign && result.lead?.assigned_to) {
+      await chatsFollowDeal(access.ctx.db, access.ctx.organizationId, contact.id, result.lead.assigned_to, { channel: 'instagram' }).catch(() => 0)
+    }
     return NextResponse.json({ success: true, lead: result.lead }, { status: 201 })
   } catch (error) {
     return serverError('create', error)

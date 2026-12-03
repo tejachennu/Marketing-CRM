@@ -127,6 +127,18 @@ Email: `HOSTINGER_SMTP_*`, `SENDGRID_*`. Other: `NEXT_PUBLIC_APP_URL`, `CRON_SEC
 
 ## What has been built (recent history, newest first)
 
+- **A lead from Instagram brings its Instagram chat to whoever gets the deal** (owner, 3 Dec 2026: "If instagram is connected
+  give the access of instagram too for the team if the lead comes from instagram"). Before, giving a deal on the website (or
+  many at once without "chats too") left the customer's chat where it was, so an agent who sees only their own chats could
+  not answer an Instagram lead. Now `chatsFollowDeal(..., { channel: 'instagram' })` (`lib/pipeline/team-moves.ts`) moves
+  only the customer's Instagram chats (and their open tickets; never to view-only people): deal PATCH when the owner
+  changes and `with_chat` is not `false` (true = every chat as before), `giveDeals` without `withChat`, and a new deal a
+  manager gives to someone (`POST /api/pipeline/leads`). Deal GET returns `chatChannel` (`instagram` | `whatsapp`). Website
+  `ContactActions`: an Instagram customer (`ig:` contact) gets one **Instagram** button to `/dashboard/instagram?conversationId=`
+  instead of WhatsApp / Call to a wrong number. App: `dealPhone` is null for `ig:` contacts, `dealFromInstagram`, Deal
+  details "Instagram chat is with", the give sheet's switch says "Their Instagram chat goes too", the Chat button opens
+  the Instagram chat. Tests in `tests/pipeline-team.test.cjs`.
+
 - **Deal categories and sub-categories, and a description on every deal** (owner, 3 Dec 2026: "every deal ki category and sub
   categories vundali evi settings nunchi setup cheskovali so manchi analytics ki chala easy ga vuntadi ... and every deal ki
   description").

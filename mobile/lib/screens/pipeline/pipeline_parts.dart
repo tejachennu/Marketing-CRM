@@ -498,6 +498,8 @@ Future<GiveChoice?> pickPerson(
   Map<String, int> openDeals = const {},
   bool chatSwitch = true,
   bool allowNobody = true,
+  /// "WhatsApp" or "Instagram": which chat goes with the deal
+  String chatName = 'WhatsApp',
 }) {
   var withChat = true;
   return showModalBottomSheet<GiveChoice>(
@@ -535,7 +537,7 @@ Future<GiveChoice?> pickPerson(
                 SwitchListTile(
                   value: withChat,
                   onChanged: (v) => setSheet(() => withChat = v),
-                  title: const Text('Their WhatsApp chat goes too'),
+                  title: Text('Their $chatName chat goes too'),
                   subtitle: const Text('One person talks to the customer and follows the deal'),
                 ),
               ],
@@ -678,7 +680,7 @@ Future<void> callCustomer(BuildContext context, String? digits) async {
 }
 
 /// The customer's chat in the app when there is one, else WhatsApp on this phone.
-Future<void> openCustomerChat(BuildContext context, AppState app, Map deal, String? conversationId) async {
+Future<void> openCustomerChat(BuildContext context, AppState app, Map deal, String? conversationId, {String? channel}) async {
   if (conversationId != null) {
     final found = app.findChat(conversationId);
     final contact = deal['contact'] is Map ? deal['contact'] as Map : const {};
@@ -688,10 +690,12 @@ Future<void> openCustomerChat(BuildContext context, AppState app, Map deal, Stri
         : {
             'id': conversationId,
             'contact': {'id': contact['id'], 'first_name': names.first, 'last_name': names.skip(1).join(' '), 'phone_number': contact['phone']},
+            if (channel == 'instagram' || dealFromInstagram(deal)) 'channel': 'instagram',
           };
     await Navigator.push(context, MaterialPageRoute(builder: (_) => ChatScreen(conversation: conversation)));
     return;
   }
+  if (dealFromInstagram(deal)) return toast(context, 'This customer wrote on Instagram. Their chat is in the Instagram section.');
   final digits = dealPhone(deal);
   if (digits == null) return toast(context, 'This customer has no phone number saved.');
   final ok = await launchUrl(Uri.parse('https://wa.me/$digits'), mode: LaunchMode.externalApplication).catchError((_) => false);

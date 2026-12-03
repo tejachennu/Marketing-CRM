@@ -19,12 +19,18 @@ export function canHaveChats(person: any): boolean {
   return role !== 'viewer' && person.read_only !== true
 }
 
-/** The customer's chats go to the deal's new owner (and the chats' open tickets with them). Returns how many moved. */
-export async function chatsFollowDeal(db: any, organizationId: string, contactId: string | null | undefined, ownerId: string | null | undefined): Promise<number> {
+/**
+ * The customer's chats go to the deal's new owner (and the chats' open tickets with them). Returns how many moved.
+ * `channel: 'instagram'`: only their Instagram chats (a lead from Instagram always brings its Instagram chat along, so
+ * the person who gets it can answer there: owner, 3 Dec 2026).
+ */
+export async function chatsFollowDeal(db: any, organizationId: string, contactId: string | null | undefined, ownerId: string | null | undefined, options: { channel?: 'instagram' } = {}): Promise<number> {
   if (!contactId || !ownerId) return 0
   const { data: person } = await db.from('users').select('*').eq('id', ownerId).eq('organization_id', organizationId).maybeSingle()
   if (!canHaveChats(person)) return 0
-  const { data: chats } = await db.from('conversations').select('id, assigned_to').eq('organization_id', organizationId).eq('contact_id', contactId)
+  let query = db.from('conversations').select('id, assigned_to').eq('organization_id', organizationId).eq('contact_id', contactId)
+  if (options.channel) query = query.eq('channel', options.channel)
+  const { data: chats } = await query
   let moved = 0
   for (const chat of chats || []) {
     if (chat.assigned_to === ownerId) continue
@@ -77,10 +83,11 @@ export async function giveDeals(actor: PipelineActor, ids: string[], ownerId: st
     }))).then(() => null, () => null)
   }
   // The customers' chats go with them (each customer once)
+  // Instagram chats go with them even when the WhatsApp chat stays (so the person can answer a lead from Instagram)
   let chats = 0
-  if (options.withChat && ownerId) {
+  if (ownerId) {
     const contacts = [...new Set((deals || []).map((d: any) => d.contact_id).filter(Boolean))] as string[]
-    for (const contactId of contacts) chats += await chatsFollowDeal(db, organizationId, contactId, ownerId)
+    for (const contactId of contacts) chats += await chatsFollowDeal(db, organizationId, contactId, ownerId, options.withChat ? {} : { channel: 'instagram' })
   }
   if (ownerId && ownerId !== actor.userId && moving.length) {
     await sendPush(db, { organizationId, userIds: [ownerId] }, {
