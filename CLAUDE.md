@@ -127,6 +127,22 @@ Email: `HOSTINGER_SMTP_*`, `SENDGRID_*`. Other: `NEXT_PUBLIC_APP_URL`, `CRON_SEC
 
 ## What has been built (recent history, newest first)
 
+- **Instagram messages ready for Meta's App Review video** (9 Dec 2026). Meta approved instagram_basic,
+  instagram_manage_comments and instagram_content_publish, and refused **instagram_manage_messages** and **Human Agent**
+  only because the screencast did not show a reply sent from WAMA arriving in the Instagram app (use case allowed; re-record:
+  login with the Page / account picked, a live send, the message in the native app). Before re-recording, a read of the
+  whole DM journey found nothing blocking, and these were fixed: one refused reply / comment action / post no longer turns
+  the connection red (`noteError(..., { onlyAccount: true })`: only a lost login 190 or "slow down" marks the account);
+  `SYNC_GAP_MS` 60 → 45 s (with the inbox's one-minute check, every other check did nothing); the same Instagram message or
+  chat saved twice at once (our reply + Meta's echo, webhook + check) keeps one copy (`keepFirstCopy` and the twin check
+  in `igConversation`: smallest id stays; no unique index, because production may already hold duplicates) and the inbox
+  never shows two bubbles for one Instagram id; connect says which account was connected when Instagram shared several
+  (`alsoShared`); the inbox reply box no longer waits behind "The chatbot is replying" when Instagram → Auto replies →
+  "AI answers DMs" is off; Meta's refusals in plain words (`igSendError`: #551, #10, #190, #200, #100, codes and trace ids
+  removed); connect errors no longer show raw text or a setting's name. Reviewer-facing: Settings → Instagram shows the
+  account's name, @username and connected date, and "What WAMA CRM can do with your Instagram" (each permission in plain
+  words with Meta's name); @username shows on phones in the Instagram tab bar; with Human Agent on, a line above the reply
+  box says a reply after 24 hours goes as a person's reply (Human Agent). Tests `tests/instagram-review-fixes.test.cjs`.
 - **A lead from Instagram brings its Instagram chat to whoever gets the deal** (owner, 3 Dec 2026: "If instagram is connected
   give the access of instagram too for the team if the lead comes from instagram"). Before, giving a deal on the website (or
   many at once without "chats too") left the customer's chat where it was, so an agent who sees only their own chats could

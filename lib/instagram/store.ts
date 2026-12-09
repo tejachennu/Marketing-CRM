@@ -163,7 +163,9 @@ export async function connectInstagram(db: any, organizationId: string, input: {
   const { data: saved, error } = await withInstagramSchema(() => db.from('instagram_accounts').upsert(row, { onConflict: 'organization_id' }).select('*').single())
   if (error) throw new Error(error.message)
   const subscribed = await subscribeWebhooks(db, saved, fetcher)
-  return { account: publicAccount({ ...saved, subscribed }) }
+  // The login shared more than one Instagram account: say which one was connected and which others came along
+  const alsoShared = (assigned?.data || []).slice(1).map((a: any) => String(a.username || '')).filter(Boolean)
+  return { account: publicAccount({ ...saved, subscribed }), alsoShared }
 }
 
 /** Ask Meta to send this account's DMs and comments to our webhook. */
@@ -197,7 +199,10 @@ async function saveSyncState(db: any, account: any, patch: Partial<IgSyncState>)
  * A token Meta no longer accepts (expired, removed): the screen asks to connect again. Meta saying "too
  * many calls" is not an error to show forever: we pause asking for 15 minutes instead.
  */
-async function noteError(db: any, account: any, error: any, now: number = Date.now()) {
+async function noteError(db: any, account: any, error: any, now: number = Date.now(), options: { onlyAccount?: boolean } = {}) {
+  // One refused reply, comment action or post is about that message, not the connection: it must not turn the whole
+  // Instagram connection red. Only a lost login (190) or "slow down" says something about the account.
+  if (options.onlyAccount && !isRateLimit(error) && Number(error?.code) !== 190) return
   if (isRateLimit(error)) {
     await saveSyncState(db, account, { waitUntil: new Date(now + SLOW_DOWN_MS).toISOString() }).catch(() => null)
     if (/request limit|rate limit|too many/i.test(String(account.last_error || ''))) await db.from('instagram_accounts').update({ last_error: null }).eq('id', account.id)
@@ -231,6 +236,14 @@ export async function igConversation(db: any, organizationId: string, contactId:
   if (found?.[0]) return found[0]
   const { data: made, error } = await db.from('conversations').insert({ organization_id: organizationId, contact_id: contactId, channel: 'instagram', is_active: true, unread_count: 0 }).select('*').single()
   if (error) throw new Error(error.message)
+  // Two first messages at once (or the webhook and the page's check) can each make a chat: the one with the smallest id
+  // stays, and only its maker shares it out and makes the deal (the database has no unique key for one chat per customer)
+  const { data: twins } = await db.from('conversations').select('*').eq('organization_id', organizationId).eq('contact_id', contactId).eq('channel', 'instagram')
+  const keeper = (twins || []).slice().sort((a: any, b: any) => String(a.id).localeCompare(String(b.id)))[0]
+  if (keeper && String(keeper.id) !== String(made.id)) {
+    await db.from('conversations').delete().eq('id', made.id).then(() => null, () => null)
+    return keeper
+  }
   // Team → share new chats in turn (or to the owner of this customer's open deal)
   const person = await shareNewChat(db, organizationId, made)
   const chat = person ? { ...made, assigned_to: person } : made
@@ -269,6 +282,20 @@ export async function keepIgMedia(db: any, organizationId: string, url: string, 
   }
 }
 
+/**
+ * Two deliveries can save the same Instagram message at the same moment: Meta's echo of a reply we sent and our own save,
+ * or the webhook and the page's check. Every saver keeps the row with the smallest id and removes its own copy if that is
+ * not it, so exactly one row stays (the database has no unique key on the message id). Returns the id that stays.
+ */
+export async function keepFirstCopy(db: any, organizationId: string, sid: string | null | undefined, myId: string | null | undefined): Promise<string | null> {
+  if (!sid || !myId) return myId || null
+  const { data, error } = await db.from('messages').select('id').eq('organization_id', organizationId).eq('twilio_message_sid', sid)
+  if (error || !data?.length) return myId
+  const keeper = data.map((row: any) => String(row.id)).sort()[0]
+  if (keeper !== String(myId)) await db.from('messages').delete().eq('id', myId).then(() => null, () => null)
+  return keeper
+}
+
 /** A DM from the webhook (or an echo of one the business sent from the Instagram app). Saved once. */
 export async function saveIncomingDm(db: any, account: any, m: IgIncomingMessage, fetcher: Fetcher = fetch, options: { countUnread?: boolean } = {}) {
   const sid = `IG_${m.mid}`
@@ -287,6 +314,8 @@ export async function saveIncomingDm(db: any, account: any, m: IgIncomingMessage
     body, media_url: mediaUrl, twilio_message_sid: sid, status: m.echo ? 'sent' : null, created_at: at,
   }).select('*').single()
   if (error) throw new Error(error.message)
+  // Saved at the same moment by another delivery (webhook and check, or our own reply's echo): the other copy counts
+  if ((await keepFirstCopy(db, account.organization_id, sid, saved.id)) !== String(saved.id)) return null
   const later = !conversation.last_message_at || Date.parse(conversation.last_message_at) <= Date.parse(at)
   await db.from('conversations').update({
     ...(later ? { last_message_at: at } : {}),
@@ -390,9 +419,9 @@ export async function sendDm(db: any, organizationId: string, conversation: any,
     }
     return { ok: true, mid: mids[mids.length - 1] || '', mids, ...(media ? { mediaUrl: media.url } : {}) }
   } catch (error: any) {
-    await noteError(db, account, error)
+    await noteError(db, account, error, Date.now(), { onlyAccount: true })
     if (isRateLimit(error)) return { ok: false, error: 'Instagram is busy (too many requests just now). Please send it again in a few minutes.', mids }
-    return { ok: false, error: `Instagram did not send it: ${igSendError(error?.message || 'please try again')}`, mids }
+    return { ok: false, error: igSendError(String(error?.message || '')), mids }
   }
 }
 
@@ -459,7 +488,7 @@ export async function actOnComment(db: any, organizationId: string, commentId: s
     }
     return { ok: true }
   } catch (error: any) {
-    await noteError(db, account, error)
+    await noteError(db, account, error, Date.now(), { onlyAccount: true })
     if (isRateLimit(error)) return { error: 'Instagram is busy (too many requests just now). Please try again in a few minutes.' }
     return { error: `Instagram did not do it: ${error?.message || 'please try again'}` }
   }
@@ -565,7 +594,7 @@ export async function publishPost(db: any, organizationId: string, input: { imag
     await db.from('instagram_accounts').update({ feed_at: null }).eq('id', account.id)
     return { ok: true, mediaId: String(published?.id || '') }
   } catch (error: any) {
-    await noteError(db, account, error)
+    await noteError(db, account, error, Date.now(), { onlyAccount: true })
     if (Number(error?.subcode) === 2207042) return { error: 'You have reached Instagram\'s posts-per-day limit. Try again tomorrow.' }
     return { error: `Instagram did not post it: ${error?.message || 'please try again'}` }
   }

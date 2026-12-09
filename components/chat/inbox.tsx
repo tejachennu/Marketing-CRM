@@ -15,7 +15,7 @@ import {
   Search, Send, Phone, LogOut, Wifi, WifiOff, 
   Paperclip, File, FileText, X, ChevronDown, CheckCheck, Check, AlertCircle, Loader2, MessageCircle,
   Edit2, Download, ArrowLeft, ArrowUpDown, Bot, RefreshCw, Reply, Sparkles, ExternalLink, BookOpen, Pin, Clock, Ticket, TicketPlus, Wand2, Briefcase, Smile, AlignLeft, SpellCheck, ShieldCheck,
-  MessageSquareText, Settings as SettingsIcon
+  MessageSquareText, Settings as SettingsIcon, UserRound
 } from 'lucide-react'
 import { AddContactDialog } from '@/components/add-contact-dialog'
 import { authSessionManager } from '@/lib/auth-context'
@@ -123,6 +123,19 @@ function ConversationsPageContent({ channel }: { channel: InboxChannel }) {
   const pinnedRef = useRef<string[]>([])
   pinnedRef.current = pinnedConvs
   const organizationIdForPins = user?.organization_id
+
+  // Instagram's own "AI answers DMs" switch (Instagram → Auto replies): when it is off, the AI never answers here,
+  // so the reply box must not wait behind "The chatbot is replying"
+  const [igDmAi, setIgDmAi] = useState(true)
+  useEffect(() => {
+    if (!isIg || !user?.organization_id) return
+    let live = true
+    fetch(`/api/instagram?organizationId=${user.organization_id}`)
+      .then((res) => (res.ok ? res.json() : null))
+      .then((data) => { if (live && data) setIgDmAi(data.automation?.dmAi !== false) })
+      .catch(() => {})
+    return () => { live = false }
+  }, [isIg, user?.organization_id])
   const togglePinConversation = useCallback((convId: string) => {
     if (!organizationIdForPins) return
     const current = pinnedRef.current
@@ -284,7 +297,7 @@ function ConversationsPageContent({ channel }: { channel: InboxChannel }) {
 
       if (data.message) {
         setMessages((prev) => {
-          const alreadyHasReal = prev.some((m) => m.id === data.message.id)
+          const alreadyHasReal = prev.some((m) => m.id === data.message.id || (data.message.twilio_message_sid && m.twilio_message_sid === data.message.twilio_message_sid))
           if (alreadyHasReal) {
             return prev.filter((m) => m.id !== optimisticMsg.id)
           }
@@ -996,7 +1009,8 @@ function ConversationsPageContent({ channel }: { channel: InboxChannel }) {
 
           if (isOpenChat) {
             setMessages((prev) => {
-              if (prev.some((m) => m.id === newMsg.id)) return prev
+              // The same Instagram / WhatsApp message saved twice at once (an echo and our own save): one bubble
+              if (prev.some((m) => m.id === newMsg.id || (newMsg.twilio_message_sid && m.twilio_message_sid === newMsg.twilio_message_sid))) return prev
               return [...prev, newMsg]
             })
             // The customer wrote while this chat is open: it has been read, so keep the stored count at zero
@@ -1308,7 +1322,7 @@ function ConversationsPageContent({ channel }: { channel: InboxChannel }) {
           // (the server's copy wins over a live update that may have arrived first without the file link)
           const prev = data.fileMessage ? current.map((m) => (m.id === data.fileMessage.id ? (data.fileMessage as Message) : m)) : current
           const file = data.fileMessage && !prev.some((m) => m.id === data.fileMessage.id) ? [data.fileMessage as Message] : []
-          const alreadyHasReal = prev.some((m) => m.id === data.message.id)
+          const alreadyHasReal = prev.some((m) => m.id === data.message.id || (data.message.twilio_message_sid && m.twilio_message_sid === data.message.twilio_message_sid))
           if (alreadyHasReal) {
             return prev.flatMap((m) => (m.id === optimisticMsg.id ? file : [m]))
           }
@@ -1523,6 +1537,9 @@ function ConversationsPageContent({ channel }: { channel: InboxChannel }) {
   // windowTick re-evaluates it every minute so the countdown and the cut-off stay current.
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const serviceWindow = useMemo(() => getServiceWindow(messages, Date.now(), isIg ? INSTAGRAM_WINDOW_MS : undefined), [messages, windowTick, isIg])
+  // Instagram, more than 24 hours after the customer wrote (Human Agent on): only a person may reply, and the reply goes with
+  // Instagram's Human Agent tag. Said above the reply box, so the team (and Meta's reviewer) can see why it is allowed.
+  const humanAgentReply = isIg && IG_HUMAN_AGENT && serviceWindow.state === 'open' && INSTAGRAM_WINDOW_MS - serviceWindow.remainingMs > 24 * 60 * 60 * 1000
 
   // Products sent and carts placed in the open chat, shown as cards. Fetched again only when
   // the set of commerce messages changes, not on every new message.
@@ -1551,7 +1568,8 @@ function ConversationsPageContent({ channel }: { channel: InboxChannel }) {
   const openChatCommerce = chatCommerce && chatCommerce.conversationId === selectedConversation ? chatCommerce : undefined
   // Until the history has loaded there is nothing to judge the window by, so nothing is blocked
   const windowClosed = !loadingMessages && !messagesError && serviceWindow.state !== 'open'
-  const chatbotActive = selectedConvData?.auto_reply_enabled !== false && features.enable_ai
+  // On Instagram the AI answers DMs only while Instagram → Auto replies → "AI answers DMs" is on
+  const chatbotActive = selectedConvData?.auto_reply_enabled !== false && features.enable_ai && (!isIg || igDmAi)
   const composerLocked = readOnly || windowClosed || chatbotActive
 
   // ─── Rendering ───
@@ -2294,6 +2312,12 @@ function ConversationsPageContent({ channel }: { channel: InboxChannel }) {
                 )}
                 
                 <div className="py-2.5 px-3 sm:px-4 border-t border-[#e9edef] dark:border-[#2a3942] bg-[#f0f2f5] dark:bg-[#202c33] z-10 flex-shrink-0">
+                  {humanAgentReply && (
+                    <p className="max-w-5xl mx-auto mb-2 flex items-start gap-1.5 text-[12px] text-[#54656f] dark:text-[#8696a0]">
+                      <UserRound size={13} className="shrink-0 mt-0.5" />
+                      <span>More than 24 hours since they wrote. Your reply goes as a person&apos;s reply (Instagram Human Agent), allowed up to 7 days. Automatic replies stay off.</span>
+                    </p>
+                  )}
                   <div className="flex gap-1.5 items-end max-w-5xl mx-auto w-full">
                     <input 
                       type="file" 
@@ -2435,7 +2459,7 @@ function ConversationsPageContent({ channel }: { channel: InboxChannel }) {
                       onClick={handleSendMessage}
                       disabled={(!messageText.trim() && !attachedFile) || isExpired || isChatbotActive || readOnly || uploading}
                       aria-label="Send message"
-                      title="Send"
+                      title={isIg ? 'Send this reply to the customer on Instagram' : 'Send this reply to the customer on WhatsApp'}
                       className="bg-[#00a884] hover:bg-[#008069] disabled:bg-[#8696a0]/50 text-white h-10 w-10 rounded-full transition-colors flex items-center justify-center flex-shrink-0 active:scale-95 disabled:scale-100 cursor-pointer disabled:cursor-not-allowed"
                     >
                       <Send size={17} />

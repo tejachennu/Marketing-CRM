@@ -52,10 +52,11 @@ export async function POST(request: NextRequest) {
     if (typeof body.code !== 'string' || body.code.length < 10) return NextResponse.json({ error: 'The login did not finish. Please try again.' }, { status: 400 })
     const result = await connectInstagram(db, body.organizationId, { code: body.code, redirectUri: typeof body.redirectUri === 'string' ? body.redirectUri : undefined, userId: access.user?.id || null })
     if ('error' in result) return NextResponse.json({ error: result.error }, { status: 400 })
-    return NextResponse.json({ success: true, account: result.account })
+    return NextResponse.json({ success: true, account: result.account, alsoShared: result.alsoShared || [] })
   } catch (error: any) {
+    // The technical reason stays in the server log; the person gets plain words
     console.error('[Instagram connect]', error?.message)
-    return NextResponse.json({ error: `Instagram could not be connected: ${error?.message || 'please try again'}` }, { status: 502 })
+    return NextResponse.json({ error: 'Instagram could not be connected just now. Please try again in a minute, and message us on WhatsApp if it keeps happening.' }, { status: 502 })
   }
 }
 

@@ -12,7 +12,7 @@ import { isUuid } from '@/lib/record-visibility'
 import fs from 'fs'
 import path from 'path'
 import { cleanWhatsAppRecipient, isBsuid, canonicalizeBsuid } from '@/lib/whatsapp-bsuid'
-import { sendDm } from '@/lib/instagram/store'
+import { keepFirstCopy, sendDm } from '@/lib/instagram/store'
 import { buildSendComponents, missingTemplateValues } from '@/lib/whatsapp-templates/send-components'
 
 function getSupabaseClient() {
@@ -337,11 +337,21 @@ export async function POST(request: NextRequest) {
         status: sent.ok ? 'sent' : 'failed', error_message: sent.ok ? null : sent.error,
       }]).select().single()
       if (igSaveError) throw igSaveError
+      // Meta's echo of this reply may have been saved a moment earlier: one row stays, and it keeps who sent it
+      let igRow = igSaved
+      if (igSaved?.twilio_message_sid) {
+        const kept = await keepFirstCopy(supabase, conversation.organization_id, igSaved.twilio_message_sid, igSaved.id)
+        if (kept && kept !== String(igSaved.id)) {
+          const { data: keeperRow } = await supabase.from('messages').update({ sender_id: sender?.id || null, status: 'sent' }).eq('id', kept).select().single()
+          igRow = keeperRow || igSaved
+        }
+      }
+      if (fileSaved?.twilio_message_sid) await keepFirstCopy(supabase, conversation.organization_id, fileSaved.twilio_message_sid, fileSaved.id)
       await supabase.from('conversations').update({ last_message_at: new Date().toISOString(), auto_reply_enabled: false }).eq('id', conversation.id)
       if (sent.ok) await markTeamReplied(supabase, conversation.id)
-      if (!sent.ok) return NextResponse.json({ success: false, error: sent.error, message: igSaved, twilioSent: false }, { status: 400 })
+      if (!sent.ok) return NextResponse.json({ success: false, error: sent.error, message: igRow, twilioSent: false }, { status: 400 })
       // No twilioSent here: screens read twilioSent === false as "not delivered", and this one was
-      return NextResponse.json({ success: true, message: igSaved, ...(fileSaved ? { fileMessage: fileSaved } : {}), channel: 'instagram' })
+      return NextResponse.json({ success: true, message: igRow, ...(fileSaved ? { fileMessage: fileSaved } : {}), channel: 'instagram' })
     }
 
     // The message being replied to must be in this conversation. If WhatsApp gave it an id,

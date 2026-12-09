@@ -176,7 +176,9 @@ test('wiring: migration, webhook signed, inbox replies go to Instagram, store li
   assert.match(hook, /INSTAGRAM_WEBHOOK_VERIFY_TOKEN/)
   assert.match(read('app/api/messages/send/route.ts'), /channel === 'instagram'[\s\S]*sendDm\(supabase, orgId, conversation/)
   // A sent Instagram reply must not look undelivered to the inbox (it treats twilioSent === false as failed)
-  assert.match(read('app/api/messages/send/route.ts'), /return NextResponse\.json\(\{ success: true, message: igSaved, \.\.\.\(fileSaved \? \{ fileMessage: fileSaved \} : \{\}\), channel: 'instagram' \}\)/)
+  assert.match(read('app/api/messages/send/route.ts'), /return NextResponse\.json\(\{ success: true, message: igRow, \.\.\.\(fileSaved \? \{ fileMessage: fileSaved \} : \{\}\), channel: 'instagram' \}\)/)
+  // Meta's echo of the reply and our own save: one row stays
+  assert.match(read('app/api/messages/send/route.ts'), /keepFirstCopy\(supabase, conversation\.organization_id, igSaved\.twilio_message_sid, igSaved\.id\)/)
   // A file with words is saved as two messages with their own Instagram ids (no copy fetched back later)
   assert.match(read('app/api/messages/send/route.ts'), /twilio_message_sid: `IG_\$\{fileMid\}`/)
   assert.match(read('lib/commerce/storefront.ts'), /settings\.instagram\.live \? /)

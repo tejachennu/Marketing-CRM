@@ -12,7 +12,7 @@ import { readHandoffSettings } from '../ai/knowledge-rules'
 import { handOffToTeam, recordKnowledgeGap } from '../ai/knowledge-store'
 import { instagramAiReply, instagramCommentAi } from './ai'
 import { commentPlan } from './rules'
-import { actOnComment, automationOf, sendDm, sendTyping } from './store'
+import { actOnComment, automationOf, keepFirstCopy, sendDm, sendTyping } from './store'
 import { instagramMessages, readReplyStyle } from '../ai/reply-format'
 
 const DM_FRESH_MS = 2 * 3_600_000
@@ -40,13 +40,16 @@ export async function answerDm(db: any, account: any, input: { conversation: any
     const parts = instagramMessages(answer.plan || { text: answer.reply })
     for (const part of parts as { text: string; quick_replies?: { title: string; payload: string }[] }[]) {
       sent = await sendDm(db, account.organization_id, conversation, { text: part.text, byPerson: false, quickReplies: part.quick_replies })
-      await db.from('messages').insert({ organization_id: account.organization_id, conversation_id: conversation.id, sender_type: 'user', sender_id: null, body: part.text, twilio_message_sid: sent.ok && sent.mid ? `IG_${sent.mid}` : null, status: sent.ok ? 'sent' : 'failed', error_message: sent.ok ? null : sent.error })
+      const { data: row } = await db.from('messages').insert({ organization_id: account.organization_id, conversation_id: conversation.id, sender_type: 'user', sender_id: null, body: part.text, twilio_message_sid: sent.ok && sent.mid ? `IG_${sent.mid}` : null, status: sent.ok ? 'sent' : 'failed', error_message: sent.ok ? null : sent.error }).select('id, twilio_message_sid').maybeSingle()
+      // Meta's echo of this reply may have been saved a moment earlier: one row stays
+      if (row?.twilio_message_sid) await keepFirstCopy(db, account.organization_id, row.twilio_message_sid, row.id)
       if (!sent.ok) break
     }
     // The photos, videos and files of the FAQs the answer used
     for (const file of sent.ok ? answer.attachments || [] : []) {
       const out = await sendDm(db, account.organization_id, conversation, { mediaUrl: file.url, byPerson: false })
-      await db.from('messages').insert({ organization_id: account.organization_id, conversation_id: conversation.id, sender_type: 'user', sender_id: null, body: '[Media Attachment]', media_url: file.url, twilio_message_sid: out.ok && out.mid ? `IG_${out.mid}` : null, status: out.ok ? 'sent' : 'failed', error_message: out.ok ? null : out.error })
+      const { data: fileRow } = await db.from('messages').insert({ organization_id: account.organization_id, conversation_id: conversation.id, sender_type: 'user', sender_id: null, body: '[Media Attachment]', media_url: file.url, twilio_message_sid: out.ok && out.mid ? `IG_${out.mid}` : null, status: out.ok ? 'sent' : 'failed', error_message: out.ok ? null : out.error }).select('id, twilio_message_sid').maybeSingle()
+      if (fileRow?.twilio_message_sid) await keepFirstCopy(db, account.organization_id, fileRow.twilio_message_sid, fileRow.id)
     }
   }
   if (answer.handOff) {

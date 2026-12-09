@@ -173,7 +173,15 @@ export function igSendError(message: string): string {
   // Meta refuses the Human Agent tag until the app is approved for it: say what it means for the shop
   if (/human agent/i.test(message)) return IG_WINDOW_CLOSED
   if (/upload attachment|attachment.*(fail|invalid)|2534|file.*(large|size)/i.test(message)) return `Instagram could not take this file. ${IG_SEND_HELP}`
-  return message
+  // Meta's usual refusals in plain words (the raw text stays in the server log)
+  if (/#551|isn'?t available|not available/i.test(message)) return 'This person can\'t get messages right now (they may have blocked you or deleted their account).'
+  if (/#10\b|outside of allowed window|24.?hour|window/i.test(message)) return IG_WINDOW_CLOSED
+  if (/#190|access token|session has expired|log ?in again/i.test(message)) return 'Instagram needs connecting again. An admin can do it in Settings → Instagram.'
+  if (/#200|permission|not authori[sz]ed|disabled access/i.test(message)) return 'Instagram did not allow this. Check that "Allow access to messages" is on in the Instagram app (Settings → Messages → Connected tools), then try again.'
+  if (/#100|invalid parameter|recipient/i.test(message)) return 'Instagram could not deliver this message to this person. Please try again, or reply from the Instagram app.'
+  // Anything else: Meta's words without its codes and trace ids
+  const plain = message.replace(/\(#\d+\)\s*/g, '').replace(/\s*\(?fbtrace_id[^)]*\)?/gi, '').trim()
+  return plain ? `Instagram did not send it: ${plain}` : 'Instagram did not send it. Please try again.'
 }
 
 // ── Receiving files ──────────────────────────────────────────────────────────
@@ -318,7 +326,9 @@ export interface IgSyncState {
   /** Chats cleared or deleted: messages with this person from before the time are never read in again. */
   forget?: Record<string, string>
 }
-export const SYNC_GAP_MS = 60_000
+// The inbox asks every minute; network delays make two asks arrive a little under a minute apart, so the gap the
+// server keeps is 45 s (with a whole minute, every other ask did nothing and a new DM took about two minutes to show).
+export const SYNC_GAP_MS = 45_000
 export const SLOW_DOWN_MS = 15 * 60_000
 export const OLDEST_MS = 7 * 86_400_000
 export const PER_SYNC = 5

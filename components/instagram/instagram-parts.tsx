@@ -3,7 +3,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react'
 import { usePathname } from 'next/navigation'
 import Link from 'next/link'
-import { AlertCircle, ArrowLeft, Check, Clock, LayoutGrid, EyeOff, Eye, ImagePlus, Camera as Instagram, Loader2, MessageCircle, MessageSquare, Plus, RefreshCw, Reply, Send, Settings as SettingsIcon, Sparkles, Trash2, Unlink, Zap } from 'lucide-react'
+import { AlertCircle, ArrowLeft, Check, ChevronDown, Clock, LayoutGrid, EyeOff, Eye, ImagePlus, Camera as Instagram, Loader2, MessageCircle, MessageSquare, Plus, RefreshCw, Reply, Send, Settings as SettingsIcon, Sparkles, Trash2, Unlink, Zap } from 'lucide-react'
 import { supabase, restoreSupabaseSession } from '@/lib/supabase'
 import { authSessionManager } from '@/lib/auth-context'
 import { can, type RoleSubject } from '@/lib/rbac'
@@ -17,7 +17,7 @@ const primaryButton = commerceButton.replace('bg-[#008069] hover:bg-[#006d59]', 
 // Disconnect needs attention: red words on white, the one place red is used here
 const disconnectButton = 'inline-flex items-center justify-center gap-1.5 h-9 px-3.5 rounded-xl border border-[#f3caca] bg-white dark:bg-transparent text-[#b91c1c] text-xs font-bold hover:bg-[#fdf0f0] disabled:opacity-50'
 
-interface Account { igUserId: string; username: string | null; name: string | null; picture: string | null; subscribed: boolean; lastError: string | null; slowDownMinutes?: number }
+interface Account { igUserId: string; username: string | null; name: string | null; picture: string | null; subscribed: boolean; lastError: string | null; slowDownMinutes?: number; connectedAt?: string | null }
 interface Comment { id: string; comment_id: string; parent_id: string | null; media_id: string | null; from_username: string | null; text: string; hidden: boolean; reply_text: string | null; replied_at: string | null; private_reply_at: string | null; created_at: string; media_type: string | null; auto_replied?: boolean; post: { image: string; link: string; caption: string } | null }
 interface Post { id: string; type: string; image: string; link: string; caption: string; at: string }
 interface Checks { webhook: boolean | null; messages: boolean | null }
@@ -79,10 +79,13 @@ export function InstagramSettings() {
   const [loaded, setLoaded] = useState(false)
   const [busy, setBusy] = useState<string | null>(null)
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null)
+  // Why Instagram could not be read (a plan without Instagram, a lost connection): said instead of a set-up message
+  const [loadError, setLoadError] = useState('')
 
   const loadAccount = useCallback(async (organizationId: string) => {
     const res = await fetch(`/api/instagram?organizationId=${organizationId}&checks=1`)
     const data = await res.json().catch(() => ({}))
+    setLoadError(res.ok ? '' : String(data.error || 'Instagram settings could not be loaded. Please refresh the page.'))
     setAccount(data.account || null)
     setLogin(data.login || null)
     setChecks(data.checks || null)
@@ -96,7 +99,7 @@ export function InstagramSettings() {
   const say = (ok: boolean, text: string) => setMessage({ ok, text })
 
   async function connect() {
-    if (!orgId || !login?.appId || !login.configId) { say(false, 'Instagram login is not set up on this server yet (NEXT_PUBLIC_META_INSTAGRAM_CONFIG_ID).'); return }
+    if (!orgId || !login?.appId || !login.configId) { say(false, loadError || 'Instagram login is not set up yet. Please message us on WhatsApp and we will switch it on.'); return }
     if (window.location.protocol !== 'https:') { say(false, 'Meta opens its login window only on https pages.'); return }
     setBusy('connect')
     try {
@@ -105,7 +108,13 @@ export function InstagramSettings() {
         const code = response?.authResponse?.code
         if (!code) { setBusy(null); say(false, 'The Instagram login was closed before it finished.'); return }
         fetch('/api/instagram', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ organizationId: orgId, code }) })
-          .then(async (res) => { const d = await res.json().catch(() => ({})); if (!res.ok) throw new Error(d.error || 'Could not connect.'); say(true, `@${d.account?.username || 'Instagram'} is connected.`); await loadAccount(orgId) })
+          .then(async (res) => {
+            const d = await res.json().catch(() => ({}))
+            if (!res.ok) throw new Error(d.error || 'Could not connect.')
+            const others: string[] = Array.isArray(d.alsoShared) ? d.alsoShared : []
+            say(true, `@${d.account?.username || 'Instagram'} is connected.${others.length ? ` Instagram also shared ${others.map((u) => `@${u}`).join(', ')}. To use another account, disconnect and connect again, ticking only that account.` : ''}`)
+            await loadAccount(orgId)
+          })
           .catch((e) => say(false, e.message))
           .finally(() => setBusy(null))
       }, { config_id: login.configId, response_type: 'code', override_default_response_type: true })
@@ -158,6 +167,7 @@ export function InstagramSettings() {
             <li>Show your latest posts on your online store, and post product photos from WAMA CRM.</li>
           </ul>
           <p className={hintClass}>You log in with Facebook or Instagram and pick your business and Instagram account. Your Instagram must be a Business or Creator account.</p>
+          <InstagramAccess />
           {canManage ? (
             <button type="button" onClick={connect} disabled={busy !== null} className={primaryButton}>{busy === 'connect' ? <Loader2 size={14} className="animate-spin" /> : <Instagram size={14} />} Connect Instagram</button>
           ) : <p className={hintClass}>Ask an admin of your workspace to connect Instagram.</p>}
@@ -168,10 +178,10 @@ export function InstagramSettings() {
             {/* eslint-disable-next-line @next/next/no-img-element */}
             {account.picture ? <img src={account.picture} alt="" className="h-12 w-12 rounded-full object-cover border border-[#e3e8f2]" /> : <span className="h-12 w-12 rounded-full bg-[#eef1f6] flex items-center justify-center"><Instagram size={20} /></span>}
             <div className="flex-1 min-w-0">
-              <p className="font-bold truncate">@{account.username || 'instagram'}</p>
+              <p className="font-bold truncate">{account.name ? <>{account.name} <span className="font-normal text-[#6B7894]">@{account.username || 'instagram'}</span></> : <>@{account.username || 'instagram'}</>}</p>
               {account.lastError ? <p className="text-xs text-[#b91c1c]">{account.lastError}</p>
                 : slow ? <p className="text-xs text-[#6B7894] flex items-center gap-1"><Clock size={12} className="shrink-0" /> Instagram asked us to slow down. Checking again in about {slow} min.</p>
-                : <p className="text-xs text-[#6B7894] flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-[#008069]" /> Connected</p>}
+                : <p className="text-xs text-[#6B7894] flex items-center gap-1.5"><span className="h-2 w-2 rounded-full bg-[#008069]" /> Connected{account.connectedAt ? ` on ${new Date(account.connectedAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' })}` : ''} · this is the account your team answers as</p>}
             </div>
             {canManage && (
               <div className="flex flex-wrap gap-2">
@@ -189,6 +199,8 @@ export function InstagramSettings() {
           </div>
 
           {canManage && checks && (checks.webhook === false || checks.messages === false) && <SetupChecklist checks={checks} />}
+
+          <section className={`${cardClass} p-4 sm:p-5`}><InstagramAccess /></section>
 
           {orgId && (
             <div id="instagram-auto" className="space-y-3 scroll-mt-20">
@@ -213,6 +225,37 @@ export function InstagramSettings() {
 }
 
 /** Instagram → Comments and posts (chats are in the Instagram inbox). */
+/**
+ * What each Instagram permission is used for, in plain words with Meta's own name beside it: shown before connecting
+ * (what the person allows) and after (what WAMA CRM does with it). Meta's App Review asks for this to be clear.
+ */
+const IG_ACCESS: { label: string; text: string; permission: string }[] = [
+  { label: 'Your Instagram messages', text: 'New DMs show in Instagram → Chats; your team (or the AI, within 24 hours) replies from there, and the reply arrives in the customer\'s Instagram.', permission: 'instagram_manage_messages' },
+  { label: 'Comments on your posts', text: 'See comments in Instagram → Comments, reply under them, hide or delete spam, and answer them automatically.', permission: 'instagram_manage_comments' },
+  { label: 'Posting', text: 'Post product photos from WAMA CRM (Instagram → Posts) only when you press Post.', permission: 'instagram_content_publish' },
+  { label: 'Your profile and posts', text: 'Your name, @username and picture, and your latest posts for your online store.', permission: 'instagram_basic' },
+]
+
+function InstagramAccess() {
+  return (
+    <details className="group">
+      <summary className="cursor-pointer list-none flex items-center justify-between gap-2 text-sm font-semibold text-[#0E1B3D] dark:text-white">
+        What WAMA CRM can do with your Instagram
+        <ChevronDown size={16} className="shrink-0 text-[#6B7894] transition-transform group-open:rotate-180" />
+      </summary>
+      <ul className="mt-3 space-y-2.5">
+        {IG_ACCESS.map((item) => (
+          <li key={item.permission} className="text-sm">
+            <p className="font-semibold text-[#0E1B3D] dark:text-white">{item.label} <span className="font-normal text-[12px] text-[#8a94a8]">({item.permission})</span></p>
+            <p className="text-[#4a5672] dark:text-slate-300">{item.text}</p>
+          </li>
+        ))}
+      </ul>
+      <p className="mt-3 text-[12px] text-[#6B7894]">Nothing is posted or sent without you or your team, except the automatic replies you switch on. Disconnect any time below.</p>
+    </details>
+  )
+}
+
 // ── The Instagram section: one tab bar over Chats, Comments, Posts and Auto replies ──────────────
 
 interface Shell { orgId: string; viewer: RoleSubject; account: Account; summary: Summary | null; automation: IgAutomation | null; setAutomation: (a: IgAutomation) => void; refresh: () => void }
@@ -323,10 +366,11 @@ function AccountMenu({ orgId, account, canManage, onDisconnected }: { orgId: str
   const item = 'w-full flex items-center gap-2.5 px-3 py-2.5 text-left text-[13px] font-semibold rounded-lg'
   return (
     <div ref={box} className="relative shrink-0">
-      <button type="button" onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open} title="Instagram account" className="h-8 flex items-center gap-2 pl-1 pr-2 rounded-full text-xs font-semibold text-[#4a5672] dark:text-slate-300 hover:bg-[#f4f6fa] dark:hover:bg-slate-800">
+      <button type="button" onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open} title={`Answering as @${account.username || 'instagram'} · account and settings`} className="h-8 min-w-0 flex items-center gap-2 pl-1 pr-2 rounded-full text-xs font-semibold text-[#4a5672] dark:text-slate-300 hover:bg-[#f4f6fa] dark:hover:bg-slate-800">
         {/* eslint-disable-next-line @next/next/no-img-element */}
         {account.picture ? <img src={account.picture} alt="" className="h-6 w-6 rounded-full object-cover border border-[#e3e8f2]" /> : <span className="h-6 w-6 rounded-full bg-[#eef1f6] flex items-center justify-center"><Instagram size={13} /></span>}
-        <span className="hidden sm:block truncate max-w-[140px]">@{account.username}</span>
+        {/* The account the team answers as, on phones too (shorter there) */}
+        <span className="block truncate max-w-[88px] sm:max-w-[140px]">@{account.username}</span>
         <SettingsIcon size={15} className="text-[#6B7894]" />
       </button>
       {open && (
