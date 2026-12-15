@@ -22,7 +22,10 @@ team roles, a Super Admin console, and a public REST API for integrators (`/api/
 
 - The owner (Teja) writes in **Telugu-English mix** ("Tenglish"). Reply in plain, simple English.
 - **Branch: `v4`.** Develop, commit and push there (and keep `main`, GitHub's default branch, the same as `v4`: owner's "full push", 2 Dec 2026). No pull requests unless asked.
-- **Never deploy to production unless the owner says so** (e.g. "Deploy it"). "Push it" means git push only.
+- **Vercel builds production from `main`**: a push to `main` goes live on wamacrm.magnetora.in a couple of minutes
+  later (`v4` and session branches only make previews). Owner, 15 Dec 2026: "push it" = push `v4` **and** `main`, so it
+  goes live; say so in the reply, and run tests, typecheck and build before every push. Do not push `main` (or deploy
+  any other way) without the owner's "push it" / "Deploy it".
 - **Design: simple colours.** Navy `#0E1B3D` for text, **one green `#008069`** (hover `#006d5b`, soft background
   `#e7f5f0`, light border `#8fcfbf`, dark-mode green `#00a884` / Tailwind `emerald-*` in `dark:`), the same WhatsApp
   green as the mobile app (owner, 28 Nov 2026: "change colour to previous green", whole website + dashboard; it was
