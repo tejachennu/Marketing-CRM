@@ -175,8 +175,7 @@ export function InstagramSettings() {
       ) : (
         <>
           <section className={`${cardClass} p-4 sm:p-5 flex flex-wrap items-center gap-3`}>
-            {/* eslint-disable-next-line @next/next/no-img-element */}
-            {account.picture ? <img src={account.picture} alt="" className="h-12 w-12 rounded-full object-cover border border-[#e3e8f2]" /> : <span className="h-12 w-12 rounded-full bg-[#eef1f6] flex items-center justify-center"><Instagram size={20} /></span>}
+            <AccountPicture src={account.picture} />
             <div className="flex-1 min-w-0">
               <p className="font-bold truncate">{account.name ? <>{account.name} <span className="font-normal text-[#6B7894]">@{account.username || 'instagram'}</span></> : <>@{account.username || 'instagram'}</>}</p>
               {account.lastError ? <p className="text-xs text-[#b91c1c]">{account.lastError}</p>
@@ -192,6 +191,8 @@ export function InstagramSettings() {
             )}
           </section>
 
+          <section className={`${cardClass} p-4 sm:p-5`}><InstagramAccess /></section>
+
           <div className="grid grid-cols-3 gap-2 sm:gap-3">
             <Tile label="Unread messages" value={String(summary?.unreadChats ?? 0)} icon={MessageSquare} href="/dashboard/instagram" />
             <Tile label="Comments waiting" value={String(summary?.openComments ?? 0)} icon={MessageCircle} href="/dashboard/instagram/comments" />
@@ -200,7 +201,6 @@ export function InstagramSettings() {
 
           {canManage && checks && (checks.webhook === false || checks.messages === false) && <SetupChecklist checks={checks} />}
 
-          <section className={`${cardClass} p-4 sm:p-5`}><InstagramAccess /></section>
 
           {orgId && (
             <div id="instagram-auto" className="space-y-3 scroll-mt-20">
@@ -236,9 +236,18 @@ const IG_ACCESS: { label: string; text: string; permission: string }[] = [
   { label: 'Your profile and posts', text: 'Your name, @username and picture, and your latest posts for your online store.', permission: 'instagram_basic' },
 ]
 
+/** The account's picture; Instagram's picture links expire, so a broken one falls back to the Instagram icon. */
+function AccountPicture({ src, small = false }: { src?: string | null; small?: boolean }) {
+  const [broken, setBroken] = useState(false)
+  const box = small ? 'h-6 w-6' : 'h-12 w-12'
+  if (!src || broken) return <span className={`${box} shrink-0 rounded-full bg-[#eef1f6] dark:bg-slate-800 text-[#4a5672] dark:text-slate-300 flex items-center justify-center`}><Instagram size={small ? 13 : 20} /></span>
+  // eslint-disable-next-line @next/next/no-img-element
+  return <img src={src} alt="" onError={() => setBroken(true)} className={`${box} shrink-0 rounded-full object-cover border border-[#e3e8f2] dark:border-slate-700`} />
+}
+
 function InstagramAccess() {
   return (
-    <details className="group">
+    <details open className="group">
       <summary className="cursor-pointer list-none flex items-center justify-between gap-2 text-sm font-semibold text-[#0E1B3D] dark:text-white">
         What WAMA CRM can do with your Instagram
         <ChevronDown size={16} className="shrink-0 text-[#6B7894] transition-transform group-open:rotate-180" />
@@ -367,8 +376,7 @@ function AccountMenu({ orgId, account, canManage, onDisconnected }: { orgId: str
   return (
     <div ref={box} className="relative shrink-0">
       <button type="button" onClick={() => setOpen((o) => !o)} aria-haspopup="menu" aria-expanded={open} title={`Answering as @${account.username || 'instagram'} · account and settings`} className="h-8 min-w-0 flex items-center gap-2 pl-1 pr-2 rounded-full text-xs font-semibold text-[#4a5672] dark:text-slate-300 hover:bg-[#f4f6fa] dark:hover:bg-slate-800">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        {account.picture ? <img src={account.picture} alt="" className="h-6 w-6 rounded-full object-cover border border-[#e3e8f2]" /> : <span className="h-6 w-6 rounded-full bg-[#eef1f6] flex items-center justify-center"><Instagram size={13} /></span>}
+        <AccountPicture src={account.picture} small />
         {/* The account the team answers as, on phones too (shorter there) */}
         <span className="block truncate max-w-[88px] sm:max-w-[140px]">@{account.username}</span>
         <SettingsIcon size={15} className="text-[#6B7894]" />
@@ -508,8 +516,9 @@ const waitingOn = (c: Comment) => !c.replied_at && !c.private_reply_at && !c.hid
 
 function Avatar({ name, picture, size = 'md' }: { name: string; picture?: string | null; size?: 'sm' | 'md' }) {
   const box = size === 'sm' ? 'h-7 w-7 text-[11px]' : 'h-9 w-9 text-sm'
+  const [broken, setBroken] = useState(false)
   // eslint-disable-next-line @next/next/no-img-element
-  if (picture) return <img src={picture} alt="" className={`${box} shrink-0 rounded-full object-cover border border-[#e3e8f2]`} />
+  if (picture && !broken) return <img src={picture} alt="" onError={() => setBroken(true)} className={`${box} shrink-0 rounded-full object-cover border border-[#e3e8f2] dark:border-slate-700`} />
   return <span className={`${box} shrink-0 rounded-full flex items-center justify-center font-bold ${tone(name)}`}>{initial(name)}</span>
 }
 
