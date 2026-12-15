@@ -2292,8 +2292,8 @@ function ConversationsPageContent({ channel }: { channel: InboxChannel }) {
                 )}
 
                 {isChatbotActive && !isExpired && (
-                  <div className="mx-3 sm:mx-4 mb-2 mt-1 px-3 py-2.5 rounded-xl border bg-indigo-50 dark:bg-indigo-950/20 border-indigo-200 dark:border-indigo-900/50 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 z-10 flex-shrink-0">
-                    <p className="text-[12.5px] leading-snug text-indigo-900 dark:text-indigo-200 flex-1 flex items-start gap-1.5">
+                  <div className="mx-3 sm:mx-4 mb-2 mt-1 px-3 py-2.5 rounded-xl border bg-[#e7f5f0] dark:bg-emerald-950/20 border-[#8fcfbf] dark:border-emerald-900/50 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 z-10 flex-shrink-0">
+                    <p className="text-[12.5px] leading-snug text-[#0E1B3D] dark:text-emerald-100 flex-1 flex items-start gap-1.5">
                       <Bot size={14} className="shrink-0 mt-px" />
                       <span>The chatbot is answering this customer. Take over to reply yourself; the bot stays off for this chat until you switch it back on.</span>
                     </p>
@@ -2302,7 +2302,7 @@ function ConversationsPageContent({ channel }: { channel: InboxChannel }) {
                         type="button"
                         disabled={togglingAutoReply}
                         onClick={() => selectedConversation && toggleAutoReply(selectedConversation, true)}
-                        className="h-8 px-3 bg-indigo-600 hover:bg-indigo-700 disabled:opacity-60 text-white rounded-lg text-[12.5px] font-semibold transition-colors flex items-center justify-center gap-1.5 flex-shrink-0 w-full sm:w-auto cursor-pointer"
+                        className="h-8 px-3 bg-[#008069] hover:bg-[#006d5b] dark:bg-[#00a884] disabled:opacity-60 text-white rounded-lg text-[12.5px] font-semibold transition-colors flex items-center justify-center gap-1.5 flex-shrink-0 w-full sm:w-auto cursor-pointer"
                       >
                         {togglingAutoReply && <Loader2 size={12} className="animate-spin" />}
                         <span>Take over</span>
