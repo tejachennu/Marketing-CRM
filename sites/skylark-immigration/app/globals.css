@@ -1,0 +1,93 @@
+@import 'tailwindcss';
+
+@theme {
+  --font-sans: var(--font-manrope), ui-sans-serif, system-ui, sans-serif;
+  --font-serif: var(--font-fraunces), ui-serif, Georgia, serif;
+
+  /* Navy family (hero, coaching, cards, footer) */
+  --color-navy-950: #071427;
+  --color-navy-900: #0b1f3a;
+  --color-navy-850: #0b2846;
+  --color-navy-800: #102445;
+  --color-navy-700: #1b345a;
+  --color-ocean: #0b3a5b;
+  --color-ocean-light: #134a6e;
+
+  /* Text and grounds */
+  --color-ink: #13213c;
+  --color-body: #556078;
+  --color-cream: #fbfaf6;
+  --color-mist: #eff3fb;
+  --color-line: #e3e8f2;
+
+  /* Accents */
+  --color-sky: #2569b0;
+  --color-sky-bright: #6cb0f2;
+  --color-sky-soft: #e7f0fd;
+  --color-amber: #ffb02f;
+  --color-amber-hover: #f5a20f;
+}
+
+@layer base {
+  html {
+    scroll-behavior: smooth;
+    scroll-padding-top: 5.5rem;
+    -webkit-text-size-adjust: 100%;
+  }
+  body {
+    @apply bg-cream font-sans text-ink antialiased;
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-amber);
+    outline-offset: 2px;
+    border-radius: 6px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    html {
+      scroll-behavior: auto;
+    }
+    *,
+    *::before,
+    *::after {
+      animation-duration: 0.01ms !important;
+      animation-iteration-count: 1 !important;
+      transition-duration: 0.01ms !important;
+    }
+  }
+}
+
+@layer components {
+  .container-site {
+    @apply mx-auto w-full max-w-[1200px] px-5 sm:px-8 lg:px-10;
+  }
+  .eyebrow {
+    @apply text-[13px] font-bold tracking-[0.18em] text-sky uppercase;
+  }
+  .section-title {
+    @apply font-serif text-[2rem] leading-[1.1] font-bold tracking-[-0.01em] text-ink sm:text-[2.6rem] lg:text-5xl;
+  }
+  .btn-amber {
+    @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-full bg-amber px-7 text-[15px] font-bold text-ink shadow-[0_12px_30px_-10px_rgba(255,176,47,0.7)] transition hover:-translate-y-0.5 hover:bg-amber-hover;
+  }
+  .btn-outline-light {
+    @apply inline-flex min-h-12 items-center justify-center gap-2 rounded-full border border-white/35 px-7 text-[15px] font-bold text-white transition hover:border-white hover:bg-white/10;
+  }
+}
+
+/* Entrances: each element already has its finished look; the animation only adds the arrival. */
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(14px);
+  }
+}
+.rise {
+  animation: rise 0.7s cubic-bezier(0.2, 0.7, 0.2, 1) both;
+}
+
+.no-scrollbar {
+  scrollbar-width: none;
+}
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
